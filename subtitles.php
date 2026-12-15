@@ -80,11 +80,12 @@ const SUB_HIGHLIGHT = '&H0000D4FF'; // kuning #FFD400 dalam format ASS (&HAABBGG
 /**
  * Transkrip audio clip per kata. Mengembalikan [[start, end, word], ...] dalam detik, relatif ke awal clip.
  */
-function whisper_words(string $wav, string $lang, string $tmpDir, string $cancelFlag, string $prefix = ''): array
+function whisper_words(string $wav, string $lang, string $tmpDir, string $cancelFlag, string $prefix = '', string $opts = ''): array
 {
     $out = "$tmpDir/words";
+    // $opts: opsi tambahan whisper-cli (mis. '-mc 0' untuk transkrip pembanding di Ulang subtitle)
     $base = $prefix . sh_arg(WHISPER_CLI) . ' -m ' . sh_arg(WHISPER_MODEL) . ' -f ' . sh_arg($wav)
-        . ' -l ' . sh_arg($lang ?: 'auto') . ' -t 4 -ml 1 -sow -np -of ' . sh_arg($out);
+        . ' -l ' . sh_arg($lang ?: 'auto') . ' -t 4 -ml 1 -sow -np ' . ($opts !== '' ? "$opts " : '') . '-of ' . sh_arg($out);
     // Cap waktu bawaan Whisper rata-rata ±0,3 dtk TERLALU CEPAT (tiap kata dimulai tepat di akhir kata sebelumnya, jeda & tarikan napas
     // ikut "dimakan"), jadi sorotan subtitle mendahului ucapan. DTW (penyelarasan token ke audio) jauh lebih presisi: diuji dengan
     // rekaman yang waktu katanya diketahui, meleset rata-rata 50–75 ms (bawaan 300–370 ms). DTW butuh flash attention dimatikan.
@@ -262,7 +263,14 @@ function whisper_apply_dtw(array $words, string $wav): array
     $out = [];
     $n = count($words);
     foreach ($words as $i => $w) {
-        $s = $w[3] !== null ? max(0, $w[3] - $lag) : $w[0] + $mid;
+        $base = $w[0] + $mid;
+        $s = $w[3] !== null ? max(0, $w[3] - $lag) : $base;
+        // DTW kadang "loncat" jauh (kata diselaraskan ke ucapan beberapa detik kemudian). Karena urutan dijaga, semua kata
+        // sesudahnya ikut terdorong: subtitle kosong beberapa detik lalu kata-kata menumpuk. Meleset > 0,7 dtk dari cap waktu
+        // Whisper (yang sudah digeser) = tidak bisa dipercaya, pakai cap waktu Whisper.
+        if ($w[1] - $w[0] >= 0.05 && abs($s - $base) > 0.7) { // kata berdurasi nol: cap waktu Whisper sendiri tidak bisa dipegang
+            $s = $base;
+        }
         if ($out) {
             $s = max($s, $out[count($out) - 1][0] + 0.04);
         }

@@ -766,7 +766,7 @@ function prepare_edit(string $jobId, array $job, string $cancelFlag): array
  * muncul di pertengahan. Celah tanpa kata di rentang [from, to] (detik relatif WAV) yang ternyata berisi suara ditranskrip ulang
  * sendiri-sendiri, lalu katanya disisipkan. Masukan & keluaran: [[mulai, akhir, teks], …] relatif WAV, urut waktu.
  */
-function whisper_fill_gaps(array $words, string $wav, string $lang, string $tmpDir, string $cancelFlag, string $nice, float $from, float $to): array
+function whisper_fill_gaps(array $words, string $wav, string $lang, string $tmpDir, string $cancelFlag, string $nice, float $from, float $to, float $midMin = 2.0, int $maxGaps = 12): array
 {
     $db = wav_energy_db($wav);
     if (count($db) < 100) {
@@ -794,13 +794,13 @@ function whisper_fill_gaps(array $words, string $wav, string $lang, string $tmpD
     $gaps = [];
     for ($k = 0; $k + 1 < count($edges); $k += 2) {
         [$a, $b] = [$edges[$k], $edges[$k + 1]];
-        $min = $k === 0 || $k + 2 === count($edges) ? 1.0 : 2.0; // celah di ujung clip lebih dicurigai
+        $min = $k === 0 || $k + 2 === count($edges) ? min(1.0, $midMin) : $midMin; // celah di ujung clip lebih dicurigai
         if ($b - $a >= $min && $voiced($a, $b) >= 0.2) {
             $gaps[] = [$a, $b];
         }
     }
     $dur = count($db) / 100;
-    foreach (array_slice($gaps, 0, 12) as $g => [$a, $b]) {
+    foreach (array_slice($gaps, 0, $maxGaps) as $g => [$a, $b]) {
         // Sedikit konteks di kiri-kanan supaya Whisper tidak memotong kata di batas celah (minimal 2 detik audio)
         $s = max(0, $a - 0.6);
         $e = min($dur, max($b + 0.6, $s + 2));
@@ -829,6 +829,40 @@ function whisper_fill_gaps(array $words, string $wav, string $lang, string $tmpD
 }
 
 /**
+ * Sisipkan kata dari transkrip lain ($extra) yang jatuh di celah ≥ 0,8 dtk antar kata $words dan tidak menumpuk kata yang ada.
+ * Masukan & keluaran: [[mulai, akhir, teks], …] urut waktu.
+ */
+function whisper_merge_missing(array $words, array $extra): array
+{
+    if (!$extra) {
+        return $words;
+    }
+    if (!$words) {
+        return array_map(fn($w) => [$w[0], $w[1], $w[2]], $extra);
+    }
+    $add = [];
+    foreach ($extra as $w) {
+        $prevEnd = -INF;
+        $nextStart = INF;
+        foreach ($words as $m) {
+            if ($m[1] <= $w[0] + 0.05) {
+                $prevEnd = max($prevEnd, $m[1]);
+            }
+            if ($m[0] >= $w[1] - 0.05) {
+                $nextStart = min($nextStart, $m[0]);
+            }
+        }
+        $overlap = (bool) array_filter($words, fn($m) => $w[0] < $m[1] - 0.05 && $w[1] > $m[0] + 0.05);
+        if (!$overlap && $nextStart - $prevEnd >= 0.8) {
+            $add[] = [$w[0], $w[1], $w[2]];
+        }
+    }
+    $words = array_merge($words, $add);
+    usort($words, fn($x, $y) => $x[0] <=> $y[0]);
+    return $words;
+}
+
+/**
  * Buat ulang subtitle satu clip dari audio proxy editor (tanpa memotong / merender ulang clip). Gaya subtitle tetap,
  * baris & kata diganti hasil transkrip baru (dengan perbaikan celah yang terlewat Whisper).
  */
@@ -852,12 +886,25 @@ function resub_edit(string $jobId, array $job, string $cancelFlag): void
         throw new RuntimeException('Audio clip tidak bisa dibaca.');
     }
     update_job($jobId, ['stage' => 'Transkrip ulang subtitle (Whisper)…', 'progress' => 30]);
-    $words = whisper_words($wav, $lang, $tmpDir, $cancelFlag);
-    // Perbaiki bagian yang terlewat di seluruh rentang timeline clip (trim + sedikit ruang di kiri-kanan)
-    update_job($jobId, ['stage' => 'Memeriksa bagian yang terlewat…', 'progress' => 70]);
+    $words = array_map(fn($w) => [$w[0], $w[1], $w[2]], whisper_words($wav, $lang, $tmpDir, $cancelFlag));
+    // Ulang subtitle harus lebih teliti dari persiapan pertama (kalau sama persis, hasilnya juga sama persis):
+    // 1) transkrip pembanding tanpa konteks teks sebelumnya (-mc 0). Whisper dengan konteks kadang "melompati" satu kalimat;
+    //    kata pembanding yang jatuh di celah & tidak menumpuk kata yang ada ikut dipakai.
+    update_job($jobId, ['stage' => 'Transkrip pembanding…', 'progress' => 50]);
+    @mkdir("$tmpDir/alt", 0777, true);
+    try {
+        $alt = whisper_words($wav, $lang, "$tmpDir/alt", $cancelFlag, '', '-mc 0');
+    } catch (Cancelled $ex) {
+        throw $ex;
+    } catch (Throwable $ex) {
+        $alt = [];
+    }
+    $words = whisper_merge_missing($words, $alt);
+    // 2) celah antar kata yang bersuara diperiksa mulai 1 dtk (persiapan pertama: 2 dtk), lebih banyak celah
+    update_job($jobId, ['stage' => 'Memeriksa bagian yang terlewat…', 'progress' => 75]);
     $from = max(0, (float) $edit['trim'][0] - $p0 - 1);
     $to = (float) $edit['trim'][1] - $p0 + 1;
-    $words = whisper_fill_gaps(array_map(fn($w) => [$w[0], $w[1], $w[2]], $words), $wav, $lang, $tmpDir, $cancelFlag, '', $from, $to);
+    $words = whisper_fill_gaps($words, $wav, $lang, $tmpDir, $cancelFlag, '', $from, $to, 1.0, 30);
     // Clip film: dialog dari track suara footage clip ikut jadi subtitle (sama dengan prepare_edit)
     foreach ($edit['music'] ?? [] as $m) {
         if (($m['role'] ?? '') !== 'ambience' || !music_file_ok($m['file'] ?? null)) {
