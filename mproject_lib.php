@@ -73,10 +73,82 @@ function update_mproj(string $id, callable $fn): ?array
     }
 }
 
-/** File asli sebuah media. */
+/** File asli sebuah media. Kalau sudah ada salinan perbaikan (lihat mproj_repair_media), salinan itu yang dipakai render. */
 function mproj_media_file(string $pid, array $m): string
 {
-    return mproj_media_dir($pid) . "/{$m['mid']}.{$m['ext']}";
+    $dir = mproj_media_dir($pid);
+    if (($m['kind'] ?? '') === 'video' && is_file("$dir/{$m['mid']}.fix.mp4")) {
+        return "$dir/{$m['mid']}.fix.mp4";
+    }
+    return "$dir/{$m['mid']}.{$m['ext']}";
+}
+
+/** Footage bisa dibaca utuh oleh ffmpeg? (video & audio didekode sampai habis, tanpa encode) */
+function mproj_decodes_ok(string $file, string $cancelFlag): bool
+{
+    [$code, $tail] = run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -v error -i ' . sh_arg($file)
+        . ' -map 0:v:0? -map 0:a:0? -f null -', fn() => null, $cancelFlag, 900);
+    $bad = preg_grep('/not (yet )?implemented|patches welcome|Invalid data found|Error while decoding|decoding error/i', $tail);
+    return $code === 0 && !$bad;
+}
+
+/**
+ * Footage yang tidak bisa dibaca ffmpeg (mis. audio xHE-AAC dari Instagram / Reels, video iPhone spatial / format baru):
+ * dibuat salinan standar {mid}.fix.mp4 (H.264 + AAC) lalu dipakai untuk render. Mac: dekoder bawaan Apple (avconvert,
+ * sama dengan QuickTime / Safari); lainnya / kalau gagal: ffmpeg mengabaikan bagian rusak, audio yang tidak terbaca diganti hening.
+ * Mengembalikan nama footage yang diperbaiki & yang tetap gagal.
+ */
+function mproj_repair_media(array $p, array $mids, string $tmpDir, string $cancelFlag, callable $stage): array
+{
+    [$fixed, $failed] = [[], []];
+    foreach (array_unique($mids) as $mid) {
+        $m = $p['media'][$mid] ?? null;
+        if (!$m || $m['kind'] !== 'video') {
+            continue;
+        }
+        $dir = mproj_media_dir($p['id']);
+        $src = "$dir/$mid.{$m['ext']}";
+        $fix = "$dir/$mid.fix.mp4";
+        if (is_file($fix) || !is_file($src) || mproj_decodes_ok($src, $cancelFlag)) {
+            continue;
+        }
+        $name = $m['name'] ?? $mid;
+        $stage("Memperbaiki format footage \"$name\"…");
+        $tmp = "$tmpDir/fix-$mid.mp4";
+        @unlink($tmp);
+        $ok = false;
+        if (IS_MAC && is_executable('/usr/bin/avconvert')) {
+            $mov = "$tmpDir/fix-$mid.mov";
+            [$code] = run('/usr/bin/avconvert --preset PresetHighestQuality --replace --source ' . sh_arg($src)
+                . ' --output ' . sh_arg($mov), fn() => null, $cancelFlag, 3600);
+            // Hasil Apple bisa HEVC / ProRes: diseragamkan ke H.264 + AAC supaya pasti terbaca
+            if ($code === 0 && is_file($mov) && filesize($mov) > 0 && mproj_decodes_ok($mov, $cancelFlag)) {
+                [$code] = run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -v error -y -i ' . sh_arg($mov)
+                    . ' -map 0:v:0 -map 0:a:0? -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -c:a aac -b:a 256k -movflags +faststart '
+                    . sh_arg($tmp), fn() => null, $cancelFlag, 3600);
+                $ok = $code === 0 && is_file($tmp) && filesize($tmp) > 0;
+            }
+            @unlink($mov);
+        }
+        if (!$ok) {
+            // ffmpeg: abaikan paket rusak; audio yang tidak terbaca diganti hening (panjang = video)
+            $audioOk = !empty($m['audio']) && run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -v error -i ' . sh_arg($src)
+                . ' -map 0:a:0 -f null -', fn() => null, $cancelFlag, 900)[0] === 0;
+            [$code] = run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -v error -y -err_detect ignore_err -i ' . sh_arg($src)
+                . ($audioOk ? ' -map 0:v:0 -map 0:a:0' : ' -f lavfi -i anullsrc=r=48000:cl=stereo -map 0:v:0 -map 1:a:0 -shortest')
+                . ' -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -c:a aac -b:a 256k -movflags +faststart ' . sh_arg($tmp),
+                fn() => null, $cancelFlag, 3600);
+            $ok = $code === 0 && is_file($tmp) && filesize($tmp) > 0 && mproj_decodes_ok($tmp, $cancelFlag);
+        }
+        if ($ok && @rename($tmp, $fix)) {
+            @chmod($fix, 0666);
+            $fixed[] = $name;
+        } else {
+            @unlink($tmp);
+            $failed[] = $name;
+        }
+    }
+    return [$fixed, $failed];
 }
 
 /** Ada tool AI upscale di komputer ini? (sama dengan superres_cmd() di clip.php, versi ringan untuk API) */
@@ -161,10 +233,12 @@ function run_mproj_media(string $id, array $job, string $tmpDir, string $cancelF
     $patch = ['width' => $info['width'], 'height' => $info['height'], 'thumb' => "previews/manual/$pid/$mid.jpg"];
     if ($image) {
         // Gambar: preview = gambarnya sendiri (diperkecil), durasi bawaan di timeline 3 detik
+        // PNG / WEBP (mis. logo transparan): preview PNG supaya transparansinya tetap terlihat di editor
+        $pe = in_array($m['ext'], ['png', 'webp'], true) ? 'png' : 'jpg';
         sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($src)
-            . " -vf \"scale='min(1280,iw)':-2\" -q:v 3 " . sh_arg("$pub/{$mid}_p.jpg"));
-        @chmod("$pub/{$mid}_p.jpg", 0666);
-        $patch += ['duration' => 0, 'fps' => 0, 'audio' => false, 'preview' => "previews/manual/$pid/{$mid}_p.jpg"];
+            . " -vf \"scale='min(1280,iw)':-2\"" . ($pe === 'jpg' ? ' -q:v 3 ' : ' ') . sh_arg("$pub/{$mid}_p.$pe"));
+        @chmod("$pub/{$mid}_p.$pe", 0666);
+        $patch += ['duration' => 0, 'fps' => 0, 'audio' => false, 'preview' => "previews/manual/$pid/{$mid}_p.$pe"];
     } else {
         // Video: preview 540p ringan untuk diputar di editor (render tetap memakai file asli)
         update_job($id, ['stage' => 'Membuat preview…', 'progress' => 30]);
@@ -218,7 +292,7 @@ function run_mproj_media(string $id, array $job, string $tmpDir, string $cancelF
  * Graph render lengkap: potongan footage (+ transisi), grafik/teks overlay, musik latar. Keluaran [v] & [a].
  * Rumus waktu sama dengan editor: transisi berpusat di sambungan, total durasi = jumlah durasi potongan.
  */
-function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $overlays = [], array $music = [], array $pips = [], array $tracks = []): array
+function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $overlays = [], array $music = [], array $pips = [], array $tracks = [], string $ass = ''): array
 {
     // Track yang disembunyikan (mata) tidak dirender; track yang dibisukan tidak masuk audio
     $hide = fn($k) => !empty($tracks[$k]['hide']);
@@ -365,7 +439,9 @@ function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $
         $idx++;
     }
     // Panjang video tepat sepanjang timeline (input PNG grafik tidak boleh memperpanjangnya)
-    $parts[] = sprintf("[$cur]trim=duration=%.3f,format=yuv420p[v]", $total);
+    // Subtitle otomatis (file ASS) paling atas, di atas grafik & teks
+    $sub = $ass !== '' ? ',ass=filename=' . ff_path($ass) . ':fontsdir=' . ff_path(SUB_FONTS_DIR) : '';
+    $parts[] = sprintf("[$cur]trim=duration=%.3f%s,format=yuv420p[v]", $total, $sub);
     // Musik latar: dipotong, volume & fade, digeser ke posisinya, lalu dicampur dengan suara footage
     foreach ($music as $k => $mu) {
         $file = MUSIC_DIR . '/' . $mu['file'];
@@ -430,30 +506,61 @@ function run_mproj_render(string $id, array $job, string $tmpDir, string $cancel
     // Upscale AI: susun dulu di resolusi footage (dasar), lalu diperbesar AI ke resolusi tujuan
     $baseShort = $upscale ? min($short, max(720, mproj_native_short($p))) : $short;
     [$bW, $bH] = mproj_canvas($job['ratio'], $baseShort);
+    // Subtitle otomatis: file ASS di kanvas rasio project (sisi pendek 1080), diskalakan libass ke ukuran render
+    $ass = empty($job['tracks']['sub']['hide']) ? mproj_sub_ass((array) ($job['subs'] ?? []), (string) $job['ratio'], $total, $tmpDir) : '';
     // Grafik/teks & musik dari snapshot job (sesuai project saat tombol Render ditekan)
     [$inputs, $graph] = mproj_graph($p, $clips, $bW, $bH, $fps, (array) ($job['overlays'] ?? []), (array) ($job['music'] ?? []),
-        (array) ($job['pips'] ?? []), (array) ($job['tracks'] ?? []));
+        (array) ($job['pips'] ?? []), (array) ($job['tracks'] ?? []), $ass);
     $gfile = "$tmpDir/graph.txt";
-    file_put_contents($gfile, $graph);
     $base = $upscale ? "$tmpDir/base.mp4" : "$tmpDir/out.mp4";
     $encoders = $upscale ? clip_encoders(video_bitrate(['width' => $bW, 'height' => $bH, 'fps' => $fps]), 'max') : clip_encoders($mbps);
+    // Cadangan terakhir: H.264 (libx264) paling toleran; dipakai kalau encoder pilihan (mis. HEVC) gagal untuk project ini
+    $h264 = '-c:v libx264 -crf 18 -preset medium -profile:v high -pix_fmt yuv420p';
+    if (!in_array($h264, $encoders, true)) {
+        $encoders[] = $h264;
+    }
     $ok = false;
     $err = '';
-    foreach ($encoders as $enc) {
-        update_job($id, ['status' => 'converting', 'stage' => 'Menyusun ' . count($clips) . ' footage…', 'progress' => 0]);
-        [$code, $tail] = run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -nostats -progress pipe:1' . $inputs
-            . ' -/filter_complex ' . sh_arg($gfile) . " -map '[v]' -map '[a]' $enc -c:a aac -b:a 320k -movflags +faststart " . sh_arg($base),
-            $progress(0, $upscale ? 45 : 99), $cancelFlag);
-        clearstatcache();
-        if ($ok = $code === 0 && is_file($base) && filesize($base) > 0) {
+    $usedFallback = false;
+    $fixNote = '';
+    // Percobaan ke-2 hanya kalau ada footage yang berhasil diperbaiki formatnya (graph disusun ulang memakai salinan perbaikan)
+    for ($attempt = 0; $attempt < 2 && !$ok; $attempt++) {
+        file_put_contents($gfile, $graph);
+        foreach ($encoders as $enc) {
+            update_job($id, ['status' => 'converting', 'stage' => 'Menyusun ' . count($clips) . ' footage…', 'progress' => 0]);
+            // Subtitle (filter ass / libass) hanya ada di ffmpeg lengkap
+            [$code, $tail] = run(sh_arg($ass !== '' ? FFMPEG_FULL : FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -nostats -progress pipe:1' . $inputs
+                . ' -/filter_complex ' . sh_arg($gfile) . " -map '[v]' -map '[a]' $enc -c:a aac -b:a 320k -movflags +faststart " . sh_arg($base),
+                $progress(0, $upscale ? 45 : 99), $cancelFlag);
+            clearstatcache();
+            if ($ok = $code === 0 && is_file($base) && filesize($base) > 0) {
+                $usedFallback = $enc === $h264 && count($encoders) > 1;
+                break;
+            }
+            $err = ffmpeg_cause($tail);
+            update_job($id, ['log' => array_slice(array_values(array_filter(array_map('trim', $tail))), -40)]);   // untuk diagnosis
+        }
+        if ($ok || $attempt > 0) {
             break;
         }
-        $err = error_from($tail);
+        // Gagal di semua encoder: biasanya ada footage yang format video / audionya belum didukung ffmpeg
+        $mids = array_merge(array_column($clips, 'mid'), array_column((array) ($job['pips'] ?? []), 'mid'));
+        [$fixed, $failed] = mproj_repair_media($p, $mids, $tmpDir, $cancelFlag, fn($t) => update_job($id, ['stage' => $t, 'progress' => 0]));
+        if ($failed) {
+            throw new RuntimeException('Footage "' . implode('", "', $failed) . '" tidak bisa dibaca (format video / audionya belum didukung). '
+                . 'Ganti dengan versi lain, mis. ekspor ulang ke MP4 (H.264) lalu unggah lagi.');
+        }
+        if (!$fixed) {
+            break;
+        }
+        $fixNote = ' · format ' . count($fixed) . ' footage diperbaiki';
+        [$inputs, $graph] = mproj_graph($p, $clips, $bW, $bH, $fps, (array) ($job['overlays'] ?? []), (array) ($job['music'] ?? []),
+            (array) ($job['pips'] ?? []), (array) ($job['tracks'] ?? []), $ass);
     }
     if (!$ok) {
         throw new RuntimeException('Gagal merender: ' . $err);
     }
-    $note = "{$W}×{$H} · " . count($clips) . ' footage';
+    $note = "{$W}×{$H} · " . count($clips) . ' footage' . ($ass !== '' ? ' · subtitle' : '') . $fixNote . ($usedFallback ? ' · H.264 (HEVC gagal)' : '');
     if ($upscale) {
         $note .= ' · ' . mproj_upscale($id, $base, "$tmpDir/out.mp4", $bW, $bH, $W, $H, $fps, $mbps, $total, $cancelFlag);
     }
@@ -506,4 +613,115 @@ function mproj_upscale(string $id, string $base, string $out, int $bW, int $bH, 
         }
     }
     throw new RuntimeException('Gagal memperbesar video.');
+}
+
+/** Subtitle project: dirapikan dari browser (baris, kata, gaya). */
+function mproj_subs_clean($in, float $total): array
+{
+    $in = is_array($in) ? $in : [];
+    $lines = [];
+    foreach (array_slice((array) ($in['lines'] ?? []), 0, 3000) as $l) {
+        $words = [];
+        foreach (array_slice((array) ($l['words'] ?? []), 0, 40) as $w) {
+            $text = trim(mb_substr((string) ($w['w'] ?? ''), 0, 60));
+            if ($text === '') {
+                continue;
+            }
+            $s = round(max(0, min(36000, (float) ($w['s'] ?? 0))), 3);
+            $words[] = ['s' => $s, 'e' => round(max($s + 0.02, min(36000, (float) ($w['e'] ?? $s))), 3), 'w' => $text];
+        }
+        if ($words) {
+            usort($words, fn($a, $b) => $a['s'] <=> $b['s']);
+            $lines[] = ['s' => $words[0]['s'], 'e' => max(array_column($words, 'e')), 'words' => $words];
+        }
+    }
+    usort($lines, fn($a, $b) => $a['s'] <=> $b['s']);
+    return ['on' => !empty($in['on']), 'lang' => in_array($in['lang'] ?? '', ['auto', 'id', 'en'], true) ? $in['lang'] : 'auto',
+        'per' => (int) max(1, min(8, (int) ($in['per'] ?? 4))), 'style' => sub_style_clean($in['style'] ?? []), 'lines' => $lines];
+}
+
+/** File ASS subtitle untuk render project ('' kalau subtitle mati / kosong). */
+function mproj_sub_ass(array $subs, string $ratio, float $total, string $tmpDir): string
+{
+    if (empty($subs['on']) || empty($subs['lines'])) {
+        return '';
+    }
+    $style = sub_style_clean($subs['style'] ?? []);
+    $lines = sub_lines_ass($subs['lines'], (int) $style['chunk'], $total);
+    if (!$lines) {
+        return '';
+    }
+    [$w, $h] = MPROJ_RATIOS[$ratio] ?? MPROJ_RATIOS['9:16'];
+    $file = "$tmpDir/sub.ass";
+    file_put_contents($file, build_ass_lines($lines, $style, $w > $h ? 'landscape' : 'vertical', ['enabled' => false], $total, [], [$w, $h]));
+    return $file;
+}
+
+/**
+ * Subtitle otomatis (seperti auto caption CapCut): suara footage di timeline digabung sesuai urutan potongan (waktu = waktu
+ * timeline), ditranskrip Whisper per kata dengan penyelarasan DTW (meleset ±50–75 ms), bagian yang terlewat ditranskrip ulang,
+ * lalu disusun jadi baris yang enak dibaca. Hasil disimpan ke project (gaya subtitle yang sudah dipilih tetap).
+ */
+function run_mproj_sub(string $id, array $job, string $tmpDir, string $cancelFlag): void
+{
+    $p = read_mproj($job['project_id']);
+    if (!$p) {
+        throw new RuntimeException('Project tidak ditemukan.');
+    }
+    $clips = array_values(array_filter((array) $job['timeline'], fn($c) => isset($p['media'][$c['mid']])));
+    if (!$clips) {
+        throw new RuntimeException('Timeline kosong.');
+    }
+    update_job($id, ['status' => 'converting', 'stage' => 'Mengambil suara dari footage…', 'progress' => 5]);
+    $list = '';
+    $total = 0.0;
+    $voiced = false;
+    foreach ($clips as $n => $c) {
+        $m = $p['media'][$c['mid']];
+        $len = round($c['out'] - $c['in'], 3);
+        $total += $len;
+        $part = "$tmpDir/a$n.wav";
+        $ok = false;
+        // Potongan tanpa suara (gambar, video bisu, volume 0) diisi hening supaya waktu tetap sama dengan timeline
+        if ($m['kind'] === 'video' && !empty($m['audio']) && ($c['vol'] ?? 100) > 0) {
+            [$code] = run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error' . sprintf(' -ss %.3f -t %.3f', $c['in'], $len)
+                . ' -i ' . sh_arg(mproj_media_file($p['id'], $m)) . ' -vn -af ' . sh_arg("apad,atrim=0:$len")
+                . ' -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($part), fn() => null, $cancelFlag, 300);
+            $ok = $code === 0 && is_file($part) && filesize($part) > 100;
+            $voiced = $voiced || $ok;
+        }
+        if (!$ok) {
+            run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -f lavfi -i anullsrc=r=16000:cl=mono -t ' . sprintf('%.3f', $len)
+                . ' -c:a pcm_s16le ' . sh_arg($part), fn() => null, $cancelFlag, 60);
+        }
+        $list .= "file '" . str_replace("'", "'\\''", $part) . "'\n";
+        update_job($id, ['progress' => 5 + round(($n + 1) / count($clips) * 15)]);
+    }
+    if (!$voiced) {
+        throw new RuntimeException('Footage di timeline tidak punya suara (atau volumenya 0).');
+    }
+    file_put_contents("$tmpDir/list.txt", $list);
+    $wav = "$tmpDir/audio.wav";
+    run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -f concat -safe 0 -i ' . sh_arg("$tmpDir/list.txt")
+        . ' -c:a pcm_s16le ' . sh_arg($wav), fn() => null, $cancelFlag, 300);
+    if (!is_file($wav)) {
+        throw new RuntimeException('Suara footage tidak bisa digabung.');
+    }
+    $lang = in_array($job['lang'] ?? '', ['id', 'en'], true) ? $job['lang'] : 'auto';
+    update_job($id, ['stage' => 'Mentranskrip ucapan (Whisper)…', 'progress' => 25]);
+    $words = whisper_words($wav, $lang, $tmpDir, $cancelFlag);
+    update_job($id, ['stage' => 'Memeriksa bagian yang terlewat…', 'progress' => 80]);
+    $words = whisper_fill_gaps(array_map(fn($w) => [$w[0], $w[1], $w[2]], $words), $wav, $lang, $tmpDir, $cancelFlag, '', 0, $total);
+    $words = array_values(array_filter($words, fn($w) => $w[0] < $total - 0.02));
+    if (!$words) {
+        throw new RuntimeException('Tidak ada ucapan yang terdeteksi di footage.');
+    }
+    $lines = sub_words_to_lines($words, (int) ($job['per'] ?? 4));
+    update_mproj($p['id'], function ($p) use ($lines, $job) {
+        $old = (array) ($p['subs'] ?? []);
+        $p['subs'] = ['on' => true, 'lang' => $job['lang'] ?? 'auto', 'per' => (int) ($job['per'] ?? 4),
+            'style' => $old['style'] ?? null, 'lines' => $lines, 'at' => time()];
+        return $p;
+    });
+    update_job($id, ['status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'count' => count($lines), 'words' => count($words)]);
 }

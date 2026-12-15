@@ -1,6 +1,7 @@
 <?php
 // Konfigurasi utama bisaclip (local only)
 
+
 /*
  * Platform: macOS (XAMPP + Homebrew), Linux / Windows lewat WSL2 (Apache + tools di /usr/local/bin),
  * atau Windows asli (XAMPP for Windows + tools di storage/bin, perintah dijalankan lewat Git Bash; lihat install/setup-windows.ps1).
@@ -8,8 +9,8 @@
  * Path bisa ditimpa lewat storage/tools.json, mis. {"ffmpeg": "/opt/ffmpeg/bin/ffmpeg"}.
  */
 define('IS_MAC', PHP_OS_FAMILY === 'Darwin');
-define('IS_WIN', PHP_OS_FAMILY === 'Windows');
 define('IS_WSL', PHP_OS_FAMILY === 'Linux' && stripos((string) @file_get_contents('/proc/version'), 'microsoft') !== false);
+define('IS_WIN', PHP_OS_FAMILY === 'Windows');
 
 // Windows: path memakai garis miring "/" (C:/xampp/htdocs/...) supaya aman dipakai di PHP, Git Bash, dan semua tool
 define('APP_DIR', IS_WIN ? str_replace('\\', '/', __DIR__) : __DIR__);
@@ -18,6 +19,7 @@ define('STORAGE_DIR', APP_DIR . '/storage');
 define('JOBS_DIR', STORAGE_DIR . '/jobs');
 define('TMP_DIR', STORAGE_DIR . '/tmp');
 define('BIN_DIR', IS_MAC ? '/opt/homebrew/bin' : (IS_WIN ? STORAGE_DIR . '/bin' : '/usr/local/bin'));
+
 
 /** Path absolut sebuah tool: storage/tools.json → kandidat per platform → BIN_DIR. */
 function tool_path(string $name, array $candidates = []): string
@@ -205,20 +207,69 @@ function proc_kill($proc, int $signal = 15): void
     }
 }
 
+/**
+ * Mulai perintah sh tanpa menunggu selesai; kembalikan resource proc_open (cek dengan proc_get_status, hentikan dengan proc_kill).
+ * Output perintah harus diarahkan sendiri di $cmd (mis. "> file 2>&1"). Windows: lewat Git Bash dari file skrip yang menghapus dirinya sendiri.
+ */
+function sh_start(string $cmd)
+{
+    if (!IS_WIN) {
+        return proc_open(['/bin/sh', '-c', $cmd], [], $pipes);
+    }
+    @mkdir(TMP_DIR, 0777, true);
+    $script = TMP_DIR . '/sh-' . getmypid() . '-' . bin2hex(random_bytes(5)) . '.sh';
+    file_put_contents($script, $cmd . "\nrm -f \"\$0\"\n");
+    return proc_open([BASH, '--noprofile', '--norc', $script],
+        [0 => ['file', 'NUL', 'r'], 1 => ['file', 'NUL', 'w'], 2 => ['file', 'NUL', 'w']], $pipes, null, null, ['bypass_shell' => true]);
+}
+
 /** Jalankan PHP CLI di latar belakang (worker), tidak ditunggu. Output ditambahkan ke $log. */
 function spawn_php(array $args, string $log): void
 {
+    spawn_bg(array_merge([PHP_CLI], $args), $log);
+}
+
+/** Jalankan program apa pun ($argv[0] = path program) di latar belakang, tidak ditunggu. Output ditambahkan ke $log. */
+function spawn_bg(array $argv, string $log): void
+{
     if (!IS_WIN) {
         // Tanpa nohup: di macOS nohup gagal saat dijalankan dari Apache (tidak ada terminal)
-        exec(implode(' ', array_map('sh_arg', array_merge([PHP_CLI], $args))) . ' < /dev/null >> ' . sh_arg($log) . ' 2>&1 &');
+        exec(implode(' ', array_map('sh_arg', $argv)) . ' < /dev/null >> ' . sh_arg($log) . ' 2>&1 &');
         return;
     }
     // Tanpa pipe (supaya request tidak menunggu proses selesai) dan tanpa jendela konsol baru
-    proc_open(array_merge([PHP_CLI], $args), [0 => ['file', 'NUL', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
+    proc_open($argv, [0 => ['file', 'NUL', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
         $pipes, APP_DIR, null, ['bypass_shell' => true]);
 }
 
 define('YTDLP', tool_path('yt-dlp'));
+// Cookies YouTube (format Netscape cookies.txt, diisi di Pengaturan → API key). Dipakai kalau YouTube meminta
+// "Sign in to confirm you're not a bot" untuk IP komputer ini.
+define('YT_COOKIES', STORAGE_DIR . '/youtube-cookies.txt');
+
+/** Perintah yt-dlp siap pakai (sudah di-escape), otomatis menyertakan --cookies kalau file cookies terpasang. */
+function ytdlp_cmd(): string
+{
+    $cmd = sh_arg(YTDLP);
+    if (is_file(YT_COOKIES) && filesize(YT_COOKIES) > 0) {
+        $cmd .= ' --cookies ' . sh_arg(YT_COOKIES);
+    }
+    return $cmd;
+}
+
+/** Pesan error yt-dlp yang lebih jelas untuk user (mis. diblokir sebagai bot oleh YouTube). */
+function ytdlp_error(string $msg): string
+{
+    if (preg_match('/not a bot|Sign in to confirm|cookies-from-browser/i', $msg)) {
+        return is_file(YT_COOKIES)
+            ? 'YouTube masih meminta login (cookies YouTube sudah kedaluwarsa atau ditolak). Perbarui cookies di Pengaturan → API key, lalu coba lagi.'
+            : 'YouTube memblokir sementara koneksi internet ini karena dianggap bot. Pasang cookies YouTube di Pengaturan → API key, lalu coba lagi.';
+    }
+    if (preg_match('/\[TikTok\].*(403|Forbidden)/is', $msg)) {
+        return 'TikTok sedang menolak permintaan dari koneksi ini (dianggap bot, biasanya hanya sebentar). Tunggu 1–2 menit lalu klik Cek link lagi. Kalau tetap gagal, pastikan videonya publik (bukan privat/khusus teman).';
+    }
+    return $msg;
+}
 define('FFMPEG', tool_path('ffmpeg'));
 define('FFPROBE', tool_path('ffprobe'));
 // Mac: ffmpeg-full (keg-only) khusus untuk membakar subtitle ASS, karena ffmpeg Homebrew biasa tidak punya libass.
@@ -320,6 +371,8 @@ const MODES = [
     'original' => ['label' => 'Original (tanpa konversi)', 'ext' => null, 'type' => 'video'],
     'audio_wav' => ['label' => 'Audio WAV', 'ext' => 'wav', 'type' => 'audio'],
     'audio_mp3' => ['label' => 'Audio MP3 320kbps', 'ext' => 'mp3', 'type' => 'audio'],
+    // Postingan foto (TikTok slideshow, foto / carousel Instagram, postingan YouTube) & thumbnail video. Lihat image_dl_lib.php
+    'images' => ['label' => 'Foto', 'ext' => null, 'type' => 'image'],
 ];
 
 function setup_env(): void
@@ -502,8 +555,33 @@ function write_job(array $job): void
     @unlink($tmp);
 }
 
+// Pesan untuk semua error karena internet (sinyal Wi-Fi lemah, koneksi putus, DNS gagal, waktu habis), pengganti pesan teknis
+// dari yt-dlp / curl / Gemini. Dipakai respond() di api.php (+ tanda 'net' supaya halaman memunculkan dialog) & update_job().
+const NET_ERROR_MSG = 'Koneksi internet bermasalah (sinyal lemah atau terputus). Cek koneksi Wi-Fi kamu, lalu coba lagi.';
+
+function is_net_error(string $msg): bool
+{
+    if (preg_match('/HTTP Error [45]\d\d|HTTP [45]\d\d\b/i', $msg) && !preg_match('/HTTP Error 5\d\d|HTTP 5\d\d/i', $msg)) {
+        return false;   // ditolak situsnya (403/404/429), bukan masalah koneksi
+    }
+    return (bool) preg_match('/Could not resolve|resolve host|nodename nor servname|Name or service not known|name resolution|getaddrinfo'
+        . '|Network is unreachable|No route to host|network is down|Connection (timed out|reset|refused|aborted|broken)|connection was reset'
+        . '|Operation timed out|Read timed out|timed out after|urlopen error|Failed to connect|SSL_ERROR_SYSCALL|EOF occurred in violation'
+        . '|Remote end closed|RemoteDisconnected|IncompleteRead|Max retries exceeded|HTTPSConnectionPool|cURL error (6|7|28|35|52|56)\b'
+        . '|Errno (8|50|51|54|60|61|64|65)\b|Software caused connection abort|Empty reply from server|Recv failure|Send failure'
+        . '|transfer closed with|Connection closed abruptly|ERR_INTERNET_DISCONNECTED/i', $msg);
+}
+
+function friendly_error(string $msg): string
+{
+    return is_net_error($msg) ? NET_ERROR_MSG : $msg;
+}
+
 function update_job(string $id, array $changes): array
 {
+    if (isset($changes['error']) && is_string($changes['error'])) {
+        $changes['error'] = friendly_error($changes['error']);
+    }
     $job = read_job($id) ?? ['id' => $id];
     $job = array_merge($job, $changes, ['updated_at' => time()]);
     write_job($job);
@@ -598,6 +676,22 @@ function clip_encoders(int $mbps, ?string $codec = null): array
         return venc_list(["-c:v h264_videotoolbox -profile:v high -b:v {$lean}M", '-c:v libx264 -crf 18 -preset medium -profile:v high']);
     }
     return venc_list(["-c:v h264_videotoolbox -profile:v high -b:v {$mbps}M", '-c:v libx264 -crf 16 -preset medium -profile:v high']);
+}
+
+/**
+ * Penyebab error ffmpeg yang paling informatif dari stderr: baris "Terminating thread / Conversion failed / Error while ..." hanya akibat,
+ * jadi yang dicari baris error pertama yang menyebut filter / input / encoder / file. Kosong = baris terakhir.
+ */
+function ffmpeg_cause(array $tail): string
+{
+    $lines = array_values(array_filter(array_map('trim', $tail), fn($l) => $l !== '' && !preg_match('/^(frame|fps|stream_|bitrate|total_size|out_time|dup_frames|drop_frames|speed|progress)=/', $l)));
+    $noise = '/Terminating thread|Conversion failed|Error while (filtering|processing|decoding)|Nothing was written|Task finished with error|Error closing|could not open encoder$/i';
+    foreach ($lines as $l) {
+        if (preg_match('/error|invalid|failed|not supported|no such|unable|cannot|could not|mismatch|unknown/i', $l) && !preg_match($noise, $l)) {
+            return mb_substr($l, 0, 300);
+        }
+    }
+    return mb_substr((string) end($lines) ?: 'Terjadi kesalahan tidak diketahui.', 0, 300);
 }
 
 /* ---------- Konsep clip (modal "Atur clip"): fokus momen yang dicari AI, boleh pilih lebih dari satu ---------- */
@@ -720,3 +814,9 @@ function brand_clean(array $in): ?array
         'tags' => array_slice(array_values(array_unique(array_map(fn($t) => rtrim($t, '.'), $m[0]))), 0, 10),
     ];
 }
+
+// Experiment produksi: biaya Gemini per panggilan & antrian kirim ke Google Drive
+require_once __DIR__ . '/usage_lib.php';
+
+// Jadwal posting ke media sosial lewat Repliz
+require_once __DIR__ . '/repliz_lib.php';

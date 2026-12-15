@@ -1,0 +1,239 @@
+/* Dialog Jadwalkan post (Repliz): dipakai Studio & Room akun. Fungsi: assets/rpz.js */
+.rz-pv video:fullscreen { object-fit: contain; }
+.rz-pv video:-webkit-full-screen { object-fit: contain; }
+/* ---------- Dialog Jadwalkan: dua kolom (kiri pengaturan, kanan konten), kepala & kaki tetap ---------- */
+.np-card.rz-card { display: flex; flex-direction: column; width: 100%; max-width: 900px; height: min(720px, calc(100vh - 32px)); padding: 0; overflow: hidden; }
+.np-card.rz-wide { max-width: 1040px; }
+.np-card.rz-card.rz-loading { height: auto; max-width: 340px; align-items: center; gap: 12px; padding: 30px 24px 22px; text-align: center; }
+.rz-loading b { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.rz-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 24px 16px; border-bottom: 1px solid var(--border); }
+.rz-head h3 { margin: 0 0 2px; font-size: 18px; line-height: 1.3; }
+.rz-head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.rz-kswitch { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.rz-kswitch select { border: 0; background: none; color: var(--text); font: inherit; font-weight: 650; padding: 3px 4px; cursor: pointer; outline: none; }
+.rz-kswitch select option { background: var(--surface); }
+.rz-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 312px minmax(0, 1fr); }
+.rz-side { overflow-y: auto; padding: 20px 22px; border-right: 1px solid var(--border); background: rgba(255, 255, 255, .015); }
+.rz-main { overflow-y: auto; padding: 20px 24px; }
+.rz-blk + .rz-blk { margin-top: 22px; }
+.rz-lbl { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rz-lbl em a { color: var(--accent-fg); text-decoration: none; }
+.rz-lbl em { font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.rz-foot { display: flex; align-items: center; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--border); }
+.rz-foot-note { margin-right: auto; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.rz-foot-note b { color: var(--text); }
+.rz-foot-note span { font-size: 12px; color: var(--muted); }
+/* Akun tujuan: satu baris per platform (akun terpilih), klik → daftar akun yang bisa dicari */
+.rz-side { position: relative; }
+.rz-accts { display: grid; gap: 6px; }
+.rz-acct { display: block; }
+.rz-acct-btn { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 8px; width: 100%; min-width: 0;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 11px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  transition: background .12s, border-color .12s; }
+.rz-acct-btn:hover, .rz-acct-btn[aria-expanded="true"] { background: var(--surface-2); border-color: var(--border-strong); }
+.rz-acct-btn small { grid-column: 1; display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.rz-acct-btn .pfi { width: 13px; height: 13px; flex: none; color: var(--text-2); }
+.rz-acct-v { grid-column: 1; display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 2px; }
+.rz-acct-v b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-acct-v em { font-style: normal; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.rz-caret { grid-column: 2; grid-row: 1 / span 2; font-size: 10px; color: var(--muted); }
+.rz-acct.none .rz-acct-btn { border-style: dashed; }
+.rz-acct.lock .rz-acct-btn { cursor: default; border-style: dashed; }
+.rz-acct.lock .rz-acct-v em { color: #f59e0b; white-space: normal; }
+.rz-av { position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: var(--surface-3); }
+.rz-av i { font-style: normal; font-size: 9px; font-weight: 700; color: var(--text-2); }
+.rz-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Daftar akun (popover) */
+.rz-pop { position: absolute; z-index: 5; display: grid; padding: 6px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .7); animation: rz-pop .12s ease-out; }
+@keyframes rz-pop { from { opacity: 0; transform: translateY(-4px); } }
+.rz-pop-q { width: 100%; margin-bottom: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+.rz-pop-q:focus { border-color: #5B9BFF; }
+.rz-pop-list { max-height: 264px; overflow-y: auto; display: grid; gap: 1px; }
+.rz-opt { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.rz-opt.hi, .rz-opt:hover { background: var(--surface-2); }
+.rz-opt .rz-av { width: 26px; height: 26px; }
+.rz-opt-t { display: grid; min-width: 0; flex: 1; }
+.rz-opt-t b, .rz-opt-none b { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-opt-none b { flex: 1; font-weight: 500; color: var(--text-2); }
+.rz-opt-t em { font-style: normal; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-ok { color: var(--accent-fg); font-weight: 700; font-size: 12px; }
+.rz-pop-empty { padding: 10px 8px; font-size: 12px; color: var(--muted); }
+/* Kalender mini 2 minggu */
+.rz-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.rz-cal-h { padding-bottom: 2px; font-size: 10.5px; font-weight: 600; color: var(--muted); text-align: center; }
+.rz-cal-x { aspect-ratio: 1; }
+.rz-cal-d { aspect-ratio: 1; display: grid; place-items: center; align-content: center; gap: 2px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.rz-cal-d:hover { background: var(--surface-2); }
+.rz-cal-d b { font-size: 13px; font-weight: 600; line-height: 1; }
+.rz-cal-d i { display: flex; gap: 2px; height: 4px; }
+.rz-cal-d i s { width: 4px; height: 4px; border-radius: 50%; background: #34d399; }
+.rz-cal-d.libur b { color: #fca5a5; }
+.rz-cal-d.full b { color: var(--muted); }
+.rz-cal-d { position: relative; }
+.rz-cal-d.today { box-shadow: inset 0 0 0 1.5px #5B9BFF; }
+.rz-cal-d.today b { color: #8fbcff; font-weight: 800; }
+.rz-cal-d.today.on b { color: #fff; }
+.rz-today { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); padding: 0 4px; border-radius: 4px; background: #5B9BFF; color: #fff;
+  font-size: 8px; font-style: normal; font-weight: 800; line-height: 12px; letter-spacing: .02em; white-space: nowrap; pointer-events: none; }
+.rz-cal-d.on { background: var(--accent); }
+.rz-cal-d.on b { color: #fff; }
+.rz-cal-d.on i s { background: rgba(255, 255, 255, .85); }
+/* Slot jam: grid 2×2 */
+.rz-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.rz-slot { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 10px;
+  background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; transition: background .12s, border-color .12s; }
+.rz-slot:hover { background: var(--surface-2); }
+.rz-slot b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.rz-slot small { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-slot.on { border-color: #5B9BFF; background: var(--accent-soft); }
+.rz-slot.on b { color: var(--accent-fg); }
+.rz-slot.full small { color: #f59e0b; }
+.rz-slot:disabled { opacity: .35; cursor: not-allowed; }
+.rz-custom { flex-direction: column; align-items: stretch; gap: 4px; }
+.rz-custom b { font-size: 12px; }
+.rz-custom input { width: 100%; padding: 2px 4px; border: 0; border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; color-scheme: dark; }
+.rz-when { display: grid; gap: 1px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
+.rz-when span { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-fg); opacity: .8; }
+.rz-when b { font-size: 13px; color: var(--accent-fg); }
+.rz-when em { font-style: normal; font-size: 11.5px; color: #f59e0b; }
+.rz-side select { width: 100%; }
+.input.sm { padding: 8px 10px; font-size: 12.5px; border-radius: 9px; }
+/* Kanan — satu clip: pratinjau besar + caption */
+.rz-one { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 22px; align-items: start; }
+.rz-one .rz-pv { width: 190px; height: 338px; border-radius: 14px; }
+.rz-fields label { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rz-fields label em { font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.rz-fields textarea { resize: vertical; font-size: 13.5px; line-height: 1.55; }
+.rz-yt { margin-top: 16px; }
+/* Pratinjau video (klik = putar / jeda) */
+/* Editor sampul (1 clip): kanvas 9:16 — geser (drag), zoom, frame dari clip / upload gambar; garis 3:4 = area di grid profil TikTok */
+.rz-cover { display: grid; gap: 8px; width: 190px; }
+.rz-cv { position: relative; width: 190px; height: 338px; border-radius: 14px; overflow: hidden; background: #000; cursor: ns-resize; touch-action: none; user-select: none; }
+.rz-cv.drag { cursor: ns-resize; }
+.rz-cv canvas { display: block; width: 100%; height: 100%; }
+.rz-cv-g { position: absolute; left: 0; right: 0; top: 12.5%; bottom: 12.5%; border-block: 1px dashed rgba(255, 255, 255, .7); box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none; }
+.rz-cv-g span { position: absolute; top: 4px; left: 6px; font-size: 9.5px; font-weight: 600; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 2px #000; }
+.rz-cv-auto { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; font-size: 12px; color: var(--text-2); background: rgba(0, 0, 0, .7); }
+.rz-cv.auto { cursor: default; } .rz-cv.auto .rz-cv-g { display: none; }
+.rz-cover .seg { width: 100%; } .rz-cover .seg button { flex: 1; padding: 4px 0; font-size: 11.5px; }
+.rz-cv-row { display: grid; gap: 3px; font-size: 11px; color: var(--muted); }
+.rz-cv-row > span { display: flex; justify-content: space-between; }
+.rz-cv-row input[type=range] { width: 100%; accent-color: #5B9BFF; }
+.rz-cv-up { display: flex; gap: 6px; }
+.rz-cv-up .btn { flex: 1; justify-content: center; }
+.rz-cover [hidden] { display: none !important; }
+.rz-pvw { display: grid; gap: 4px; justify-items: center; }
+.np-card.rz-card { position: relative; }
+.rz-cvb { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 48px; min-height: 20px; padding: 2px 0; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 9.5px; font-weight: 600; cursor: pointer; }
+.rz-cvb .i { width: 10px; height: 10px; }
+.rz-cvb:hover { border-color: #5B9BFF; color: var(--text); }
+.rz-cvb.set { border-color: #5B9BFF; color: var(--accent-fg); }
+.rz-cvov { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0, 0, 0, .55); }
+.rz-cvov-card { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface); box-shadow: 0 24px 60px -16px rgba(0, 0, 0, .8); max-height: calc(100% - 24px); overflow-y: auto; }
+.rz-cvov-h { display: grid; gap: 1px; max-width: 190px; } .rz-cvov-h small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-cvov-f { display: flex; justify-content: flex-end; gap: 6px; }
+.rz-cv-hint { font-size: 10.5px; line-height: 1.4; color: var(--muted); }
+.rz-pv { position: relative; flex: none; width: 42px; height: 75px; border-radius: 7px; overflow: hidden; background: #000; cursor: pointer; }
+.rz-pv video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rz-pv::after { content: '▶'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 12px; background: rgba(0, 0, 0, .2); transition: opacity .15s; }
+.rz-pv:hover::after { background: rgba(0, 0, 0, .35); }
+.rz-pv.playing::after { opacity: 0; }
+/* Kanan — ringkasan Jadwalkan post */
+.rz-main-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.rz-main-h b { display: block; font-size: 15px; }
+.rz-main-h small { font-size: 12px; color: var(--muted); }
+.rz-sel { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+.rz-sel input, .rz-ck input { width: 16px; height: 16px; accent-color: #5B9BFF; cursor: pointer; }
+.rz-item { display: grid; grid-template-columns: 14px 18px 22px 48px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--border); transition: opacity .15s; }
+.rz-item:last-child { border-bottom: 0; }
+.rz-drag { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 13px; letter-spacing: -2px; cursor: grab; user-select: none; opacity: .6; }
+.rz-drag:hover { opacity: 1; color: var(--text); }
+.rz-item.dragging { opacity: .35; background: var(--surface-2); border-radius: 10px; }
+.rz-no { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-fg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rz-item.off .rz-no { background: var(--surface-2); color: var(--muted); }
+.rz-item.off .rz-it, .rz-item.off .rz-pv { opacity: .4; }
+.rz-ck { display: grid; place-items: center; cursor: pointer; }
+.rz-it { min-width: 0; }
+.rz-it b { display: block; max-width: 34ch; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-it p { max-width: 42ch; margin: 3px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-it small { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 11px; color: var(--muted); }
+.rz-vs { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 5px; border-radius: 999px; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+.rz-vs .i { width: 10px; height: 10px; }
+.rz-vs.mid { color: #fff; background: rgba(0, 88, 211, .8); box-shadow: none; }
+.rz-vs.hi { color: #fff; background: var(--grad); box-shadow: none; }
+/* Waktu tayang per clip: chip yang bisa diklik (select tanpa kotak) */
+.rz-time { max-width: 210px; padding: 6px 32px 6px 12px; border: 0; border-radius: 999px; background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238a93a6' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  -webkit-appearance: none; appearance: none; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color-scheme: dark; }
+.rz-time:hover { background-color: var(--surface-3); }
+.rz-skip { font-size: 12px; color: var(--muted); padding-right: 4px; }
+.rz-warn { color: #f59e0b; }
+@media (max-width: 760px) {
+  .np-card.rz-card { height: calc(100vh - 32px); }
+  .rz-cols { display: block; overflow-y: auto; }
+  .rz-side { border-right: 0; border-bottom: 1px solid var(--border); overflow: visible; }
+  .rz-main { overflow: visible; }
+  .rz-one { grid-template-columns: 1fr; } .rz-one .rz-pv { width: 150px; height: 266px; } .rz-cover { justify-self: center; }
+  .rz-item { grid-template-columns: 14px 18px 22px 48px minmax(0, 1fr); } .rz-it-when { grid-column: 5; }
+}
+
+/* Jam tayang manual per clip (✎ Jam lain…) */
+.rz-man { display: inline-flex; align-items: center; gap: 4px; }
+.rz-dt { height: 30px; padding: 0 10px; border: 1px solid rgba(61, 139, 255, .45); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; color-scheme: dark; }
+.rz-dt:focus { outline: none; border-color: var(--accent, #3d8bff); }
+.rz-mx { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--muted); cursor: pointer; }
+.rz-mx:hover { background: var(--surface-3); color: var(--text); }
+.rz-mx svg { width: 12px; height: 12px; }
+
+/* Pemilih waktu per clip (popover): tombol waktu + tab hari + kotak jam */
+.rz-tbtn { display: inline-flex; align-items: center; gap: 9px; min-width: 196px; padding: 6px 12px 6px 10px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.rz-tbtn:hover, .rz-tbtn.open { border-color: rgba(61, 139, 255, .55); background: var(--surface-3); }
+.rz-tbtn > svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.rz-tbtn span { display: grid; flex: 1; min-width: 0; }
+.rz-tbtn b { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rz-tbtn small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rz-tbtn.man { border-color: rgba(61, 139, 255, .45); }
+.rz-tbtn.man small { color: #7fb0ff; }
+.rz-tbtn .rz-caret { font-style: normal; color: var(--muted); font-size: 11px; }
+.rz-tp { position: fixed; z-index: 2000; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface);
+  box-shadow: 0 22px 50px -14px rgba(0, 0, 0, .8); animation: rz-pop .12s ease-out; }
+.rz-tp-h { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+.rz-tp-h svg { width: 13px; height: 13px; }
+.rz-tp-h em { margin-left: auto; font-style: normal; font-weight: 600; color: #8fbcff; }
+.rz-tp-sec { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+.rz-tp-own { display: grid; gap: 7px; margin-top: 4px; padding: 10px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); transition: border-color .15s, background .15s, box-shadow .15s; }
+.rz-tp-own.on { border-color: #5B9BFF; background: rgba(61, 139, 255, .1); box-shadow: 0 0 0 1px rgba(91, 155, 255, .35); }
+.rz-tp-own.on .rz-tp-h { color: #fff; }
+.rz-tp-own .rz-tp-in input { background: var(--surface); }
+.rz-tp-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.rz-tp-in input { min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12.5px; color-scheme: dark; }
+.rz-tp-in input:focus { outline: none; border-color: #5B9BFF; }
+.rz-tp-in .btn { height: 32px; }
+.rz-tp-days { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.rz-tp-day { flex: none; display: grid; justify-items: center; width: 40px; padding: 5px 0; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.rz-tp-day small { font-size: 10px; color: var(--muted); }
+.rz-tp-day b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.rz-tp-day:hover { background: var(--surface-2); }
+.rz-tp-day.on { border-color: transparent; background: var(--accent, #2f6fed); color: #fff; }
+.rz-tp-day.on small { color: rgba(255, 255, 255, .8); }
+.rz-tp-day.full b { color: var(--muted); }
+.rz-tp-date { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.rz-tp-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.rz-tp-s { display: grid; gap: 1px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.rz-tp-s b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.rz-tp-s small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rz-tp-s:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
+.rz-tp-s.on { border-color: #5B9BFF; background: rgba(61, 139, 255, .14); }
+.rz-tp-s.used small { color: #e0a93b; }
+.rz-tp-s:disabled { opacity: .4; cursor: not-allowed; }
+
+.rz-tp-day.today { box-shadow: inset 0 0 0 1.5px #5B9BFF; border-color: transparent; }
+.rz-tp-day.today small { color: #8fbcff; font-weight: 700; font-size: 9px; }
+.rz-tp-day.today.on small { color: #fff; }
+.rz-tp-day { width: 44px; }
+
+/* Label akun Repliz pemilik (kalau terpasang lebih dari satu akun Repliz) */
+.rz-ktag { flex: none; font-size: 10.5px; font-weight: 600; line-height: 1; padding: 3px 6px; border-radius: 6px; background: rgba(30, 112, 240, .16); color: #7fb0ff; white-space: nowrap; }

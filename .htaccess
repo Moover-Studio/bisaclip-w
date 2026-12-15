@@ -5,3 +5,33 @@
     php_value memory_limit 1024M
     php_value max_execution_time 0
 </IfModule>
+
+# URL tanpa ekstensi: /bisaclip/studio?id=... dilayani oleh studio.php.
+# Link lama yang masih memakai .php dialihkan ke versi tanpa ekstensi (hanya GET halaman; api.php & POST tidak diubah).
+Options -MultiViews
+# Folder bernama sama dengan halaman (mis. brandkit/ & brandkit.php): tanpa garis miring di akhir = halamannya
+<If "-f '%{REQUEST_FILENAME}.php'">
+    DirectorySlash Off
+</If>
+RewriteEngine On
+
+# index.php → folder (/bisaclip/)
+RewriteCond %{REQUEST_METHOD} =GET
+RewriteCond %{THE_REQUEST} \s/+((?:[^?\s]*/)?)index\.php[?\s] [NC]
+RewriteRule ^ /%1 [R=302,L,NE]
+
+# halaman.php → halaman (query string ikut)
+RewriteCond %{REQUEST_METHOD} =GET
+RewriteCond %{THE_REQUEST} !\s/+(?:[^?\s]*/)?api\.php[?\s] [NC]
+RewriteCond %{THE_REQUEST} \s/+([^?\s]+?)\.php[?\s] [NC]
+RewriteRule ^ /%1 [R=302,L,NE]
+
+# halaman → halaman.php (internal, URL di browser tetap tanpa ekstensi).
+# Ada folder bernama sama (mis. brandkit/ & brandkit.php): tanpa garis miring di akhir = halamannya.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.*[^/])$ $1.php [L]
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+?)/?$ $1.php [L]

@@ -36,7 +36,7 @@ function clip_filter(string $layout): string
 function clip_streams(string $url, string $cancelFlag): array
 {
     $raw = '';
-    [$code, $tail] = run(sh_arg(YTDLP) . ' -j --no-playlist --no-warnings'
+    [$code, $tail] = run(ytdlp_cmd() . ' -j --no-playlist --no-warnings'
         . ' -f ' . sh_arg('bv*[protocol=https]+ba[protocol=https]/b[protocol=https]/bv*+ba/b')
         . ' -S ' . sh_arg('hdr:SDR,res,fps,vbr') . ' --socket-timeout 20 -- ' . sh_arg($url),
         function ($line) use (&$raw) {
@@ -174,8 +174,8 @@ function speaker_segments(string $id, array $job, float $start, float $dur, stri
     $tmpDir = TMP_DIR . '/' . $id;
     update_job($id, ['status' => 'converting', 'stage' => 'Mendeteksi wajah & pembicara…', 'progress' => 0]);
     $raw = '';
-    run(sh_arg(YTDLP) . ' -j --no-playlist --no-warnings'
-        . ' -f ' . sh_arg('bv*[height<=480][protocol=https]/bv*[height<=480]/bv*')
+    run(ytdlp_cmd() . ' -j --no-playlist --no-warnings'
+        . ' -f ' . sh_arg('bv*[height<=720][protocol=https]/bv*[height<=720]/bv*')
         . ' -S ' . sh_arg('res,fps') . ' --socket-timeout 20 -- ' . sh_arg($job['url']),
         function ($line) use (&$raw) {
             if ($line !== '' && $line[0] === '{') {
@@ -186,8 +186,8 @@ function speaker_segments(string $id, array $job, float $start, float $dur, stri
     if (!is_array($f) || empty($f['url']) || empty($f['width']) || empty($f['height'])) {
         return [];
     }
-    $w = 640;
-    $h = (int) (round(640 * $f['height'] / $f['width'] / 2) * 2);
+    $w = TRACK_W;
+    $h = (int) (round(TRACK_W * $f['height'] / $f['width'] / 2) * 2);
     [$inputs] = clip_inputs($f, null, $start);
     $words = is_file("$tmpDir/words_clip.json") ? ' --words ' . sh_arg("$tmpDir/words_clip.json") : '';
     $out = "$tmpDir/track.json";
@@ -207,7 +207,9 @@ function speaker_segments(string $id, array $job, float $start, float $dur, stri
 function speaker_crop(array $seg, int $W, int $H, float $aspect = 9 / 16): array
 {
     $minH = min($H, max($H * 0.5, 640)); // batasi zoom supaya gambar tidak pecah
-    $ch = $seg['fh'] > 0 ? $seg['fh'] * $H / 0.24 : $H;
+    // Shot lebar (wajah < 10% tinggi layar, mis. 5 orang di sofa): crop setinggi layar. Zoom ke wajah sekecil itu
+    // membuat gambar buram (diperbesar ±4x) & orang di sebelahnya terpotong setengah.
+    $ch = $seg['fh'] > 0 && $seg['fh'] >= 0.1 ? $seg['fh'] * $H / 0.24 : $H;
     $ch = max($minH, min($H, $ch));
     $cw = $ch * $aspect;
     if ($cw > $W) {
@@ -221,27 +223,53 @@ function speaker_crop(array $seg, int $W, int $H, float $aspect = 9 / 16): array
     return [$cw, $ch, $x, $y];
 }
 
-/** Area crop untuk satu panel split screen (bawaan 1080x960, rasio 9:8): wajah di tengah, tinggi wajah ±32% panel. */
+/** Tinggi wajah sebagai bagian tinggi panel split: ideal, dan batas paling besar saat panel harus di-zoom. */
+const SPLIT_FACE = 0.34;
+const SPLIT_FACE_MAX = 0.6;
+/** Posisi tengah wajah dari atas panel (sedikit di atas tengah, ruang kepala wajar). */
+const SPLIT_FACE_Y = 0.42;
+
+/**
+ * Area crop untuk satu panel split screen (bawaan 1080x960, rasio 9:8). Wajah selalu di tengah panel secara horizontal
+ * (kecuali mentok di tepi gambar). Kalau wajah tetangga ikut masuk, potongan diperkecil (zoom) tetapi tetap berpusat
+ * di wajah. Panel tanpa wajah (fh = 0, kolom split manual) memakai jatah kolom lo..hi.
+ */
 function half_crop(array $p, int $W, int $H, float $aspect = 9 / 8): array
 {
     $minH = min($H, max($H * 0.35, 400));
-    $ch = $p['fh'] > 0 ? $p['fh'] * $H / 0.32 : $H;
+    $fh = (float) ($p['fh'] ?? 0);
+    $ch = $fh > 0 ? $fh * $H / SPLIT_FACE : $H;
     $ch = max($minH, min($H, $ch));
     $cw = $ch * $aspect;
     if ($cw > $W) {
         $cw = $W;
         $ch = min($H, $W / $aspect);
     }
-    // Jatah area horizontal panel (lo..hi, pecahan lebar): potongan tiap panel tidak saling tumpuk → isi tiap layar berbeda
-    [$lo, $hi] = [(float) ($p['lo'] ?? 0) * $W, (float) ($p['hi'] ?? 1) * $W];
-    if ($cw > $hi - $lo) {
-        $cw = $hi - $lo;
-        $ch = $cw / $aspect;
+    $cx = (float) $p['cx'] * $W;
+    if ($fh > 0 && !empty($p['nb'])) {
+        // Setengah lebar maksimal supaya wajah tetangga (lebar wajah ±0,8 x tingginya) tidak masuk panel
+        $half = INF;
+        foreach ($p['nb'] as [$ncx, $nfh]) {
+            $half = min($half, abs($cx - $ncx * $W) - 0.4 * $nfh * $H);
+        }
+        $cwMin = $fh * $H / SPLIT_FACE_MAX * $aspect;
+        if ($cw / 2 > $half) {
+            $cw = min($cw, max(2 * $half, $cwMin));
+            $ch = $cw / $aspect;
+        }
+    } elseif ($fh <= 0) {
+        // Kolom tanpa wajah: potongan tidak melewati jatah kolomnya
+        [$lo, $hi] = [(float) ($p['lo'] ?? 0) * $W, (float) ($p['hi'] ?? 1) * $W];
+        if ($cw > $hi - $lo) {
+            $cw = $hi - $lo;
+            $ch = $cw / $aspect;
+        }
+        $cx = min(max($cx, $lo + $cw / 2), $hi - $cw / 2);
     }
     $cw = (int) (floor($cw / 2) * 2);
     $ch = (int) (floor($ch / 2) * 2);
-    $x = (int) (floor(max($lo, min($hi - $cw, $W - $cw, $p['cx'] * $W - $cw / 2)) / 2) * 2);
-    $y = (int) (floor(max(0, min($H - $ch, $p['cy'] * $H - $ch * 0.45)) / 2) * 2);
+    $x = (int) (floor(max(0, min($W - $cw, $cx - $cw / 2)) / 2) * 2);
+    $y = (int) (floor(max(0, min($H - $ch, $p['cy'] * $H - $ch * ($fh > 0 ? SPLIT_FACE_Y : 0.45))) / 2) * 2);
     return [$cw, $ch, $x, $y];
 }
 
@@ -417,10 +445,88 @@ const CAM_JUMP = 0.18;
 // kamera sumber (tanpa itu, sepersekian detik shot baru tampil dengan crop shot lama = terlihat glitch).
 const CAM_SNAP = 0.6;
 
+/**
+ * Cut kamera presisi frame dari video yang benar-benar dirender. Waktu cut dari editor berasal dari proxy (di-encode ulang), bisa meleset
+ * ±1 frame dari video sumber → sepersekian detik shot baru tampil dengan crop shot lama (atau sebaliknya) = kedip / glitch.
+ * Potongan sumber dibuka persis seperti saat render (seek yang sama), pergantian shot dideteksi, lalu tiap cut editor ditempel ke frame
+ * pergantian terdekat (±0,3 dtk). Cut tegas di sumber yang belum tercatat ikut ditambahkan. Waktu dikurangi 4 md supaya frame pertama
+ * shot baru pasti masuk ke run berikutnya (trim memakai pts ≥ start). Gagal = cut editor apa adanya.
+ */
+function exact_cuts(array $video, float $start, float $dur, array $cuts, string $cancelFlag): array
+{
+    [$in] = clip_inputs($video, null, $start);
+    $lines = [];   // semua baris (run() hanya menyimpan 30 baris terakhir)
+    [$code] = run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -loglevel info' . $in . ' -t ' . number_format($dur + 0.5, 3, '.', '')
+        . " -an -vf \"scale=192:-2,select='gt(scene,0.1)',metadata=print\" -f null -", function (string $l) use (&$lines) {
+            if (str_contains($l, 'pts_time') || str_contains($l, 'scene_score')) {
+                $lines[] = $l;
+            }
+        }, $cancelFlag, 600);
+    if ($code !== 0) {
+        return $cuts;
+    }
+    $real = [];
+    $t = null;
+    foreach ($lines as $l) {
+        if (preg_match('/pts_time:([\d.]+)/', $l, $m)) {
+            $t = (float) $m[1];
+        } elseif ($t !== null && preg_match('/lavfi\.scene_score=([\d.]+)/', $l, $m)) {
+            $real[] = [$t, (float) $m[1]];
+            $t = null;
+        }
+    }
+    if (!$real) {
+        return $cuts;
+    }
+    $out = [];
+    $taken = [];
+    foreach ($cuts as $c) {
+        $best = null;
+        foreach ($real as $ri => [$rt, $sc]) {
+            if (!isset($taken[$ri]) && abs($rt - $c) <= 0.3 && $sc >= 0.15 && ($best === null || $sc > $best[1])) {
+                $best = [$rt, $sc, $ri];
+            }
+        }
+        if ($best) {
+            $taken[$best[2]] = true;   // satu pergantian shot hanya untuk satu cut
+        }
+        $out[] = $best ? round($best[0] - 0.004, 4) : (float) $c;
+    }
+    foreach ($real as [$rt, $sc]) {
+        $near = false;
+        foreach ($out as $c) {
+            if (abs($c - $rt) <= 0.3) {
+                $near = true;
+                break;
+            }
+        }
+        if (!$near && $sc >= 0.35) {
+            $out[] = round($rt - 0.004, 4);
+        }
+    }
+    // Cut yang berdempetan (< 0,12 dtk, mis. cut ganda di data editor) dibuang: run sependek itu = satu frame dengan crop lain (kedip).
+    // Yang tertempel ke frame pergantian asli (punya pasangan di $real) yang dipertahankan.
+    $isReal = fn($c) => (bool) array_filter($real, fn($r) => abs($r[0] - 0.004 - $c) < 0.0006);
+    sort($out);
+    $clean = [];
+    foreach ($out as $c) {
+        $last = end($clean);
+        if ($last !== false && $c - $last < 0.12) {
+            if ($isReal($c) && !$isReal($last)) {
+                $clean[count($clean) - 1] = $c;
+            }
+            continue;
+        }
+        $clean[] = $c;
+    }
+    return $clean;
+}
+
 /** Tarik batas segmen pembicara ke cut kamera sumber terdekat (≤ CAM_SNAP detik). Sama dengan snapSegs() di editor. */
 function snap_segments(array $segs, ?array $cuts): array
 {
-    $segs = array_values($segs);
+    // Segmen (hampir) nol-durasi dibuang: menghalangi penempelan ke cut & menghasilkan run kosong / sependek satu frame (kedip)
+    $segs = array_values(array_filter($segs, fn($s) => $s['end'] - $s['start'] >= 0.04));
     if (!$cuts) {
         return $segs;
     }
@@ -496,27 +602,33 @@ function camera_runs(array $segs, ?array $cuts, int $W, int $H, float $aspect): 
         }
         $r['cw'] = (int) (floor($cw / 2) * 2);
         $r['ch'] = (int) (floor($ch / 2) * 2);
+        // Key: [t, x, y, lompat, ikut]. "ikut" = orang yang sama bergeser (tr sama dengan segmen sebelumnya): kamera
+        // mengikutinya, jadi tidak dibuang walau singkat & tidak pernah dilompatkan.
         $keys = [];
+        $prevTr = null;
         foreach ($r['segs'] as $k => $seg) {
             [$x, $y] = speaker_xy($seg, $r['cw'], $r['ch'], $W, $H);
+            $tr = (int) ($seg['tr'] ?? -1);
+            $follow = $k > 0 && $tr >= 0 && $tr === $prevTr;
+            $prevTr = $tr;
             $last = end($keys);
             if ($k > 0 && abs($x - $last[1]) < $W * CAM_DEADZONE && abs($y - $last[2]) < $H * CAM_DEADZONE) {
                 continue; // pembicara hampir di posisi yang sama: kamera diam
             }
-            $jump = $k > 0 && (abs($x - $last[1]) > $W * CAM_JUMP || abs($y - $last[2]) > $H * CAM_JUMP);
-            $keys[] = [$k === 0 ? $r['start'] : $seg['start'], $x, $y, $jump];
+            $keys[] = [$k === 0 ? $r['start'] : $seg['start'], $x, $y, false, $follow];
         }
-        // Selaan singkat (< CAM_HOLD detik) tidak menggerakkan kamera bolak-balik
-        $keys = array_values(array_filter($keys, fn($kv, $k) => $k === 0 || (($keys[$k + 1][0] ?? $r['end']) - $kv[0]) >= CAM_HOLD,
+        // Selaan singkat (< CAM_HOLD detik) tidak menggerakkan kamera bolak-balik — kecuali kamera sedang mengikuti gerakan
+        $keys = array_values(array_filter($keys, fn($kv, $k) => $k === 0 || $kv[4] || (($keys[$k + 1][0] ?? $r['end']) - $kv[0]) >= CAM_HOLD,
             ARRAY_FILTER_USE_BOTH));
         // Awal shot yang singkat (deteksi wajah belum stabil) juga tidak dipakai: shot langsung dibuka di posisi berikutnya
-        while (count($keys) > 1 && $keys[1][0] - $keys[0][0] < CAM_HOLD) {
+        while (count($keys) > 1 && !$keys[1][4] && $keys[1][0] - $keys[0][0] < CAM_HOLD) {
             [$keys[0][1], $keys[0][2]] = [$keys[1][1], $keys[1][2]];
             array_splice($keys, 1, 1);
         }
-        // Setelah selaan dibuang, jenis perpindahan dihitung ulang dari posisi kamera sebelumnya
+        // Jenis perpindahan dari posisi kamera sebelumnya; geser "ikut" berlangsung sepanjang segmennya (maks. CAM_PAN)
         foreach ($keys as $k => $kv) {
-            $keys[$k][3] = $k > 0 && (abs($kv[1] - $keys[$k - 1][1]) > $W * CAM_JUMP || abs($kv[2] - $keys[$k - 1][2]) > $H * CAM_JUMP);
+            $keys[$k][3] = $k > 0 && !$kv[4] && (abs($kv[1] - $keys[$k - 1][1]) > $W * CAM_JUMP || abs($kv[2] - $keys[$k - 1][2]) > $H * CAM_JUMP);
+            $keys[$k][5] = $kv[4] ? max(0.25, min(CAM_PAN, ($keys[$k + 1][0] ?? $r['end']) - $kv[0])) : CAM_PAN;
         }
         $r['keys'] = $keys;
         unset($r['segs']);
@@ -542,7 +654,7 @@ function camera_expr(array $keys, int $axis, float $t0): string
             $e .= sprintf('+%.1f*gte(t,%.3f)', $d, $tk);
             continue;
         }
-        $p = sprintf('clip((t-%.3f)/%.3f,0,1)', $tk, CAM_PAN);
+        $p = sprintf('clip((t-%.3f)/%.3f,0,1)', $tk, $keys[$k][5] ?? CAM_PAN);
         $e .= sprintf('+%.1f*pow(%2$s,3)*(%2$s*(6*%2$s-15)+10)', $d, $p);
     }
     return $e;
@@ -552,7 +664,7 @@ function speaker_graph(array $segs, int $W, int $H, int $vi, float $dur, float $
 {
     $runs = camera_runs($segs, $cuts, $W, $H, $aspect);
     $n = count($runs);
-    $fmt = fn($t) => number_format(max(0, $t), 3, '.', '');
+    $fmt = fn($t) => number_format(max(0, $t), 4, '.', '');   // 4 desimal: batas run tepat di frame pergantian shot
     $parts = ["[$vi:v]split=$n" . implode('', array_map(fn($i) => "[s$i]", range(0, $n - 1)))];
     foreach ($runs as $i => $r) {
         $a = $i === 0 ? 0 : $r['start'];
@@ -574,6 +686,94 @@ function speaker_graph(array $segs, int $W, int $H, int $vi, float $dur, float $
  * Transisi (xfade) berpusat di sambungan: kedua sisi diperpanjang setengah durasi transisi dengan frame diam,
  * jadi total durasi tetap sama dengan jumlah durasi semua potongan (sama seperti timeline editor).
  */
+/** geq lapisan cahaya transisi Light leak (durasi $d): gumpalan leak_warm bergerak, terang memuncak di tengah (sin). */
+function leak_geq(float $d): string
+{
+    $P = "min(1,T/$d)";
+    $env = "sin(PI*$P)";
+    $ch = [];
+    foreach ([5 => 'r', 6 => 'g', 7 => 'b'] as $ci => $name) {
+        $terms = [];
+        foreach (EFFECT_PRESETS['leak_warm']['blobs'] as $bl) {
+            $c = round($bl[$ci] / 255, 3);
+            $x = "({$bl[0]}+(" . ($bl[2] - $bl[0]) . ")*$P)";
+            $y = "({$bl[1]}+(" . ($bl[3] - $bl[1]) . ")*$P)";
+            $terms[] = "$c*exp(-((X/W-$x)*(X/W-$x)+(Y/H-$y)*(Y/H-$y)*(H/W)*(H/W))/({$bl[4]}*{$bl[4]}))";
+        }
+        $ch[] = "$name='clip(255*1.15*$env*(" . implode('+', $terms) . "),0,255)'";
+    }
+    return 'geq=' . implode(':', $ch);
+}
+
+/**
+ * Filter layout footage tambahan (sama dengan paintFoot() di editor.php). Rantai filter dari satu input, keluaran W×H tanpa label.
+ * lay: ratio fit (utuh, rasio asli) | full | 1:1 | 4:5 | 3:4 | 4:3 | 16:9, bg blur | solid, radius (px desain 1080), fx / fy posisi potongan.
+ * Tanpa lay = utuh + background blur (perilaku lama).
+ */
+function footage_fit(int $n, array $lay, int $mw, int $mh, int $W, int $H): string
+{
+    $ratio = (string) ($lay['ratio'] ?? 'fit');
+    $bg = ($lay['bg'] ?? '') === 'solid' ? 'solid' : 'blur';
+    $r = (int) round(max(0, min(120, (int) ($lay['radius'] ?? 0))) * $W / 1080);
+    $fx = number_format(max(0, min(1, (float) ($lay['fx'] ?? 0.5))), 3, '.', '');
+    $fy = number_format(max(0, min(1, (float) ($lay['fy'] ?? 0.5))), 3, '.', '');
+    $even = fn(float $v) => max(2, (int) round($v / 2) * 2);
+    if ($ratio === 'full') {
+        [$bw, $bh] = [$W, $H];
+    } elseif ($ratio !== 'fit' && defined('FRAME_RATIOS') && isset(FRAME_RATIOS[$ratio])) {
+        $a = FRAME_RATIOS[$ratio];
+        [$bw, $bh] = $W / $a <= $H ? [$W, $even($W / $a)] : [$even($H * $a), $H];
+    } elseif ($mw > 0 && $mh > 0) {
+        $sc = min($W / $mw, $H / $mh);
+        [$bw, $bh] = [min($W, $even($mw * $sc)), min($H, $even($mh * $sc))];
+    } else {
+        // Ukuran media tidak terbaca: cara lama (utuh di tengah)
+        return "split[fa$n][fb$n];[fa$n]scale=$W:$H:force_original_aspect_ratio=increase,crop=$W:$H,"
+            . ($bg === 'blur' ? 'boxblur=40:2' : 'drawbox=c=black:t=fill') . "[bg$n];"
+            . "[fb$n]scale=$W:$H:force_original_aspect_ratio=decrease[fg$n];[bg$n][fg$n]overlay=(W-w)/2:(H-h)/2";
+    }
+    $x = (int) (($W - $bw) / 2);
+    $y = (int) (($H - $bh) / 2);
+    $fg = "scale=$bw:$bh:force_original_aspect_ratio=increase,crop=$bw:$bh:(iw-ow)*$fx:(ih-oh)*$fy,setsar=1";
+    if ($bw >= $W && $bh >= $H && $r === 0) {
+        return $fg; // memenuhi layar, background tidak terlihat
+    }
+    $back = "scale=$W:$H:force_original_aspect_ratio=increase,crop=$W:$H," . ($bg === 'blur' ? 'boxblur=40:2' : 'drawbox=c=black:t=fill');
+    if ($r === 0) {
+        return "split[fa$n][fb$n];[fa$n]{$back}[bg$n];[fb$n]{$fg}[fg$n];[bg$n][fg$n]overlay=$x:$y";
+    }
+    // Sudut membulat: masker hitam di luar kotak bersudut (solid), atau background blur dipotong masker yang sama (blur)
+    $mask = footage_mask($W, $H, $x, $y, $bw, $bh, min($r, intdiv(min($bw, $bh), 2)));
+    if ($mask === null) {
+        return "split[fa$n][fb$n];[fa$n]{$back}[bg$n];[fb$n]{$fg}[fg$n];[bg$n][fg$n]overlay=$x:$y";
+    }
+    return $bg === 'blur'
+        ? "split=3[fa$n][fb$n][fc$n];[fa$n]{$back}[bg$n];[fb$n]{$fg}[fg$n];[bg$n][fg$n]overlay={$x}:{$y}[fo$n];"
+            . "[fc$n]{$back},format=rgba[fbb$n];movie=" . ff_path($mask) . ",format=rgba,alphaextract[fma$n];[fbb$n][fma$n]alphamerge[fbm$n];"
+            . "[fo$n][fbm$n]overlay=0:0:format=auto"
+        : "split[fa$n][fb$n];[fa$n]{$back}[bg$n];[fb$n]{$fg}[fg$n];[bg$n][fg$n]overlay={$x}:{$y}[fo$n];"
+            . "movie=" . ff_path($mask) . ",format=rgba[fmk$n];[fo$n][fmk$n]overlay=0:0:format=auto";
+}
+
+/** Masker PNG W×H: hitam di luar kotak bersudut membulat, transparan di dalamnya (dibuat sekali per ukuran). */
+function footage_mask(int $W, int $H, int $x, int $y, int $w, int $h, int $r): ?string
+{
+    $dir = TMP_DIR . '/masks';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0777, true);
+    }
+    $file = "$dir/foot_{$W}x{$H}_{$x}_{$y}_{$w}_{$h}_{$r}.png";
+    if (!is_file($file)) {
+        [$x1, $y1] = [$x + $w - 1, $y + $h - 1];
+        $d = "hypot(max(0,max($x+$r-X,X-($x1-$r))),max(0,max($y+$r-Y,Y-($y1-$r))))";
+        $a = "if(between(X,$x,$x1)*between(Y,$y,$y1),clip(($d-$r+0.5)*255,0,255),255)";
+        sh_out(sh_arg(FFMPEG) . " -hide_banner -loglevel error -y -f lavfi -i color=c=black:s={$W}x{$H}:d=1 -frames:v 1 -vf "
+            . sh_arg("format=rgba,geq=r=0:g=0:b=0:a='$a'") . ' ' . sh_arg($file));
+        @chmod($file, 0666);
+    }
+    return is_file($file) ? $file : null;
+}
+
 function footage_concat(string $id, string $output, array $seq, array $encoders, string $cancelFlag, array $trans = [], array $tracks = [], ?array $opening = null, string $voiceDir = ''): void
 {
     $hideVideo = !empty($tracks['video']['hide']);
@@ -586,16 +786,20 @@ function footage_concat(string $id, string $output, array $seq, array $encoders,
     $inputs = '';
     $lens = $fits = $hasAudio = [];
     foreach ($seq as $n => $it) {
-        $isMain = $it === 'main';
+        // Potongan clip (dipecah di titik footage sisipan): bagian [awal, akhir] dari clip hasil render
+        $part = is_array($it) && isset($it['main']) ? $it['main'] : null;
+        $isMain = $it === 'main' || $part !== null;
         $file = $isMain ? $output : OVERLAY_DIR . '/' . $it['file'];
         $isImg = !$isMain && $it['kind'] === 'image';
         $info = $isImg ? null : ($isMain ? $main : probe($file));
-        $d = round($isMain ? (float) $main['duration'] : min((float) $it['dur'], $isImg ? 60 : ((float) $info['duration'] ?: $it['dur'])), 3);
-        $inputs .= ($isImg ? " -loop 1 -framerate $fps" : '') . " -t $d -i " . sh_arg($file);
-        $fits[$n] = $isMain ? "scale=$W:$H"
-            : "split[fa$n][fb$n];[fa$n]scale=$W:$H:force_original_aspect_ratio=increase,crop=$W:$H,boxblur=40:2[bg$n];"
-            . "[fb$n]scale=$W:$H:force_original_aspect_ratio=decrease[fg$n];[bg$n][fg$n]overlay=(W-w)/2:(H-h)/2"
-            . ($hideVideo && !$isMain ? ',drawbox=c=black:t=fill' : '');
+        $d = round($part ? min((float) $main['duration'] - $part[0], $part[1] - $part[0]) : ($isMain ? (float) $main['duration'] : min((float) $it['dur'], $isImg ? 60 : ((float) $info['duration'] ?: $it['dur']))), 3);
+        $inputs .= ($isImg ? " -loop 1 -framerate $fps" : '') . ($part ? sprintf(' -ss %.3f', $part[0]) : '') . " -t $d -i " . sh_arg($file);
+        if ($isMain) {
+            $fits[$n] = "scale=$W:$H";
+        } else {
+            [$mw, $mh] = $isImg ? (@getimagesize($file) ?: [0, 0]) : [(int) ($info['width'] ?? 0), (int) ($info['height'] ?? 0)];
+            $fits[$n] = footage_fit($n, (array) ($it['lay'] ?? []), (int) $mw, (int) $mh, $W, $H) . ($hideVideo ? ',drawbox=c=black:t=fill' : '');
+        }
         $lens[$n] = $d;
         $hasAudio[$n] = !$isImg && !$mute && !empty($info['acodec']);
     }
@@ -603,7 +807,7 @@ function footage_concat(string $id, string $output, array $seq, array $encoders,
     $extra = count($seq);
     $voIn = [];
     foreach ($seq as $n => $it) {
-        $vo = $it !== 'main' && !empty($it['vo']) && $voiceDir !== '' ? "$voiceDir/{$it['vo']}" : '';
+        $vo = !seq_is_main($it) && !empty($it['vo']) && $voiceDir !== '' ? "$voiceDir/{$it['vo']}" : '';
         if ($vo !== '' && is_file($vo) && !$mute) {
             $inputs .= ' -i ' . sh_arg($vo);
             $voIn[$n] = $extra++;
@@ -612,7 +816,7 @@ function footage_concat(string $id, string $output, array $seq, array $encoders,
     // Transisi masuk ke potongan n (n ≥ 1): [nama xfade, durasi], durasi dibatasi panjang kedua sisi
     $tin = [];
     foreach ($seq as $n => $it) {
-        $tr = $n > 0 ? ($trans[$it === 'main' ? 'main' : $it['id']] ?? null) : null;
+        $tr = $n > 0 ? ($trans[$it === 'main' ? 'main' : $it['id']] ?? null) : null;   // potongan clip: id 'main' / 'main.N'
         if ($tr && isset(TRANSITION_PRESETS[$tr['type'] ?? ''])) {
             $xf = TRANSITION_PRESETS[$tr['type']]['xf'];
             $tin[$n] = [$xf, round(min((float) $tr['dur'], $lens[$n - 1], $lens[$n]), 3)];
@@ -632,7 +836,8 @@ function footage_concat(string $id, string $output, array $seq, array $encoders,
         $parts[] = isset($voIn[$n])
             ? "[{$voIn[$n]}:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:$d,asetpts=PTS-STARTPTS[a$n]"
             : ($hasAudio[$n]
-                ? "[$n:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:$d,asetpts=PTS-STARTPTS[a$n]"
+                ? "[$n:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:$d,asetpts=PTS-STARTPTS"
+                    . (!seq_is_main($it) && (int) ($it['vol'] ?? 100) !== 100 ? ',volume=' . number_format(($it['vol'] ?? 100) / 100, 2, '.', '') : '') . "[a$n]"
                 : "anullsrc=r=48000:cl=stereo,atrim=0:$d,asetpts=PTS-STARTPTS[a$n]");
         $alabels .= "[a$n]";
         $len = $padIn + $d + $padOut;
@@ -662,6 +867,18 @@ function footage_concat(string $id, string $output, array $seq, array $encoders,
                 "[$pi:v]scale=$W:$H,fps=$fps,trim=0:$td,setpts=PTS-STARTPTS,format=rgba[pp$n]",
                 "[pm$n][pp$n]overlay=format=auto:eof_action=pass,format=yuv420p,setsar=1[pt$n]",
                 "[pA$n][pt$n][pD$n]concat=n=3:v=1:a=0[x$n]");
+            $curLen += $len - $td;
+        } elseif (isset($tin[$n]) && $tin[$n][0] === 'leak') {
+            // Light leak: crossfade, lalu lapisan cahaya (frame kecil, gumpalan bergerak) dicampur mode screen hanya selama transisi
+            [, $td] = $tin[$n];
+            $off = round($curLen - $td, 3);
+            $parts[] = sprintf("[$cur][v$n]xfade=transition=fade:duration=%.3f:offset=%.3f[xl$n]", $td, $off);
+            $lw = (int) (round($W / 4 / 2) * 2);
+            $lh = (int) (round($H / 4 / 2) * 2);
+            $parts[] = sprintf("color=c=black:s={$lw}x{$lh}:r=$fps:d=%.3f,format=gbrp,%s,scale=$W:$H:flags=bicubic,"
+                . "tpad=start_duration=%.3f:color=black,format=gbrp[lk$n]", $td, leak_geq($td), $off);
+            $parts[] = sprintf("[xl$n]format=gbrp[xg$n];[xg$n][lk$n]blend=all_mode=screen:shortest=0:enable='between(t,%.3f,%.3f)',format=yuv420p[x$n]",
+                $off, $off + $td);
             $curLen += $len - $td;
         } elseif (isset($tin[$n])) {
             [$xf, $td] = $tin[$n];
@@ -748,7 +965,7 @@ const AI_H = 2560;
  */
 function ai_upscale(string $id, string $base, string $output, array $edit, array $assPaths, string $cancelFlag, ?array $opening = null): string
 {
-    $assPath = $assPaths['sub'] ?? null ?: ($assPaths['text'] ?? null);
+    $assPath = $assPaths['sub'] ?? null ?: (array_values(array_filter($assPaths))[0] ?? null);
     $info = probe($base);
     $dur = max(0.1, (float) $info['duration']);
     $rate = trim((string) sh_out(sh_arg(FFPROBE) . ' -v error -select_streams v:0 -show_entries stream=r_frame_rate -of csv=p=0 '
@@ -835,8 +1052,7 @@ function ref_layers_pass(string $id, string $file, array $g, array $encoders, st
     $g['tracks']['video']['hide'] = false; // track video disembunyikan hanya berlaku untuk clip
     $ass = ['sub' => null, 'text' => null];
     if ($texts = edit_texts_relative($g)) {
-        $ass['text'] = TMP_DIR . "/$id/reftext.ass";
-        file_put_contents($ass['text'], build_ass_lines([], $g['style'], $g['layout'], $g['hook'], $total, $texts));
+        $ass += edit_text_ass($g, $texts, $g['layout'], $total, TMP_DIR . "/$id/reftext");
     }
     $parts = ['[0:v]null[rv0]'];
     $cur = 'rv0';
@@ -985,7 +1201,7 @@ function run_clip(string $id, array $job, string $cancelFlag): void
     // Animasi opening di awal video hasil akhir: dipasang di render clip, atau di sambungan footage kalau video diawali footage
     $opening = $edit['opening'] ?? null;
     $preSeq = $opening ? edit_footage_sequence($edit) : [];
-    $openingAt = !$opening ? null : ($preSeq && $preSeq[0] !== 'main' ? 'footage' : 'main');
+    $openingAt = !$opening ? null : ($preSeq && !seq_is_main($preSeq[0]) ? 'footage' : 'main');
     $baseFile = TMP_DIR . "/$id/base.mp4";
     $aiNote = '';
     $assPaths = ['sub' => null, 'text' => null]; // ASS per lapisan (clip proyek)
@@ -1029,10 +1245,10 @@ function run_clip(string $id, array $job, string $cancelFlag): void
                     file_put_contents($assPaths['sub'], build_ass_lines($lines, $edit['style'], $layout, ['enabled' => false] + $edit['hook'], $dur, []));
                 }
                 if ($hookOn || $texts) {
-                    $assPaths['text'] = TMP_DIR . "/$id/text.ass";
-                    file_put_contents($assPaths['text'], build_ass_lines([], $edit['style'], $layout, $edit['hook'], $dur, $texts));
+                    // Satu file ASS per kelompok teks yang berurutan di tumpukan lapisan (lihat edit_layer_runs)
+                    $assPaths += edit_text_ass($edit, $texts, $layout, $dur, TMP_DIR . "/$id/text");
                 }
-                $assPath = $assPaths['sub'] ?: $assPaths['text'];
+                $assPath = $assPaths['sub'] ?: (array_values(array_filter($assPaths))[0] ?? null);
                 $job['subtitles'] = (bool) $lines;
                 $subNote = $lines ? count($lines) . ' baris subtitle dari editor.' : '';
             } else {
@@ -1074,6 +1290,15 @@ function run_clip(string $id, array $job, string $cancelFlag): void
             }
         }
         if ($layout === 'speaker' && $segments === null) {
+            // Resep dengan deteksi pembicara versi lama dihitung ulang dulu (sekali, hasilnya disimpan ke resep)
+            if ($edit && (int) ($edit['precise'] ?? 0) < TRACK_VERSION) {
+                update_job($id, ['status' => 'converting', 'stage' => 'Memperbarui deteksi pembicara…']);
+                try {
+                    $edit = retrack_edit($job['project_id'], $job['item_id']);
+                } catch (Throwable $e) {
+                    // preview lokal tidak ada: pakai data lama
+                }
+            }
             $segments = $edit ? edit_segments_relative($edit) : speaker_segments($id, $job, $start, $dur, $cancelFlag);
             if (!$segments) {
                 $layout = 'crop_center'; // tidak ada wajah: kembali ke crop tengah
@@ -1128,12 +1353,22 @@ function run_clip(string $id, array $job, string $cancelFlag): void
                 . "boxblur=25:3,eq=brightness=-0.08,format=rgba[fbg];\nmovie=" . ff_path($frameMask) . ",format=rgba,alphaextract[fma];\n"
                 . "[fbg][fma]alphamerge[fbm];\n[fga][fbm]overlay=0:0:format=auto[fmo];\n"
             : "movie=" . ff_path($frameMask) . ",format=rgba[fmk];\n[$from][fmk]overlay=0:0:format=auto[fmo];\n");
-        $masked = fn(string $from) => $mixG === '' ? $masked0($from)
+        $masked1 = fn(string $from) => $mixG === '' ? $masked0($from)
             : str_replace('[fmo]', '[fmq]', $masked0($from)) . "$mixG;\n";
+        // Overlay gelap (gradasi sisi / full) di atas video + masker, di bawah media & teks
+        $darkPng = $edit && $vertical ? frame_dark($edit) : null;
+        $masked = fn(string $from) => !$darkPng ? $masked1($from)
+            : str_replace('[fmo]', '[fmd]', $masked1($from)) . "movie=" . ff_path($darkPng) . ",format=rgba[fdk];\n[fmd][fdk]overlay=0:0:format=auto[fmo];\n";
         if (($layout === 'speaker' || $layout === 'split') && $segments) {
+            // Cut kamera presisi frame dari video yang dirender (anti kedip saat kamera sumber pindah)
+            $camCuts = $edit ? edit_cut_times($edit) : null;
+            if ($camCuts && $layout === 'speaker') {
+                update_job($id, ['stage' => 'Menyelaraskan pergantian kamera…']);
+                $camCuts = exact_cuts($video, $start, $dur, $camCuts, $cancelFlag);
+            }
             $graph = ($layout === 'split'
                 ? split_graph($segments, (int) $video['width'], (int) $video['height'], $vi, $dur, $edit ? split_top($edit) : 960)
-                : speaker_graph($segments, (int) $video['width'], (int) $video['height'], $vi, $dur, $fAspect, $fH, $edit ? edit_cut_times($edit) : null, $fY0))
+                : speaker_graph($segments, (int) $video['width'], (int) $video['height'], $vi, $dur, $fAspect, $fH, $camCuts, $fY0))
                 . ";\n[cv]unsharp=5:5:0.5[cv0]";
             $graph .= $overlay ? ";\n" . overlay_graph($edit, 'cv0', 'co', false) : '';
             $graph .= ";\n" . $masked($overlay ? 'co' : 'cv0') . $finish('fmo');
@@ -1334,4 +1569,32 @@ function run_clip(string $id, array $job, string $cancelFlag): void
             . ', ' . CLIP_LAYOUTS[$layout] . '. ' . $layoutNote . ' ' . $subNote
             . ($enhance ? ' Kualitas: ' . ($quality === 'ultra' ? 'Ultra HD' : 'HD Tajam') . '. ' . $qualityNote : '') . ' ' . $aiNote),
     ]);
+    // Experiment: catat render di catatan produksi permanen, lalu kirim otomatis ke Google Drive (bisaclip/hari-N/) kalau saklarnya menyala
+    try {
+        if ($done = read_job($id)) {
+            production_log_render($done);
+            if (experiment_settings()['drive_auto']) {
+                drive_enqueue($done);
+            }
+        }
+    } catch (Throwable) {
+    }
+    // Repliz: jadwalkan otomatis ke akun tujuan bawaan di slot jam upload kosong berikutnya (kalau saklarnya menyala).
+    // Clip yang sudah pernah dijadwalkan (render ulang) tidak dijadwalkan lagi.
+    try {
+        $rs = repliz_settings();
+        if ($rs['auto'] && $rs['targets'] && repliz_key() && ($done = read_job($id)) && !empty($done['project_id'])) {
+            $proj = json_decode((string) @file_get_contents(STORAGE_DIR . '/projects/' . basename($done['project_id']) . '.json'), true);
+            $item = array_values(array_filter((array) ($proj['items'] ?? []), fn($it) => ($it['iid'] ?? '') === ($done['item_id'] ?? '')))[0] ?? null;
+            $already = array_filter(repliz_tickets(), fn($t) => $t['project'] === $done['project_id'] && $t['item'] === ($done['item_id'] ?? '') && $t['status'] !== 'error');
+            if ($item && !$already) {
+                $accs = array_values(array_filter(repliz_accounts(false, true), fn($a) => in_array($a['id'], $rs['targets'], true)));
+                $slot = repliz_next_slots(1, $rs['targets'])[0] ?? null;
+                if ($accs && $slot) {
+                    repliz_enqueue($done, $item, $accs, $slot['at']);
+                }
+            }
+        }
+    } catch (Throwable) {
+    }
 }

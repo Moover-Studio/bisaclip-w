@@ -101,6 +101,10 @@ function gemini_http(string $method, string $url, array $headers, ?string $body,
     if ($res === false) {
         throw new RuntimeException('Koneksi ke layanan AI gagal. Periksa internet lalu coba lagi.');
     }
+    // Catat token & biaya setiap jawaban yang berhasil (modal per link / per clip, lihat usage_lib.php)
+    if ($code === 200 && str_contains($url, ':generateContent') && function_exists('usage_log_gemini')) {
+        usage_log_gemini($url, json_decode((string) $res, true));
+    }
     return [$code, (string) $res, $respHeaders];
 }
 
@@ -110,14 +114,14 @@ function gemini_http(string $method, string $url, array $headers, ?string $body,
  * $onStatus menerima teks status untuk ditampilkan di UI.
  * Mengembalikan [data_array, model_yang_dipakai, usage].
  */
-function gemini_generate(array $parts, array $schema, string $cancelFlag, ?callable $onStatus = null): array
+function gemini_generate(array $parts, array $schema, string $cancelFlag, ?callable $onStatus = null, float $temperature = 0.7): array
 {
     $payload = json_encode([
         'contents' => [['role' => 'user', 'parts' => $parts]],
         'generationConfig' => [
             'responseMimeType' => 'application/json',
             'responseSchema' => $schema,
-            'temperature' => 0.7,
+            'temperature' => $temperature,
         ],
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
@@ -242,10 +246,10 @@ function gemini_upload(string $path, string $mime, string $cancelFlag): string
  * Permintaan Gemini singkat yang ditunggu user (mis. merapikan naskah suara): model lite dulu (paling cepat),
  * tiap model dibatasi 20 dtk, total ±40 dtk. Mengembalikan JSON hasil, atau null kalau semua gagal (pemanggil memakai cadangan).
  */
-function gemini_quick(string $prompt, array $schema): ?array
+function gemini_quick(string $prompt, array $schema, float $temperature = 0.4): ?array
 {
     $payload = json_encode(['contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]], 'generationConfig' => [
-        'responseMimeType' => 'application/json', 'responseSchema' => $schema, 'temperature' => 0.4,
+        'responseMimeType' => 'application/json', 'responseSchema' => $schema, 'temperature' => $temperature,
     ]], JSON_UNESCAPED_UNICODE);
     $started = time();
     $blocked = gemini_quota_blocked();

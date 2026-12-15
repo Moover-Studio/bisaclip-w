@@ -182,7 +182,7 @@ async function listView() {
         <div class="bd"><b>${esc(c.title)}</b><small>${c.files} footage${c.angle ? ' · ' + esc(c.angle) : ''}${c.builds ? ` · ${c.builds} clip dibuat` : ''}</small></div></a>`).join('')}</div>`
       : '<div class="card sec"><div class="empty"><b>Belum ada campaign</b>Klik "Campaign baru" untuk mulai dari footage di komputer.</div></div>'}`;
   $('new').onclick = async () => {
-    const title = prompt('Nama campaign (mis. nama film / brand campaign):', '');
+    const title = await bcPrompt({ title: 'Campaign baru', text: 'Beri nama campaign, mis. nama film atau brand campaign.', placeholder: 'Nama campaign', ok: 'Buat campaign' });
     if (title === null) return;
     const r = await api('campaign_create', { title });
     location.href = 'campaign.php?id=' + r.campaign.id;
@@ -420,14 +420,14 @@ document.addEventListener('click', async e => {
   if (b.dataset.lang) { await save({ lang: b.dataset.lang }); return render(); }
   if (b.dataset.del) {
     const f = fileOf(b.dataset.del);
-    if (!confirm(`Hapus bahan "${f.name}"? Potongan dari footage ini di susunan ikut dihapus.`)) return;
+    if (!await bcConfirm({ title: `Hapus bahan "${f.name}"?`, text: 'Potongan dari footage ini di susunan ikut dihapus.' })) return;
     D.campaign = (await api('campaign_file_delete', { id: CID, fid: b.dataset.del })).campaign;
     if (plan) plan.segments = plan.segments.filter(s => s.fid !== b.dataset.del);
     return load();
   }
   if (b.dataset.retry) { await api('campaign_file_retry', { id: CID, fid: b.dataset.retry }); return load(); }
   if (b.id === 'plan-go' || b.id === 'plan-retry') {
-    if (b.id === 'plan-go' && plan && !confirm('Susun ulang dengan AI? Susunan sekarang akan diganti.')) return;
+    if (b.id === 'plan-go' && plan && !await bcConfirm({ title: 'Susun ulang dengan AI?', text: 'Susunan sekarang akan diganti dengan susunan baru.', ok: 'Susun ulang', danger: false })) return;
     b.disabled = true;
     try { await api('campaign_plan', { id: CID }); }
     catch (err) { D.campaign.plan_error = err.message; render(); return; }

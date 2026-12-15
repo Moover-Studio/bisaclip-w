@@ -18,10 +18,11 @@ if (!valid_job_id($id)) {
 <link rel="icon" type="image/png" href="assets/favicon-32.png">
 <title>Clip Studio · BisaClip</title>
 <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
+<link rel="stylesheet" href="assets/rpz.css?v=<?= filemtime(__DIR__ . '/assets/rpz.css') ?>">
 <style>
-  /* Header room: thumbnail | label + akun, judul, ringkasan | tombol */
-  .head { display: grid; grid-template-columns: 208px minmax(0, 1fr) auto; grid-template-areas: "thumb main actions";
-    gap: 22px; align-items: center; padding: 18px 22px 18px 18px; background: linear-gradient(120deg, rgba(0, 88, 211, .14), transparent 55%), var(--surface); }
+  /* Header room: thumbnail | label + akun, judul, ringkasan; di bawahnya toolbar aksi selebar kartu */
+  .head { display: grid; grid-template-columns: var(--thw, 176px) minmax(0, 1fr); grid-template-areas: "thumb main" "actions actions";
+    gap: 16px 20px; align-items: center; padding: 18px 20px 14px; background: linear-gradient(120deg, rgba(0, 88, 211, .14), transparent 55%), var(--surface); }
   .h-thumb { grid-area: thumb; position: relative; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: var(--surface-2);
     box-shadow: inset 0 0 0 1px var(--border); }
   .h-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -30,9 +31,25 @@ if (!valid_job_id($id)) {
   .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .head h1 { font-size: 18px; line-height: 1.38; margin: 0; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .head-actions { grid-area: actions; display: flex; flex-direction: column; gap: 6px; min-width: 150px; }
-  .head-actions .btn { justify-content: center; padding: 7px 14px; font-size: 13px; }
+  .head-actions { grid-area: actions; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 -20px; padding: 12px 20px 0; border-top: 1px solid var(--border); }
+  .head-actions .btn { height: 34px; padding: 0 14px; font-size: 13px; white-space: nowrap; }
   .head-actions .btn .i { width: 14px; height: 14px; }
+  .head-actions .sp { flex: 1; }
+  .head-actions .btn.ghost { background: none; box-shadow: none; color: var(--text-2); }
+  .head-actions .btn.ghost:hover { background: var(--surface-2); color: var(--text); }
+  /* Menu kecil (Drive) */
+  .hmenu { position: relative; }
+  .hmenu > summary { list-style: none; }
+  .hmenu > summary::-webkit-details-marker { display: none; }
+  .hmenu > summary .chev { width: 12px; height: 12px; margin-left: 2px; opacity: .7; transition: transform .15s; }
+  .hmenu[open] > summary .chev { transform: rotate(180deg); }
+  .hmenu-list { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 280px; padding: 5px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+  .hmenu-list > * { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none;
+    color: var(--text); font: inherit; font-size: 13px; text-align: left; text-decoration: none; cursor: pointer; }
+  .hmenu-list > *:hover { background: var(--surface-3); }
+  .hmenu-list .i { width: 15px; height: 15px; color: var(--text-2); flex: none; }
+  .hmenu-list small { display: block; font-size: 11.5px; color: var(--muted); }
   /* Selesaikan room: hijau bergaris supaya terlihat tapi tidak menyaingi tombol utama */
   .btn.finish { background: rgba(31, 157, 92, .1); color: #4fd28a; box-shadow: inset 0 0 0 1px rgba(79, 210, 138, .38); font-weight: 600; }
   .btn.finish:hover { background: rgba(31, 157, 92, .2); color: #6be3a0; }
@@ -57,11 +74,7 @@ if (!valid_job_id($id)) {
     font-size: 13px; line-height: 1.5; }
   .brand-note.ok { border-color: rgba(31, 157, 92, .35); background: rgba(31, 157, 92, .08); }
   .cp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .dl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .dl-two .btn { min-width: 0; padding-left: 6px; padding-right: 6px; }
   @media (max-width: 1024px) {
-    .head { grid-template-columns: 168px minmax(0, 1fr); grid-template-areas: "thumb main" "actions actions"; }
-    .head-actions { flex-direction: row; min-width: 0; }
   }
   /* Akun pemilik room (dipilih saat membuat clip, hanya ditampilkan di sini) */
   .acc-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 10px 2px 3px; border-radius: 999px;
@@ -76,6 +89,9 @@ if (!valid_job_id($id)) {
   .clip { overflow: hidden; display: flex; flex-direction: column; }
   .screen { position: relative; aspect-ratio: 9/16; background: #000; overflow: hidden; }
   .screen video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+  /* Layar penuh: tampilkan clip utuh (tidak di-crop / ngezoom) */
+  .screen video:fullscreen, .rz-pv video:fullscreen { object-fit: contain; }
+  .screen video:-webkit-full-screen, .rz-pv video:-webkit-full-screen { object-fit: contain; }
   .screen .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(14px) brightness(.45); transform: scale(1.15); }
   .screen .state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 10px; padding: 20px; text-align: center; color: #fff; font-size: 13px; }
@@ -91,18 +107,57 @@ if (!valid_job_id($id)) {
   .screen .up { position: absolute; right: 10px; top: 33px; display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700;
     line-height: 1.4; color: #fff; padding: 2px 6px; border-radius: 5px; background: var(--grad); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); pointer-events: none; }
   .screen .up .i { width: 10px; height: 10px; stroke-width: 3; }
-  .c-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .c-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
   .c-title { font-weight: 600; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2;
     -webkit-box-orient: vertical; overflow: hidden; }
   .c-meta { font-size: 12px; color: var(--muted); }
-  .c-actions { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: auto; padding-top: 4px; }
+  .c-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: auto; padding-top: 4px; }
   /* Status upload: tombol Done upload, badge & baris tanggal di bagian "Sudah diupload" */
   .btn.done-up { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
   .btn.done-up:hover { background: rgba(31, 157, 92, .28); }
+  .btn.drv.ok { color: var(--ok); }
+  .btn.drv.err { color: #f87171; }
+  /* Jadwal posting Repliz di kartu clip */
+  .rz-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+  .rz-box[hidden] { display: none; }
+  .rz-row { display: flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding: 0 4px 0 9px; border-radius: 8px; background: var(--surface-2); font-size: 12px; }
+  .rz-row .pfi { width: 13px; height: 13px; flex: none; color: var(--text-2); }
+  .rz-acc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .rz-st { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .rz-row.scheduled .rz-st { color: #8fb8ff; }
+  .rz-row.process .rz-st, .rz-row.queued .rz-st { color: #8fb8ff; }
+  .rz-row.error { background: rgba(229, 72, 77, .1); box-shadow: inset 0 0 0 1px rgba(229, 72, 77, .25); }
+  .rz-row.error .rz-st { color: #f87171; font-weight: 600; }
+  .rz-ib { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+  .rz-ib .i { width: 13px; height: 13px; }
+  .rz-ib:hover { background: var(--surface-3); color: var(--text); }
+  .rz-row.error .rz-ib[data-a="rpz-retry"] { color: #f87171; }
+  .rz-posted { display: flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 2px; font-size: 11.5px; font-weight: 600; color: var(--ok); }
+  .rz-posted > span:first-child { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; }
+  .rz-posted > span:first-child .i { width: 12px; height: 12px; stroke-width: 2.5; }
+  .rz-chip { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--ok-soft); color: var(--ok); }
+  .rz-chip .pfi { width: 13px; height: 13px; }
+  a.rz-chip:hover { background: rgba(31, 157, 92, .3); }
+  /* Baris alat kartu: download & Drive (ikon), salin judul & caption */
+  /* Baris alat kartu: download, Drive, salin judul, salin caption — semua ikon selebar sama (keterangan di tooltip) */
+  .c-tools, .ct-a, .ct-b { display: flex; gap: 6px; }
+  .ct-a, .ct-b { display: contents; }
+  .c-tools .btn { flex: 1 1 0; min-width: 0; width: auto; height: 32px; padding: 0; justify-content: center; }
+  .c-tools .btn .i { width: 16px; height: 16px; }
+  .c-tools .lb { display: none; }
+  .c-tools .btn.ghost { background: var(--surface-2); }
+  .c-tools .btn.ghost:hover { background: var(--surface-3); }
+  .btn.ico { width: 34px; padding: 0; justify-content: center; }
+  .btn.ico .i { width: 16px; height: 16px; }
+  .btn.ico .pct { font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* Sedang diunggah: isi tombol terisi sesuai persen */
+  .btn.drv.up { opacity: 1; color: var(--text); background: linear-gradient(90deg, rgba(91, 155, 255, .28) var(--p), transparent var(--p)), var(--surface-2); }
   .screen .upl { position: absolute; left: 10px; top: 36px; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700;
     line-height: 1.4; color: #fff; padding: 2px 7px; border-radius: 5px; background: var(--ok); pointer-events: none; }
   .screen .upl .i { width: 10px; height: 10px; stroke-width: 3; }
   .up-row { display: flex; gap: 6px; align-items: center; }
+  .up-row .btn.ghost { background: var(--surface-2); flex: none; }
+  .up-row .btn.ghost:hover { background: var(--surface-3); }
   .up-row input[type=date] { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 8px;
     border: 1px solid var(--border); background: var(--surface-2); color: var(--text); color-scheme: dark; }
   .up-row input[type=date]:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
@@ -122,12 +177,18 @@ if (!valid_job_id($id)) {
   /* Timeline proses vertikal: analisa -> unduh sumber -> buat clip -> siap */
   /* Proses di kiri (menempel saat scroll), daftar clip di kanan */
   .body { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
-  .flow { position: sticky; top: 16px; padding: 8px 20px 10px; }
+  .side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .flow { padding: 8px 20px 10px; }
+  .side .cleanc { flex-direction: column; align-items: stretch; gap: 10px; margin: 0; padding: 16px; }
+  .side .cleanc .cl-ic { width: 34px; height: 34px; }
+  .side .cleanc .cl-btns { display: flex; flex-direction: column; gap: 6px; }
+  .side .cleanc .cl-btns .btn { width: 100%; }
+  .side #clean-box:empty { display: none; }
   .body .grid { margin-top: 0; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
   .grid-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 10px; }
   @media (max-width: 860px) {
     .body { grid-template-columns: minmax(0, 1fr); }
-    .flow { position: static; }
+    .side { position: static; }
   }
   .flow-head { display: flex; align-items: center; gap: 10px; padding: 10px 0 4px; }
   .flow-head b { font-size: 14px; }
@@ -178,6 +239,41 @@ if (!valid_job_id($id)) {
   .m-note { margin-top: 18px; padding: 12px 14px; border-radius: 12px; font-size: 12px; line-height: 1.5; color: var(--muted);
     background: rgba(30, 112, 240, .1); border: 1px solid rgba(30, 112, 240, .28); }
   .m-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  /* Tambah clip: pilihan AI / timestamp sendiri */
+  #more-modal .m-card { transition: max-width .15s; }
+  #more-modal .m-card.ts-mode { max-width: 600px; }
+  .more-mode { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-bottom: 18px; border-radius: 12px; }
+  .more-mode button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: 9px; }
+  .more-mode button .i { width: 14px; height: 14px; }
+  .ts-rows { display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; }
+  .ts-row { display: grid; grid-template-columns: 52px 82px 10px 82px minmax(0, 1fr) 30px; align-items: center; gap: 6px; padding: 8px 8px 8px 12px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .ts-row.bad { border-color: rgba(255, 107, 107, .45); }
+  .ts-row .no { font-size: 12px; font-weight: 700; color: var(--text-2); }
+  .ts-row .sep { text-align: center; color: var(--muted); }
+  .ts-row .input { height: 34px; padding: 0 9px; font-size: 13px; border-radius: 8px; font-variant-numeric: tabular-nums; text-align: center; min-width: 0; }
+  .ts-row .ts-note { text-align: left; }
+  .ts-row .x { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; }
+  .ts-row .x .i { width: 14px; height: 14px; }
+  .ts-row .msg { grid-column: 2 / -1; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: -2px; }
+  .ts-row .msg:empty { display: none; }
+  .ts-row .msg .warn { color: #f5a623; }
+  .ts-row.bad .msg { color: var(--err); }
+  .ts-acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .ts-paste { margin-top: 10px; }
+  .ts-paste[hidden] { display: none; }
+  .ts-paste textarea { width: 100%; min-height: 96px; padding: 9px 12px; font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; border-radius: 9px; }
+  .ts-pacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  .ts-sum { margin-top: 12px; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .lnk-btn { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11.5px; font-weight: 600;
+    border: 0; background: none; color: var(--accent-fg); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+  .lnk-btn .i { width: 13px; height: 13px; }
+  .lnk-btn:hover { background: var(--accent-soft); }
+  @media (max-width: 560px) {
+    .ts-row { grid-template-columns: 40px minmax(0, 1fr) 10px minmax(0, 1fr) 30px; }
+    .ts-row .ts-note { grid-column: 2 / 5; grid-row: 2; }
+    .ts-row .msg { grid-row: 3; grid-column: 2 / -1; }
+  }
   /* Bersihkan room */
   .cleanc { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 16px; border-radius: 18px;
     border: 1px solid rgba(31, 157, 92, .35); background: linear-gradient(120deg, rgba(31, 157, 92, .12), transparent 60%), var(--surface); }
@@ -265,9 +361,17 @@ if (!valid_job_id($id)) {
   .h-empty { padding: 22px; text-align: center; font-size: 13px; color: var(--muted); }
 
   @media (max-width: 560px) {
+    .body .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .head-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .head-actions .btn.primary { grid-column: 1 / -1; order: -1; height: 40px; }
+    .head-actions .btn { width: 100%; justify-content: center; padding: 0 10px; }
+    .head-actions .btn.finish, .head-actions .btn.reopen { grid-column: 1 / -1; }
+    .c-body { padding: 10px; }
+    .c-title { font-size: 13px; }
+    .c-meta { font-size: 11px; }
     .head { grid-template-columns: minmax(0, 1fr); grid-template-areas: "thumb" "main" "actions"; padding: 14px; gap: 14px; }
-    .head-actions { flex-direction: row; min-width: 0; }
-    .head-actions .btn { flex: 1; }
+    .head-actions { margin: 0 -14px; padding: 12px 14px 0; }
+    .head-actions .sp { display: none; }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   }
 </style>
@@ -288,6 +392,11 @@ if (!valid_job_id($id)) {
       <div class="grow"><h3 id="more-title">Tambah clip</h3><p id="more-sub"></p></div>
       <button class="btn sm ghost" id="more-close" title="Tutup (Esc)"><?= icon('x') ?></button>
     </div>
+    <div class="seg more-mode" id="more-mode" role="tablist">
+      <button type="button" data-mm="ai" role="tab"><?= icon('sparkles') ?> AI cari momen</button>
+      <button type="button" data-mm="ts" role="tab"><?= icon('scissors') ?> Timestamp sendiri</button>
+    </div>
+    <div id="more-ai">
     <div class="m-label">Jumlah clip tambahan</div>
     <div class="counter">
       <button class="btn" id="more-dec" aria-label="Kurangi">−</button>
@@ -301,6 +410,21 @@ if (!valid_job_id($id)) {
     </div>
     <div class="m-note">AI menganalisa ulang video yang sama dan hanya mengambil momen di luar clip yang sudah ada.
       Clip lama tidak berubah. Kalau momen yang layak tinggal sedikit, hasilnya bisa lebih sedikit dari jumlah yang diminta.</div>
+    </div>
+    <div id="more-ts" hidden>
+      <div class="ts-rows" id="ts-rows"></div>
+      <div class="ts-acts">
+        <button type="button" class="btn sm" id="ts-add"><?= icon('plus') ?> Tambah baris</button>
+        <button type="button" class="lnk-btn" id="ts-paste-open"><?= icon('paste') ?> Tempel daftar timestamp</button>
+      </div>
+      <div class="ts-paste" id="ts-paste-box" hidden>
+        <textarea class="input" id="ts-paste" rows="4" placeholder="Satu clip per baris, mis.&#10;02:15 - 03:40 Cerita awal karier&#10;1:02:30 - 1:04:10 Tips manajemen waktu"></textarea>
+        <div class="ts-pacts"><button type="button" class="btn sm ghost" id="ts-paste-x">Batal</button>
+          <button type="button" class="btn sm primary" id="ts-paste-go">Masukkan ke daftar</button></div>
+      </div>
+      <div class="ts-sum" id="ts-sum"></div>
+      <div class="m-note">Clip dipotong persis di menit yang kamu isi. AI hanya menulis judul, hook, & caption. Clip lama tidak berubah.</div>
+    </div>
     <div class="m-foot">
       <button class="btn ghost" id="more-cancel">Batal</button>
       <button class="btn primary" id="more-start"><?= icon('sparkles') ?> Cari clip tambahan</button>
@@ -345,6 +469,7 @@ if (!valid_job_id($id)) {
 </div>
 
 <script src="assets/common.js?v=<?= filemtime(__DIR__ . '/assets/common.js') ?>"></script>
+<script src="assets/rpz.js?v=<?= filemtime(__DIR__ . '/assets/rpz.js') ?>"></script>
 <script>
 let ID = <?= json_encode($id) ?>;
 const FRAMINGS = [
@@ -356,7 +481,10 @@ const FRAMINGS = [
 const framingName = l => (FRAMINGS.find(f => f[0] === l) || [, l])[1];
 
 let capLang = 'id', capBusy = false, autoEnTried = false;
-let D = null, project = null, jobs = {}, edited = {}, renders = {}, missing = {}, cleanInfo = null, histIid = null, polling = null, moreSeen = null;
+let drive = {};   // status Kirim ke Drive per job render
+let rpz = {};     // jadwal posting Repliz per job render: [{ id, account, status, at, error, pct }]
+let fitThumb = null;
+let D = null, project = null, jobs = {}, edited = {}, scores = {}, renders = {}, missing = {}, cleanInfo = null, histIid = null, polling = null, moreSeen = null;
 
 async function load() {
   clearTimeout(polling);
@@ -369,6 +497,7 @@ async function load() {
   project = D.project;
   jobs = D.jobs || {};
   edited = D.edited || {};
+  scores = D.scores || {};
   renders = D.renders || {};
   // Bahasa salin diingat per proyek; belum pernah dipilih = ikuti bahasa video (podcast English -> English)
   if (project) {
@@ -381,10 +510,25 @@ async function load() {
     }
   }
   missing = D.missing || {};
+  drive = D.drive || {};
+  rpz = D.repliz || {};
+  clearTimeout(window.__rpzT);
+  window.__rpzT = setTimeout(pollRpz, 15000);
+  // Selama ada clip yang sedang diunggah ke Drive: progres tombol diperbarui berkala
+  clearTimeout(window.__driveT);
+  window.__driveT = setTimeout(pollDrive, 4000);
   paintHistBtn();
   if (!$('hist-modal').hidden) renderHistory();
   // Proyek sudah dibuat dari analisa: pakai id proyek di URL supaya tautan editor & beranda konsisten
-  if (project && ID !== project.id) { ID = project.id; history.replaceState(null, '', 'studio.php?id=' + ID); }
+  if (project && ID !== project.id) { ID = project.id; history.replaceState(null, '', 'studio?id=' + ID); }
+  // Dari room akun: ?jadwal=<iid>&acc=<akun> → langsung buka Jadwalkan clip itu dengan akun itu terpilih (sekali)
+  const QP = new URLSearchParams(location.search);
+  if (project && QP.get('jadwal') && !window.__jadwalDone) {
+    window.__jadwalDone = true;
+    const it = project.items.find(x => x.iid === QP.get('jadwal'));
+    history.replaceState(null, '', 'studio?id=' + project.id);
+    if (it && jobs[it.job_id]?.status === 'done') { rpzPrefer = QP.get('acc'); setTimeout(() => openRpzStudio(it), 300); }
+  }
   // Job tambah clip baru selesai sejak dilihat terakhir: beri tahu hasilnya
   const M = D.more;
   if (M && moreSeen && moreSeen.id === M.id && ACTIVE.includes(moreSeen.status) && M.status === 'done') {
@@ -425,12 +569,12 @@ function steps() {
   // 1b. Tambah clip (job analyze_more terakhir)
   const M = D.more;
   if (M && ACTIVE.includes(M.status)) {
-    out.push({ key: 'more', title: 'Mencari clip tambahan', state: 'active', progress: M.progress || 0,
-      sub: `${M.stage || 'Menunggu…'} · hingga ${M.max_clips} clip ${M.clip_min}–${M.clip_max} dtk`,
+    out.push({ key: 'more', title: M.manual_clips?.length ? 'Membuat clip dari timestamp' : 'Mencari clip tambahan', state: 'active', progress: M.progress || 0,
+      sub: M.manual_clips?.length ? `${M.stage || 'Menunggu…'} · ${M.manual_clips.length} clip` : `${M.stage || 'Menunggu…'} · hingga ${M.max_clips} clip ${M.clip_min}–${M.clip_max} dtk`,
       act: `<button class="btn sm ghost" data-a="more-cancel">${ic('ban')} Batalkan</button>` });
   } else if (M && M.status === 'done') {
-    out.push({ key: 'more', title: 'Mencari clip tambahan', state: 'done',
-      sub: M.clip_count ? `${M.clip_count} clip baru ditambahkan` : 'AI tidak menemukan momen baru yang layak. Coba durasi lain.' });
+    out.push({ key: 'more', title: M.manual_clips?.length ? 'Membuat clip dari timestamp' : 'Mencari clip tambahan', state: 'done',
+      sub: M.clip_count ? `${M.clip_count} clip baru ditambahkan${M.manual_clips?.length ? ' dari timestamp' : ''}` : 'AI tidak menemukan momen baru yang layak. Coba durasi lain.' });
   } else if (M) {
     out.push({ key: 'more', title: 'Mencari clip tambahan', state: 'error',
       sub: M.status === 'cancelled' ? 'Dibatalkan.' : (M.error || 'Gagal mencari clip tambahan.'),
@@ -521,10 +665,9 @@ function render() {
         <div class="head-actions" id="head-actions"></div>
       </div>
       <div class="body">
-        <aside class="card flow" id="flow"></aside>
+        <div class="side"><aside class="card flow" id="flow"></aside><div id="clean-box"></div></div>
         <div class="main">
           <div id="brand-box"></div>
-          <div id="clean-box"></div>
           <div class="sec-h" id="h-pend" hidden><h2>Belum diupload</h2><span class="n" id="n-pend"></span></div>
           <div class="grid" id="grid"><div class="empty grid-empty"><span class="spin"></span>Clip akan muncul di sini setelah analisa selesai.</div></div>
           <section class="sec-done" id="sec-done" hidden>
@@ -535,6 +678,11 @@ function render() {
           <p class="muted small" id="foot" style="margin-top:18px" hidden>Clip dirender satu per satu supaya laptop tidak berat. File tersimpan di folder <b>downloads</b>.</p>
         </div>
       </div>`;
+  }
+  // Thumbnail mengisi tinggi blok info (atas–bawah) dengan rasio 16:9 tetap
+  if (!fitThumb) {
+    fitThumb = new ResizeObserver(([en]) => { const h = en.target.offsetHeight; document.querySelector('.head')?.style.setProperty('--thw', Math.round(Math.min(320, Math.max(140, h * 16 / 9))) + 'px'); });
+    fitThumb.observe(document.querySelector('.h-main'));
   }
   setHTML($('flow'), flowHtml());
   setHTML($('brand-box'), brandNoteHtml());
@@ -548,16 +696,24 @@ function render() {
   const moreBusy = D.more && ACTIVE.includes(D.more.status);
     // Room campaign (footage lokal) tidak punya link YouTube: tambah clip dibuat dari halaman campaign
   const camp = D.analysis?.campaign_id;
-  setHTML($('head-actions'), `${camp ? `<a class="btn" href="campaign.php?id=${camp}" title="Kembali ke campaign untuk menyusun clip lain">${ic('film')} Campaign</a>` : `<button class="btn" data-a="more-open" ${moreBusy || D.analysis?.status !== 'done' ? 'disabled' : ''}
+  // Toolbar: jadwal → Drive → tambah clip di kiri; status room & Buka editor (aksi utama) di kanan
+  // Folder Drive & koneksi akun ada di Pengaturan → Google Drive; di sini cukup kirim semua clip
+  const driveMenu = done ? `<button class="btn" data-a="drive-all" title="Salin semua clip yang sudah dirender ke Google Drive (bisaclip/hari-N/)">${ic('upload')} Kirim ke Drive</button>` : '';
+  setHTML($('head-actions'), `${done ? `<button class="btn" data-a="rpz-all" title="Jadwalkan clip yang sudah dirender ke TikTok / Reels / Shorts lewat Repliz">${ic('calendar')} Jadwalkan post</button>` : ''}
+    ${driveMenu}
+    ${camp ? `<a class="btn ghost" href="campaign.php?id=${camp}" title="Kembali ke campaign untuk menyusun clip lain">${ic('film')} Campaign</a>` : `<button class="btn ghost" data-a="more-open" ${moreBusy || D.analysis?.status !== 'done' ? 'disabled' : ''}
       title="AI mencari momen baru di luar clip yang sudah ada">${ic('plus')} Tambah clip</button>`}
-    <a class="btn primary" href="editor.php?project=${project.id}&item=${project.items[0]?.iid || ''}">${ic('pencil')} Buka editor</a>
+    <span class="sp"></span>
     ${project.finished
       ? `<button class="btn reopen" data-a="finish" data-done="0" title="Kembalikan room ke daftar aktif di beranda">${ic('refresh')} Aktifkan lagi</button>`
-      : `<button class="btn finish" data-a="finish" data-done="1" title="Room dianggap selesai & dipindah ke bagian Room selesai di beranda">${ic('check')} Selesaikan room</button>`}`);
+      : `<button class="btn finish" data-a="finish" data-done="1" title="Room dianggap selesai & dipindah ke bagian Room selesai di beranda">${ic('check')} Selesaikan room</button>`}
+    <a class="btn primary" href="editor.php?project=${project.id}&item=${project.items[0]?.iid || ''}">${ic('pencil')} Buka editor</a>`);
   $('foot').hidden = false;
   paintLangBar();
   setHTML($('stats'), `${project.finished ? `<span class="pill ok">${ic('check')} Room selesai · ${new Date(project.finished * 1000).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</span>` : ''}
     <span class="pill">${project.items.length} clip</span>
+    ${D.drive_sync && !D.drive_sync.ready && Object.keys(drive).length ? `<a class="pill warn" href="settings.php?tab=drive" title="Hubungkan Google Drive di Pengaturan">⚠ Google Drive belum terhubung · hubungkan</a>`
+      : D.drive_sync?.errors && Object.values(drive).some(s => s.error) ? `<span class="pill warn" title="${esc(D.drive_sync.error || '')}">⚠ Ada clip gagal diunggah ke Drive</span>` : ''}
     ${done ? `<span class="pill ok">${done} selesai</span>` : ''}
     ${running ? `<span class="pill warn"><span class="spin" style="width:11px;height:11px"></span> ${running} diproses</span>` : ''}
     ${failed ? `<span class="pill" style="color:var(--err)">${failed} gagal</span>` : ''}
@@ -668,7 +824,7 @@ async function paintCleanBox(allUp) {
   } else if (so.bytes && save > 50 * 1048576) {
     setHTML(box, `<div class="cleanc slim"><span class="cl-ic">${ic('download')}</span>
       <div class="cl-tx"><b>Hemat <span class="sz">±${fmtSize(save)}</span>: hapus video sumber</b>
-        <span>Video lengkap hasil unduhan (${fmtSize(so.bytes)}) tidak dibutuhkan lagi. Bagian di sekitar tiap clip tetap disimpan, jadi clip masih bisa diedit & dirender.</span></div>
+        <span>Clip tetap bisa diedit & dirender.</span></div>
       <div class="cl-btns">${slimBtn}</div></div>`);
   } else if (slim && !so.bytes) {
     setHTML(box, `<div class="cleanc done slim"><span class="cl-ic">${ic('check')}</span>
@@ -746,6 +902,103 @@ const dateLabel = s => { const [y, m, d] = s.split('-').map(Number);
 // Render selesai lewat jalur AI upscale 2K (dicatat di keterangan hasil render)
 const upscaled = j => j.status === 'done' && /AI upscale 2K/.test(j.note || '');
 
+// Tombol Kirim ke Drive per clip: status antrian unggah (drive_lib.php drive_status_by_job)
+// Ikon awan Drive; tanda di dalamnya mengikuti status (unggah / sudah / gagal)
+const cloudIc = mark => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 19a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.9 9.6 4.5 4.5 0 0 1 17 19z"/>${
+  { up: '<path d="M12 16v-5m-2.2 2.2L12 11l2.2 2.2"/>', ok: '<path d="m9.4 14.2 1.9 1.9 3.4-3.6"/>', err: '<path d="M12 11.2v2.6m0 2.2v.01"/>' }[mark] || ''}</svg>`;
+// Tombol Drive per clip (ikon saja; keterangan di tooltip): status antrian unggah (drive_lib.php drive_status_by_job)
+function driveBtn(it, j) {
+  const s = drive[j.id], ready = D.drive_sync?.ready, at = `data-drv="${j.id}"`;
+  if (s?.pending) return !ready
+    ? `<a class="btn sm ghost ico drv err" ${at} href="settings.php?tab=drive" title="Menunggu: hubungkan Google Drive dulu di Pengaturan → Google Drive">${cloudIc('err')}</a>`
+    : s.pct != null
+      ? `<button class="btn sm ghost ico drv up" ${at} disabled title="Mengunggah ke Google Drive · ${s.pct}%" style="--p:${s.pct}%"><span class="pct">${s.pct}%</span></button>`
+      : `<button class="btn sm ghost ico drv" ${at} disabled title="Antri diunggah ke Google Drive"><span class="spin" style="width:12px;height:12px"></span></button>`;
+  if (s?.error) return `<button class="btn sm ghost ico drv err" ${at} data-a="drive" data-iid="${it.iid}" data-again="1" title="Gagal ke Drive: ${esc(s.error)} · klik untuk coba lagi">${cloudIc('err')}</button>`;
+  if (s?.uploaded) return `<button class="btn sm ghost ico drv ok" ${at} data-a="drive" data-iid="${it.iid}" data-again="1" title="Sudah di Google Drive: ${esc(s.dest)} · klik untuk unggah ulang">${cloudIc('ok')}</button>`;
+  return `<button class="btn sm ghost ico drv" ${at} data-a="drive" data-iid="${it.iid}" title="Kirim clip ini ke Google Drive (bisaclip/hari-N/)">${cloudIc('up')}</button>`;
+}
+// Selama ada clip di antrian Drive: perbarui tombol Drive tiap 4 detik tanpa memuat ulang kartu (video tidak terganggu)
+/* ---------- Jadwal posting lewat Repliz ---------- */
+// Kotak jadwal di kartu clip: satu baris per akun tujuan (status, waktu tayang, batal / kirim ulang)
+function rpzBox(it, j) {
+  const list = (rpz[j.id] || []).slice().sort((a, b) => a.at - b.at);
+  const short = at => new Date(at * 1000).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const who = t => `${RPZ_NAME[t.account.type] || t.account.type} · ${t.account.name || ''}`;
+  // Sudah tayang: cukup ikon platform (detail di tooltip; klik = buka postingan kalau ada link)
+  const posted = list.filter(t => t.status === 'posted').map(t => {
+    const tip = `Tayang di ${who(t)}${t.posted_at ? ' · ' + short(t.posted_at) : ''}`;
+    return t.url ? `<a class="rz-chip" href="${esc(t.url)}" target="_blank" rel="noopener" title="${esc(tip)}">${pfIcon(t.account.type)}</a>`
+      : `<span class="rz-chip" title="${esc(tip)}">${pfIcon(t.account.type)}</span>`;
+  }).join('');
+  const row = t => {
+    const st = { queued: t.pct != null ? `Unggah ${t.pct}%` : 'Menyiapkan…', scheduled: short(t.at), process: 'Sedang tayang…', error: 'Gagal' }[t.status] || t.status;
+    const retry = t.status === 'error' ? `<button class="rz-ib" data-a="rpz-retry" data-t="${t.id}" title="Coba jadwalkan lagi">${ic('refresh')}</button>` : '';
+    const x = ['queued', 'scheduled', 'error'].includes(t.status) ? `<button class="rz-ib" data-a="rpz-cancel" data-t="${t.id}" title="Hapus jadwal ini">${ic('x')}</button>` : '';
+    return `<div class="rz-row ${t.status}" title="${esc(who(t) + (t.error ? ' · ' + t.error : ''))}">${pfIcon(t.account.type)}<span class="rz-acc">${esc(t.account.name || RPZ_NAME[t.account.type] || '')}</span>
+      <span class="rz-st">${st}</span>${retry}${x}</div>`;
+  };
+  const rest = list.filter(t => t.status !== 'posted');
+  // Kosong (belum dijadwalkan) = disembunyikan; menjadwalkan lewat tombol "Jadwalkan post" di header room
+  return `<div class="rz-box" data-rpz="${j.id}"${list.length ? '' : ' hidden'}>${posted ? `<div class="rz-posted"><span>${ic('check')} Tayang</span>${posted}</div>` : ''}${rest.map(row).join('')}</div>`;
+}
+function paintRpz() {
+  document.querySelectorAll('[data-rpz]').forEach(el => {
+    const it = project.items.find(x => x.job_id === el.dataset.rpz);
+    if (it && jobs[it.job_id]) el.outerHTML = rpzBox(it, jobs[it.job_id]);
+  });
+}
+// Status jadwal diperbarui berkala selama ada yang belum selesai (antri / terjadwal / sedang tayang)
+async function pollRpz() {
+  clearTimeout(window.__rpzT);
+  const live = Object.values(rpz).flat().filter(t => ['queued', 'scheduled', 'process'].includes(t.status));
+  if (!project || !live.length) return;
+  if (!document.hidden) {
+    try {
+      const r = await api('repliz_status');
+      for (const k of Object.keys(rpz)) rpz[k] = r.repliz[k] || [];
+      paintRpz();
+      if (r.posted) { toast(`${r.posted} posting sudah tayang · ditandai "Sudah upload"`); return load(); }
+    } catch {}
+  }
+  const uploading = Object.values(rpz).flat().some(t => t.status === 'queued');
+  window.__rpzT = setTimeout(pollRpz, uploading ? 3000 : 30000);
+}
+// Dialog Jadwalkan: satu clip (it), atau semua clip yang belum dijadwalkan (it = null) dengan ringkasan + pratinjau untuk dicek dulu.
+// Akun: maksimal 1 per platform (anti spam). Pilihan akun terakhir diingat sebagai bawaan dialog berikutnya.
+// Jadwal: hari (14 hari) → slot jam upload hari itu (slot terisi di akun terpilih ditandai) atau jam lain.
+let rpzPrefer = null;   // akun tujuan yang dipilih otomatis saat dibuka dari room akun
+// Dialog Jadwalkan ada di assets/rpz.js (dipakai juga Room akun); ini sumber data dari room clip ini
+function openRpzStudio(it) {
+  const prefer = rpzPrefer;
+  rpzPrefer = null;
+  return openRpz(it, {
+    clips: project.items.filter(x => jobs[x.job_id]?.status === 'done' && !missing[x.iid] && !(rpz[x.job_id] || []).some(t => t.status !== 'error')),
+    sched: x => rpz[x.job_id], prefer,
+    text: x => capLang === 'en' && x.en ? x.en : x,
+    src: x => { const j = jobs[x.job_id]; return `downloads/${encodeURIComponent(j.file_music || j.file)}#t=1.5`; },
+    poster: x => `api.php?action=clip_thumb&id=${project.id}&iid=${x.iid}`,
+    score: x => scores[x.iid], projectOf: () => project.id,
+    onDone: r => { Object.assign(rpz, r.repliz || {}); paintRpz(); pollRpz(); },
+  });
+}
+async function pollDrive() {
+  clearTimeout(window.__driveT);
+  if (!project || !D.drive_sync?.ready || !Object.values(drive).some(s => s.pending)) return;
+  if (!document.hidden) {
+    try {
+      const r = await api('drive_status');
+      D.drive_sync = r.sync;
+      for (const [jid, st] of Object.entries(r.jobs || {})) if (jid in drive || jobs[jid]) drive[jid] = st;
+      document.querySelectorAll('[data-drv]').forEach(el => {
+        const it = project.items.find(x => x.job_id === el.dataset.drv);
+        if (it && jobs[it.job_id]) el.outerHTML = driveBtn(it, jobs[it.job_id]);
+      });
+    } catch {}
+  }
+  window.__driveT = setTimeout(pollDrive, 4000);
+}
+
 function cardHtml(it, i) {
   const j = itemState(it);
   const thumb = `api.php?action=frame&id=${project.analysis_id}&t=${Math.round((it.start + it.end) / 2 * 10) / 10}`;
@@ -755,7 +1008,9 @@ function cardHtml(it, i) {
     screen = `<img class="bg" src="api.php?action=clip_thumb&id=${project.id}&iid=${it.iid}" alt="" onerror="this.src='${thumb}'">
       <div class="state gone"><span>File clip sudah dihapus<br>saat room dibersihkan</span></div>`;
   } else if (j.status === 'done') {
-    screen = `<video src="downloads/${encodeURIComponent(j.file_music || j.file)}?v=${j.id}" controls preload="metadata" playsinline></video>`;
+    // preload="none" + poster: video baru dimuat saat diputar. Dengan preload="metadata", 9+ video menahan koneksi browser ke server
+    // (maks. ±6 per server, dipakai bersama semua tab), sehingga panggilan API lain (mis. dialog Jadwalkan) bisa antre puluhan detik.
+    screen = `<video src="downloads/${encodeURIComponent(j.file_music || j.file)}?v=${j.id}" poster="api.php?action=clip_thumb&id=${project.id}&iid=${it.iid}" controls preload="none" playsinline></video>`;
   } else if (ACTIVE.includes(j.status)) {
     const waiting = j.status === 'queued' || j.stage === 'Menunggu giliran render…';
     screen = `<img class="bg" src="${thumb}" alt="">
@@ -782,14 +1037,15 @@ function cardHtml(it, i) {
         ${it.uploaded ? `<div class="up-date">${ic('check')} Diupload ${esc(dateLabel(it.uploaded))}</div>
           <div class="up-row"><input type="date" data-up-date="${it.iid}" value="${esc(it.uploaded)}" max="${todayStr()}" aria-label="Tanggal upload">
             <button class="btn sm ghost" data-a="unupload" data-iid="${it.iid}" title="Pindahkan kembali ke Belum diupload">Batalkan</button></div>` : ''}
-        ${j.status === 'done' && !missing[it.iid] ? (j.file_music
+        ${j.status === 'done' && !missing[it.iid] ? rpzBox(it, j) : ''}
+        <div class="c-tools">${j.status === 'done' && !missing[it.iid] ? '<span class="ct-a">' + (j.file_music
           // Render "keduanya": dua file, dengan & tanpa musik
-          ? `<div class="dl-two"><a class="btn sm ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file_music)}" download title="Dengan musik · ${fmtSize(j.size_music)}">${ic('music')} Musik</a>
-              <a class="btn sm ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Tanpa musik · ${fmtSize(j.size)}">${ic('volume')} Tanpa musik</a></div>`
-          : `<a class="btn sm ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download>${ic('download')} Download</a>`) : ''}
+          ? `<a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file_music)}" download title="Download dengan musik · ${fmtSize(j.size_music)}">${ic('music')}</a>
+              <a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Download tanpa musik · ${fmtSize(j.size)}">${ic('volume')}</a>`
+          : `<a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Download clip · ${fmtSize(j.size)}">${ic('download')}</a>`) + driveBtn(it, j) + '</span>' : ''}
+          <span class="ct-b"><button class="btn sm ghost" data-a="copy-title" data-iid="${it.iid}" aria-label="Salin judul" title="Salin judul${capLang === 'en' ? ' (English)' : ''}">${ic('copy')}<span class="lb">Judul</span></button>
+          <button class="btn sm ghost" data-a="caption" data-iid="${it.iid}" aria-label="Salin caption" title="Salin caption + hashtag${capLang === 'en' ? ' (English)' : ''}">${ic('caption')}<span class="lb">Caption</span></button></span></div>
         ${j.status === 'done' && !it.uploaded ? `<button class="btn sm done-up" data-a="upload" data-iid="${it.iid}" title="Tandai clip ini sudah diupload hari ini">${ic('check')} Sudah upload</button>` : ''}
-        <div class="cp-row"><button class="btn sm ghost" data-a="copy-title" data-iid="${it.iid}" title="Salin judul${capLang === 'en' ? ' (English)' : ''}">${ic('copy')} Judul</button>
-          <button class="btn sm ghost" data-a="caption" data-iid="${it.iid}" title="Salin caption + hashtag${capLang === 'en' ? ' (English)' : ''}">${ic('caption')} Caption</button></div>
       </div>
     </div>
   </div>`;
@@ -797,6 +1053,10 @@ function cardHtml(it, i) {
 
 /* ---------- Aksi kartu ---------- */
 
+// Menu header (Drive): tutup saat klik di luar atau setelah memilih
+document.addEventListener('click', e => {
+  document.querySelectorAll('details.hmenu[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.hmenu-list > *')) d.open = false; });
+});
 $('app').addEventListener('click', async e => {
   const b = e.target.closest('[data-a]');
   if (!b) return;
@@ -810,13 +1070,32 @@ $('app').addEventListener('click', async e => {
     if (b.dataset.a === 'finish') {
       const done = b.dataset.done === '1';
       const left = project.items.filter(it => !it.uploaded).length;
-      if (done && left && !confirm(`Masih ada ${left} clip yang belum diupload. Tetap selesaikan room ini?`)) return;
+      if (done && left && !await bcConfirm({ title: 'Selesaikan room ini?', text: `Masih ada ${left} clip yang belum diupload.`, ok: 'Tetap selesaikan', danger: false })) return;
       b.disabled = true;
       await api('room_finish', { id: project.id, done });
       toast(done ? 'Room diselesaikan · dipindah ke bagian Room selesai di beranda' : 'Room aktif lagi');
       return load();
     }
     if (b.dataset.a === 'slim-open') return openSlim();
+    if (b.dataset.a === 'rpz' || b.dataset.a === 'rpz-all') return openRpzStudio(b.dataset.a === 'rpz' ? project.items.find(x => x.iid === b.dataset.iid) : null);
+    if (b.dataset.a === 'rpz-cancel') {
+      if (!await bcConfirm({ title: 'Batalkan jadwal ini?', text: 'Posting tidak akan tayang di akun itu. Clip tetap ada di BisaClip.', ok: 'Batalkan jadwal' })) return;
+      b.disabled = true;
+      const r = await api('repliz_cancel', { ticket: b.dataset.t });
+      rpz = r.repliz || {}; paintRpz(); return toast('Jadwal dibatalkan');
+    }
+    if (b.dataset.a === 'rpz-retry') { b.disabled = true; const r = await api('repliz_retry', { ticket: b.dataset.t }); rpz = r.repliz || {}; paintRpz(); return toast('Dikirim ulang ke Repliz'); }
+    if (b.dataset.a === 'drive' || b.dataset.a === 'drive-all') {
+      b.disabled = true;
+      const one = b.dataset.a === 'drive' ? project.items.find(x => x.iid === b.dataset.iid) : null;
+      const r = await api('drive_send', one ? { jobs: [one.job_id], again: b.dataset.again === '1' } : { project: project.id });
+      Object.assign(drive, r.drive_status || {});
+      toast(!r.ready ? 'Masuk antrian. Hubungkan Google Drive dulu di halaman Modal & produksi, lalu clip terunggah otomatis.'
+        : r.queued ? `${r.queued} file sedang diunggah ke Google Drive (bisaclip/hari-N)` : 'Semua clip sudah ada di Drive.');
+      render();
+      pollDrive();   // progres unggah diperbarui berkala
+      return;
+    }
     if (b.dataset.a === 'more-cancel') { b.disabled = true; await api('cancel', { id: D.more.id }); return load(); }
     const it = project.items.find(x => x.iid === b.dataset.iid);
     if (b.dataset.a === 'caption') { const c = tx(it); return copyText((c.caption + '\n\n' + (c.hashtags || []).join(' ')).trim(), capLang === 'en' && it.en ? 'English caption copied' : 'Caption disalin'); }
@@ -868,8 +1147,146 @@ const moreDurs = () => {
     { min: 30, max: 60, label: 'Umum Reels/TikTok' }, { min: 60, max: 90, label: 'Lebih lengkap' }]
     .filter((d, i, all) => i === 0 || d.min !== all[0].min || d.max !== all[0].max);
 };
+/* Tambah clip dari timestamp (sama dengan "Clip dari timestamp" di beranda) */
+const TS_MAX = 75;
+more.mode = store.get('more-mode') === 'ts' ? 'ts' : 'ai';
+more.rows = [];
+function tsParse(v) {
+  v = String(v || '').trim().replace(/[.,](?=\d{2}(?:\D|$))/g, ':').replace(',', '.');
+  if (!v || !/^\d+(?::\d{1,2}){0,2}(?:\.\d+)?$/.test(v)) return NaN;
+  const p = v.split(':').map(Number);
+  if (p.slice(1).some(x => x >= 60)) return NaN;
+  return p.reduce((a, b) => a * 60 + b, 0);
+}
+const tsFmt = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+function tsCheck(r) {
+  const a = tsParse(r.s), b = tsParse(r.e), dur = project?.video?.duration || 0;
+  if (r.s.trim() === '' && r.e.trim() === '') return { ok: false, msg: '', empty: true };
+  if (r.s.trim() === '' || r.e.trim() === '') return { ok: false, msg: r.s.trim() === '' ? 'Isi waktu awal' : 'Isi waktu akhir', pending: true };
+  if (isNaN(a)) return { ok: false, msg: 'Format waktu awal salah (contoh 02:15)' };
+  if (isNaN(b)) return { ok: false, msg: 'Format waktu akhir salah (contoh 03:40)' };
+  if (b <= a) return { ok: false, msg: 'Waktu akhir harus setelah waktu awal' };
+  if (dur && a >= dur) return { ok: false, msg: `Melebihi durasi video (${tsFmt(dur)})` };
+  if (dur && b > dur + 1) return { ok: false, msg: `Waktu akhir melebihi durasi video (${tsFmt(dur)})` };
+  if (b - a < 3) return { ok: false, msg: 'Minimal 3 detik' };
+  if (b - a > 180) return { ok: false, msg: `Durasi ${tsFmt(b - a)}, maksimal 3 menit per clip` };
+  // Bertumpuk dengan clip yang sudah ada di room: boleh, cukup diberi tahu
+  const hit = project.items.findIndex(it => Math.min(b, it.end) - Math.max(a, it.start) > 0.5 * (b - a));
+  return { ok: true, a, b: dur ? Math.min(b, dur) : b, msg: `Durasi ${tsFmt(b - a)}`, warn: hit >= 0 ? `mirip clip #${hit + 1} yang sudah ada` : '' };
+}
+const tsDone = new WeakSet();
+let tsForce = false;
+function renderTs() {
+  if (!more.rows.length) more.rows.push({ s: '', e: '', note: '' });
+  setHTML($('ts-rows'), more.rows.map((r, i) => `<div class="ts-row" data-ts="${i}">
+      <span class="no">Clip ${i + 1}</span>
+      <input class="input" data-k="s" value="${esc(r.s)}" placeholder="00:00" inputmode="numeric" aria-label="Clip ${i + 1} mulai">
+      <span class="sep">–</span>
+      <input class="input" data-k="e" value="${esc(r.e)}" placeholder="00:00" inputmode="numeric" aria-label="Clip ${i + 1} selesai">
+      <input class="input ts-note" data-k="note" value="${esc(r.note)}" maxlength="200" placeholder="Topik / catatan (opsional)" aria-label="Clip ${i + 1} catatan">
+      <button type="button" class="btn sm ghost danger x" data-ts-del="${i}" title="Hapus baris" aria-label="Hapus clip ${i + 1}" ${more.rows.length < 2 ? 'disabled' : ''}>${ic('x')}</button>
+      <span class="msg"></span></div>`).join(''));
+  $('ts-add').disabled = more.rows.length >= TS_MAX;
+  tsValidate();
+}
+function tsValidate() {
+  let ok = 0, total = 0, bad = 0;
+  more.rows.forEach((r, i) => {
+    const c = tsCheck(r), row = $('ts-rows').querySelector(`[data-ts="${i}"]`);
+    if (c.ok) { ok++; total += c.b - c.a; } else if (!c.empty || more.rows.length === 1) bad++;
+    if (!row) return;
+    const show = c.ok || (!c.empty && (tsForce || (!c.pending && tsDone.has(r))));
+    row.classList.toggle('bad', !c.ok && show);
+    row.querySelector('.msg').innerHTML = show ? esc(c.msg) + (c.warn ? ` · <span class="warn">${esc(c.warn)}</span>` : '') : '';
+  });
+  $('ts-sum').textContent = ok ? `${ok} clip baru dari timestamp · total ${tsFmt(total)}` : '';
+  if (more.mode === 'ts') $('more-start').disabled = !ok || bad > 0;
+}
+$('ts-rows').addEventListener('input', e => {
+  const row = e.target.closest('[data-ts]'), k = e.target.dataset.k, el = e.target;
+  if (!row || !k) return;
+  // Titik dua dipasang otomatis (215 → 2:15, 13045 → 1:30:45)
+  if ((k === 's' || k === 'e') && /^[\d:]*$/.test(el.value)) {
+    const pos = el.selectionStart ?? el.value.length, atEnd = pos === el.value.length;
+    const before = el.value.slice(0, pos).replace(/\D/g, '').length;
+    const d = el.value.replace(/\D/g, '').slice(0, 6);
+    const v = d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`;
+    if (v !== el.value) {
+      el.value = v;
+      let p = v.length;
+      if (!atEnd) { let n = 0; p = 0; while (p < v.length && n < before) { if (/\d/.test(v[p])) n++; p++; } }
+      el.setSelectionRange(p, p);
+    }
+  }
+  more.rows[+row.dataset.ts][k] = el.value;
+  if (k === 's' || k === 'e') tsDone.delete(more.rows[+row.dataset.ts]);
+  tsValidate();
+});
+$('ts-rows').addEventListener('focusout', e => {
+  const row = e.target.closest('[data-ts]'), k = e.target.dataset.k;
+  if (!row || (k !== 's' && k !== 'e')) return;
+  const r = more.rows[+row.dataset.ts];
+  if (r && r.s.trim() && r.e.trim()) { tsDone.add(r); tsValidate(); }
+});
+$('ts-rows').addEventListener('click', e => {
+  const b = e.target.closest('[data-ts-del]');
+  if (!b) return;
+  more.rows.splice(+b.dataset.tsDel, 1);
+  renderTs();
+});
+$('ts-rows').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.dataset.k) return;
+  e.preventDefault();
+  const i = +e.target.closest('[data-ts]').dataset.ts, order = ['s', 'e', 'note'], k = order.indexOf(e.target.dataset.k);
+  if (k < 2) return $('ts-rows').querySelector(`[data-ts="${i}"] [data-k="${order[k + 1]}"]`).focus();
+  if (i === more.rows.length - 1) $('ts-add').click();
+  else $('ts-rows').querySelector(`[data-ts="${i + 1}"] [data-k="s"]`).focus();
+});
+$('ts-add').onclick = () => {
+  if (more.rows.length >= TS_MAX) return;
+  const prev = more.rows[more.rows.length - 1], c = prev && tsCheck(prev);
+  more.rows.push({ s: c?.ok ? prev.e.trim() : '', e: '', note: '' });
+  renderTs();
+  $('ts-rows').querySelector(`.ts-row:last-child [data-k="${c?.ok ? 'e' : 's'}"]`).focus();
+};
+$('ts-paste-open').onclick = () => { $('ts-paste-box').hidden = !$('ts-paste-box').hidden; if (!$('ts-paste-box').hidden) $('ts-paste').focus(); };
+$('ts-paste-x').onclick = () => { $('ts-paste-box').hidden = true; };
+$('ts-paste-go').onclick = () => {
+  const TS = /\d{1,2}(?:[:.]\d{2}){1,2}/g, rows = [];
+  for (const line of $('ts-paste').value.split('\n')) {
+    const t = line.match(TS);
+    if (!t || t.length < 2) continue;
+    const note = line.replace(TS, ' ').replace(/^\s*(?:clip\s*)?\d+\s*[.)\]:-]?\s*/i, '').replace(/^(?:[\s\-–—:|>~]|(?:to|sampai|s\/d)(?=\s|$))+|[\s\-–—:|]+$/gi, '').replace(/\s{2,}/g, ' ').trim();
+    rows.push({ s: t[0].replace('.', ':'), e: t[1].replace('.', ':'), note });
+  }
+  if (!rows.length) return toast('Tidak ada timestamp terbaca. Contoh: 02:15 - 03:40');
+  more.rows = [...more.rows.filter(r => r.s.trim() || r.e.trim()), ...rows].slice(0, TS_MAX);
+  $('ts-paste').value = '';
+  $('ts-paste-box').hidden = true;
+  renderTs();
+  toast(`${rows.length} clip dimasukkan`);
+};
+$('more-mode').onclick = e => {
+  const b = e.target.closest('[data-mm]');
+  if (!b || b.dataset.mm === more.mode) return;
+  more.mode = b.dataset.mm;
+  store.set('more-mode', more.mode);
+  renderMore();
+  if (more.mode === 'ts') setTimeout(() => $('ts-rows').querySelector('.ts-row:last-child [data-k="s"]')?.focus(), 30);
+};
+
 function renderMore() {
-  $('more-sub').textContent = `AI mencari momen baru di luar ${project.items.length} clip yang sudah ada.`;
+  const ts = more.mode === 'ts';
+  $('more-mode').querySelectorAll('[data-mm]').forEach(b => { b.classList.toggle('on', b.dataset.mm === more.mode); b.setAttribute('aria-selected', b.dataset.mm === more.mode); });
+  $('more-ai').hidden = ts;
+  $('more-ts').hidden = !ts;
+  document.querySelector('#more-modal .m-card').classList.toggle('ts-mode', ts);
+  $('more-start').innerHTML = ts ? `${ic('plus')} Buat clip` : `${ic('sparkles')} Cari clip tambahan`;
+  $('more-sub').textContent = ts ? `Tentukan sendiri menit clip baru. Room ini sudah punya ${project.items.length} clip.`
+    : `AI mencari momen baru di luar ${project.items.length} clip yang sudah ada.`;
+  if (ts) { renderTs(); return; }
+  $('more-start').disabled = false;
   $('more-cnt').textContent = more.count;
   $('more-dec').disabled = more.count <= 1;
   $('more-inc').disabled = more.count >= 10;
@@ -959,7 +1376,7 @@ $('hist-modal').addEventListener('click', async e => {
     return renderHistory();
   }
   if (b.dataset.h === 'del') {
-    if (!confirm('Hapus render ini? File-nya ikut dihapus dari folder downloads.')) return;
+    if (!await bcConfirm({ title: 'Hapus render ini?', text: 'File-nya ikut dihapus dari folder downloads.' })) return;
     b.disabled = true;
     try {
       renders[iid] = (await api('render_delete', { id: project.id, iid, job: r.id })).renders;
@@ -975,10 +1392,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('hist-m
 function openMore() {
   if (!project) return;
   more.dur = 0;
-  renderMore();
+  tsForce = false;
   $('more-modal').hidden = false;
-  $('more-start').disabled = false;
-  $('more-start').focus();
+  renderMore();
+  if (more.mode === 'ts') setTimeout(() => $('ts-rows').querySelector('.ts-row:last-child [data-k="s"]')?.focus(), 30);
+  else $('more-start').focus();
 }
 const closeMore = () => { $('more-modal').hidden = true; };
 $('more-close').onclick = $('more-cancel').onclick = closeMore;
@@ -989,11 +1407,18 @@ $('more-inc').onclick = () => { more.count++; renderMore(); };
 $('more-durs').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { more.dur = +b.dataset.d; renderMore(); } };
 $('more-start').onclick = async () => {
   const d = moreDurs()[more.dur];
+  let manual = [];
+  if (more.mode === 'ts') {
+    const checks = more.rows.map(tsCheck).filter(c => !c.empty);
+    if (!checks.length || checks.some(c => !c.ok)) { tsForce = true; toast('Periksa lagi timestamp yang ditandai merah.'); return tsValidate(); }
+    manual = more.rows.map(r => [r, tsCheck(r)]).filter(([, c]) => c.ok).map(([r, c]) => ({ start: c.a, end: c.b, note: r.note }));
+  }
   $('more-start').disabled = true;
   try {
-    await api('analyze_more', { id: project.id, count: more.count, clip_min: d.min, clip_max: d.max });
+    await api('analyze_more', { id: project.id, count: more.count, clip_min: d.min, clip_max: d.max, manual_clips: manual });
     closeMore();
-    toast('AI mulai mencari clip tambahan');
+    if (manual.length) more.rows = [];
+    toast(manual.length ? `${manual.length} clip dari timestamp sedang dibuat` : 'AI mulai mencari clip tambahan');
     load();
   } catch (err) {
     toast(err.message);

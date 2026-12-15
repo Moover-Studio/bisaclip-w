@@ -228,7 +228,7 @@ function resolve_out_lang(string $pick, string $videoLang): string
     return $v === '' ? 'auto' : ($v === 'en' ? 'en' : 'id');
 }
 
-function clip_schema(string $style = 'podcast', string $outLang = 'id', array $concepts = [], ?array $brand = null): array
+function clip_schema(string $style = 'podcast', string $outLang = 'id', array $concepts = [], ?array $brand = null, bool $manual = false): array
 {
     // Bahasa field yang tampil ke penonton (judul, hook layar, caption) mengikuti $outLang
     $L = ['id' => 'Bahasa Indonesia', 'en' => 'Bahasa Inggris (English)', 'auto' => 'bahasa sesuai aturan BAHASA'][$outLang] ?? 'Bahasa Indonesia';
@@ -248,7 +248,9 @@ function clip_schema(string $style = 'podcast', string $outLang = 'id', array $c
                 'type' => 'ARRAY',
                 'items' => [
                     'type' => 'OBJECT',
-                    'properties' => [
+                    'properties' => ($manual ? [
+                        'segment' => ['type' => 'INTEGER', 'description' => 'Nomor clip dari daftar TIMESTAMP DARI USER (1, 2, 3, …)'],
+                    ] : []) + [
                         'start_seconds' => ['type' => 'NUMBER'],
                         'end_seconds' => ['type' => 'NUMBER'],
                         'title' => ['type' => 'STRING', 'description' => "Judul clip yang menarik, $L, maks 70 karakter"],
@@ -278,7 +280,7 @@ function clip_schema(string $style = 'podcast', string $outLang = 'id', array $c
                         'score_quotability' => $int,
                         'overall_score' => $int,
                     ],
-                    'required' => [...($concepts ? ['concept'] : []), ...($brand ? ['brand_fit', 'brand_angle'] : []), 'start_seconds', 'end_seconds', 'title', 'hook', 'quote', 'category', 'why',
+                    'required' => [...($manual ? ['segment'] : []), ...($concepts ? ['concept'] : []), ...($brand ? ['brand_fit', 'brand_angle'] : []), 'start_seconds', 'end_seconds', 'title', 'hook', 'quote', 'category', 'why',
                         'on_screen_text', 'caption', 'hashtags', 'score_hook', 'score_insight', 'score_standalone',
                         'score_emotion', 'score_quotability', 'overall_score'],
                 ],
@@ -319,8 +321,12 @@ ATURAN:
 TXT;
 }
 
-function build_prompt(array $info, string $source, int $maxClips, string $transcript, array $heatmap, int $min = CLIP_MIN_SEC, int $max = CLIP_MAX_SEC, string $style = 'podcast', array $taken = [], string $outLang = 'id', array $concepts = [], string $note = '', string $capStyle = 'auto', ?array $brand = null): string
+function build_prompt(array $info, string $source, int $maxClips, string $transcript, array $heatmap, int $min = CLIP_MIN_SEC, int $max = CLIP_MAX_SEC, string $style = 'podcast', array $taken = [], string $outLang = 'id', array $concepts = [], string $note = '', string $capStyle = 'auto', ?array $brand = null, array $manual = []): string
 {
+    if ($manual) {
+        // Mode timestamp: user sudah menentukan potongannya sendiri, AI tidak mencari momen
+        [$concepts, $brand, $taken] = [[], null, []];
+    }
     // Konsep clip pilihan user di modal "Atur clip": jadi prioritas utama pencarian momen
     $conceptRule = '';
     if ($concepts || $note !== '') {
@@ -464,6 +470,42 @@ di niche_fit.
 
 TXT_PODCAST;
 
+    if ($manual) {
+        $n = count($manual);
+        $niche = $style === 'gaming' ? 'GAMING / HIGHLIGHT LIVE STREAMING' : 'SELF-DEVELOPMENT, MOTIVASI, EDUKASI, MINDSET, dan KATA-KATA BERMAKNA';
+        $list = implode("\n", array_map(fn($i, $m) => '- Clip ' . ($i + 1) . ': ' . fmt_ts($m['start']) . ' – ' . fmt_ts($m['end'])
+            . ' (' . number_format($m['start'], 1, '.', '') . '–' . number_format($m['end'], 1, '.', '') . ' dtk)'
+            . ($m['note'] !== '' ? " · catatan user: \"{$m['note']}\"" : ''), array_keys($manual), $manual));
+        $kind = $style === 'gaming'
+            ? 'category: pilih "Momen lucu", "Momen menegangkan", atau "Momen ngakak" yang paling mendekati isi clip.'
+            : 'category: pilih kategori yang paling cocok dengan isi clip.';
+        $brief = <<<TXT_MANUAL
+Kamu adalah editor clip short-form (TikTok, Reels, Shorts) yang sangat berpengalaman di niche {$niche}.
+
+=== TIMESTAMP DARI USER (WAJIB DIIKUTI) ===
+User SUDAH menentukan sendiri {$n} potongan clip dari video ini. JANGAN mencari momen lain, JANGAN menggeser,
+memperpanjang, memperpendek, menggabung, atau membuang potongan. Tugasmu hanya mengemas tiap potongan supaya
+siap diposting.
+{$list}
+
+Untuk SETIAP potongan di atas buat tepat satu clip (total {$n} clip, urut sesuai nomornya):
+- segment: nomor clip-nya. start_seconds & end_seconds: salin persis dari daftar.
+- Baca/dengar HANYA isi ucapan di dalam rentang potongan itu. title, on_screen_text, caption, dan hashtags harus
+  menggambarkan isi potongan itu sendiri, bukan isi video secara umum. Kalau ada catatan user, jadikan arahan utama.
+- hook: kalimat paling memancing di awal potongan, persis seperti diucapkan. quote: kalimat paling kuat di potongan.
+- {$kind}
+- why: ringkas isi & daya tarik potongan ini. Kalau potongannya terpotong di tengah kalimat atau kurang berdiri
+  sendiri, sebutkan dengan jujur di why (tapi tetap jangan ubah timestamp-nya).
+- score_* skala 1–10 dan overall_score 0–100: nilai jujur kualitas potongan sebagai clip.
+
+GAYA OUTPUT:
+- title: menarik, memancing klik, maks 70 karakter, sesuai isi potongan.
+- on_screen_text: hook teks layar maks 8 kata yang bikin penasaran tanpa spoiler.
+- caption: singkat dan relate, tanpa hashtag. hashtags 3–6 buah relevan dengan isi potongan.
+
+TXT_MANUAL;
+    }
+
     // Tambah clip: video sudah pernah dianalisa, AI harus mencari momen baru di luar clip yang sudah ada
     if ($taken) {
         $list = implode("\n", array_map(fn($c) => '- ' . number_format($c['start'], 1, '.', '') . '–'
@@ -566,7 +608,7 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
     // ---------- 1. Info video ----------
     update_job($id, ['status' => 'analyzing', 'stage' => 'Membaca info video…', 'progress' => 5]);
     $raw = '';
-    [$code, $tail] = run(sh_arg(YTDLP) . ' --dump-single-json --no-playlist --no-warnings --socket-timeout 20 -- '
+    [$code, $tail] = run(ytdlp_cmd() . ' --dump-single-json --no-playlist --no-warnings --socket-timeout 20 -- '
         . sh_arg($job['url']), function ($line) use (&$raw) {
             if ($line !== '' && $line[0] === '{') {
                 $raw = $line;
@@ -600,7 +642,7 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
     $sourceLabel = '';
     if ($manualKey || $autoKey) {
         $langs = implode(',', array_filter([$manualKey, $autoKey]));
-        run(sh_arg(YTDLP) . ' --skip-download --no-warnings --write-subs --write-auto-subs --sub-format json3'
+        run(ytdlp_cmd() . ' --skip-download --no-warnings --write-subs --write-auto-subs --sub-format json3'
             . ' --sub-langs ' . sh_arg($langs) . ' -o ' . sh_arg("$tmpDir/sub") . ' -- '
             . sh_arg($job['url']), fn() => null, $cancelFlag, 120);
         $manualUnits = $manualKey ? parse_json3("$tmpDir/sub.$manualKey.json3") : [];
@@ -618,24 +660,52 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
     $note = mb_substr(trim((string) ($job['concept_note'] ?? '')), 0, 200);
     $capStyle = isset(CAPTION_STYLES[$job['caption_style'] ?? '']) ? $job['caption_style'] : 'auto';
     $brand = !empty($job['brand']) ? $job['brand'] : null;
-    $schema = clip_schema($style, $outLang, $concepts, $brand);
+    // Mode timestamp: potongan ditentukan user, AI hanya menulis judul, hook, & caption tiap potongan
+    $manual = [];
+    foreach ((array) ($job['manual_clips'] ?? []) as $m) {
+        $ms = max(0, (float) ($m['start'] ?? 0));
+        $me = min($duration ?: INF, (float) ($m['end'] ?? 0));
+        if ($me - $ms >= 1) {
+            $manual[] = ['start' => $ms, 'end' => $me, 'note' => mb_substr(trim((string) ($m['note'] ?? '')), 0, 200)];
+        }
+    }
+    if (!empty($job['manual_clips']) && !$manual) {
+        throw new RuntimeException('Timestamp clip berada di luar durasi video (' . fmt_ts($duration) . ').');
+    }
+    if ($manual) {
+        [$concepts, $brand, $maxClips] = [[], null, count($manual)];
+    }
+    $schema = clip_schema($style, $outLang, $concepts, $brand, (bool) $manual);
     $onModel = fn($text) => update_job($id, ['stage' => $text]);
 
     if ($textUnits) {
         // ---------- 3a. Analisa transkrip ----------
         $transcript = '';
-        foreach (transcript_lines($textUnits) as $l) {
-            $transcript .= '[' . number_format($l['start'], 1, '.', '') . '] ' . $l['text'] . "\n";
+        $lines = transcript_lines($textUnits);
+        if ($manual) {
+            // Cukup kirim transkrip di dalam tiap potongan (+ sedikit konteks), dikelompokkan per clip
+            foreach ($manual as $i => $m) {
+                $transcript .= '--- Clip ' . ($i + 1) . ' (' . fmt_ts($m['start']) . ' – ' . fmt_ts($m['end']) . ") ---\n";
+                foreach ($lines as $l) {
+                    if ($l['start'] >= $m['start'] - 3 && $l['start'] < $m['end']) {
+                        $transcript .= '[' . number_format($l['start'], 1, '.', '') . '] ' . $l['text'] . "\n";
+                    }
+                }
+            }
+        } else {
+            foreach ($lines as $l) {
+                $transcript .= '[' . number_format($l['start'], 1, '.', '') . '] ' . $l['text'] . "\n";
+            }
         }
-        update_job($id, ['stage' => 'AI sedang mencari momen terbaik…', 'progress' => 35]);
-        $prompt = build_prompt($info, 'subtitle', $maxClips, $transcript, $heatmap, $clipMin, $clipMax, $style, $taken, $outLang, $concepts, $note, $capStyle, $brand);
+        update_job($id, ['stage' => $manual ? 'AI sedang menulis judul & caption…' : 'AI sedang mencari momen terbaik…', 'progress' => 35]);
+        $prompt = build_prompt($info, 'subtitle', $maxClips, $transcript, $heatmap, $clipMin, $clipMax, $style, $taken, $outLang, $concepts, $note, $capStyle, $brand, $manual);
         [$result, $model, $usage] = gemini_generate([['text' => $prompt]], $schema, $cancelFlag, $onModel);
         [$starts, $ends] = boundaries_from_units($timingUnits);
         $source = 'subtitle';
     } else {
         // ---------- 3b. Tidak ada subtitle: Gemini mendengarkan audio ----------
         update_job($id, ['stage' => 'Tidak ada subtitle, mengunduh audio…', 'progress' => 20]);
-        [$code, $tail] = run(sh_arg(YTDLP) . ' --no-warnings --no-playlist -f ' . sh_arg('ba[abr<=96]/ba/b')
+        [$code, $tail] = run(ytdlp_cmd() . ' --no-warnings --no-playlist -f ' . sh_arg('ba[abr<=96]/ba/b')
             . ' -o ' . sh_arg("$tmpDir/audio_src.%(ext)s") . ' -- ' . sh_arg($job['url']), fn() => null, $cancelFlag);
         $src = glob("$tmpDir/audio_src.*")[0] ?? null;
         if ($code !== 0 || !$src) {
@@ -650,7 +720,7 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
         update_job($id, ['stage' => 'Menyiapkan audio untuk AI…', 'progress' => 30]);
         $uri = gemini_upload($audio, 'audio/mpeg', $cancelFlag);
         update_job($id, ['stage' => 'AI sedang mendengarkan audio…', 'progress' => 40]);
-        $prompt = build_prompt($info, 'audio', $maxClips, '(tidak ada — gunakan audio terlampir)', $heatmap, $clipMin, $clipMax, $style, $taken, $outLang, $concepts, $note, $capStyle, $brand);
+        $prompt = build_prompt($info, 'audio', $maxClips, '(tidak ada — gunakan audio terlampir)', $heatmap, $clipMin, $clipMax, $style, $taken, $outLang, $concepts, $note, $capStyle, $brand, $manual);
         [$result, $model, $usage] = gemini_generate([
             ['file_data' => ['mime_type' => 'audio/mpeg', 'file_uri' => $uri]],
             ['text' => $prompt],
@@ -666,7 +736,24 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
     $heatMean = $values ? array_sum($values) / count($values) : null;
 
     $clips = [];
-    foreach ($result['clips'] ?? [] as $c) {
+    // Mode timestamp: hasil AI dipasangkan ke potongan user lewat nomor segment (cadangan: urutan jawaban)
+    $aiClips = $result['clips'] ?? [];
+    if ($manual) {
+        $bySeg = [];
+        foreach ($aiClips as $k => $c) {
+            $n = (int) ($c['segment'] ?? 0) - 1;
+            if (isset($manual[$n]) && !isset($bySeg[$n])) {
+                $bySeg[$n] = $c;
+                unset($aiClips[$k]);
+            }
+        }
+        $aiClips = array_values($aiClips);
+        foreach ($manual as $n => $m) {
+            $c = $bySeg[$n] ?? array_shift($aiClips) ?? [];
+            $clips[] = ['manual' => $m, 'ai' => $c, 'n' => $n];
+        }
+    }
+    foreach ($manual ? [] : $aiClips as $c) {
         $s = max(0, (float) ($c['start_seconds'] ?? 0));
         $e = min($duration ?: INF, (float) ($c['end_seconds'] ?? 0));
         if ($e - $s < 5) {
@@ -730,11 +817,52 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
         ];
     }
 
+    if ($manual) {
+        // Waktu persis seperti yang diinput user; tidak di-snap, tidak disaring tumpang tindih, urutan tetap
+        $clips = array_map(function ($x) use ($source, $textUnits, $heatmap, $heatMean) {
+            ['manual' => $m, 'ai' => $c, 'n' => $n] = $x;
+            $text = $c['transcript'] ?? '';
+            if ($source === 'subtitle') {
+                $text = implode(' ', array_column(array_filter($textUnits, fn($u) => $u[0] >= $m['start'] - 0.3 && $u[0] < $m['end']), 2));
+            }
+            $heat = heatmap_score($heatmap, $m['start'], $m['end']);
+            return [
+                'start' => round($m['start'], 2),
+                'end' => round($m['end'], 2),
+                'title' => ($c['title'] ?? '') ?: ($m['note'] ?: 'Clip ' . ($n + 1)),
+                'hook' => $c['hook'] ?? '',
+                'quote' => $c['quote'] ?? '',
+                'quote_translation' => $c['quote_translation'] ?? '',
+                'transcript' => $text,
+                'category' => $c['category'] ?? 'Lainnya',
+                'concept' => '',
+                'why' => $c['why'] ?? '',
+                'on_screen_text' => $c['on_screen_text'] ?? '',
+                'caption' => trim(preg_replace('/(\s*#[\p{L}\p{N}_]+)+\s*$/u', '', (string) ($c['caption'] ?? ''))),
+                'hashtags' => array_values(array_filter((array) ($c['hashtags'] ?? []))),
+                'brand_fit' => '',
+                'brand_angle' => '',
+                'scores' => [
+                    'hook' => (int) ($c['score_hook'] ?? 0),
+                    'insight' => (int) ($c['score_insight'] ?? 0),
+                    'standalone' => (int) ($c['score_standalone'] ?? 0),
+                    'emotion' => (int) ($c['score_emotion'] ?? 0),
+                    'quotability' => (int) ($c['score_quotability'] ?? 0),
+                ],
+                'overall' => (int) ($c['overall_score'] ?? 0),
+                'replay' => $heat !== null && $heatMean ? round($heat / $heatMean, 2) : null,
+                'manual' => true, // potongan dari timestamp user
+            ];
+        }, $clips);
+    }
+
     // Buang clip yang tumpang tindih >40% dengan clip yang skornya lebih tinggi.
     // Mode campaign: clip brand didahulukan supaya tidak terbuang oleh clip biasa yang tumpang tindih.
-    usort($clips, fn($a, $b) => [$b['brand_fit'] !== '', $b['overall']] <=> [$a['brand_fit'] !== '', $a['overall']]);
+    if (!$manual) {
+        usort($clips, fn($a, $b) => [$b['brand_fit'] !== '', $b['overall']] <=> [$a['brand_fit'] !== '', $a['overall']]);
+    }
     $kept = [];
-    foreach ($clips as $c) {
+    foreach ($manual ? [] : $clips as $c) {
         foreach ($kept as $k) {
             $overlap = min($c['end'], $k['end']) - max($c['start'], $k['start']);
             if ($overlap > 0.4 * ($c['end'] - $c['start'])) {
@@ -744,6 +872,9 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
         $kept[] = $c;
     }
     usort($kept, fn($a, $b) => $b['overall'] <=> $a['overall']);
+    if ($manual) {
+        $kept = $clips;
+    }
     $brandInfo = null;
     if ($brand) {
         $found = count(array_filter($kept, fn($c) => $c['brand_fit'] !== ''));
@@ -758,7 +889,7 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
     if ($moreOf) {
         // Buang yang masih tumpang tindih (>15%) dengan clip lama, lalu tambahkan ke analisa awal.
         // Clip baru dimasukkan ke proyek oleh api.php (aksi studio) memakai indeks new_scenes.
-        $kept = array_values(array_filter($kept, function ($c) use ($taken) {
+        $kept = $manual ? $kept : array_values(array_filter($kept, function ($c) use ($taken) {
             foreach ($taken as $t) {
                 if (min($c['end'], $t['end']) - max($c['start'], $t['start']) > 0.15 * ($c['end'] - $c['start'])) {
                     return false;
@@ -787,6 +918,7 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
             'thumbnail' => $info['thumbnail'] ?? '',
         ],
         'source' => $source,
+        'pick' => $manual ? 'timestamp' : 'ai', // timestamp = potongan ditentukan user
         'style' => $style,
         'source_label' => $sourceLabel,
         'language' => strtolower(explode('-', $lang ?: (string) ($info['language'] ?? ''))[0]),
@@ -800,6 +932,8 @@ function run_analysis(string $id, array $job, string $tmpDir, string $cancelFlag
     ];
     file_put_contents(ANALYSES_DIR . "/$id.json", json_encode($analysis, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     @chmod(ANALYSES_DIR . "/$id.json", 0666);
+    // Catatan produksi permanen (rekap modal & hasil experiment)
+    production_log(['type' => 'link', 'analysis' => $id, 'title' => $analysis['video']['title'], 'url' => $analysis['video']['url'], 'clips' => count($kept)]);
 
     update_job($id, [
         'status' => 'done',

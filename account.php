@@ -308,7 +308,7 @@ $('form').onsubmit = async e => {
   finally { $('f-save').disabled = false; }
 };
 $('f-del').onclick = async () => {
-  if (!confirm(`Hapus akun "${D.account.name}"? Room dan clip-nya tidak ikut terhapus, hanya jadi "tanpa akun".`)) return;
+  if (!await bcConfirm({ title: `Hapus akun "${D.account.name}"?`, text: 'Room dan clip-nya tidak ikut terhapus, hanya jadi "tanpa akun".' })) return;
   try { await api('account_delete', { id: ID }); location.href = 'accounts.php'; } catch (err) { toast(err.message); }
 };
 document.addEventListener('keydown', e => {

@@ -356,6 +356,7 @@ function campaign_scene_schema(): array
                     'shot' => ['type' => 'STRING'],
                     'quality' => ['type' => 'INTEGER'],
                     'usable' => ['type' => 'BOOLEAN'],
+                    'kind' => ['type' => 'STRING', 'enum' => ['scene', 'title', 'studio', 'credits', 'text', 'black']],
                     'note' => ['type' => 'STRING'],
                 ],
                 'required' => ['start', 'end', 'description', 'emotion', 'themes', 'quality', 'usable'],
@@ -403,6 +404,17 @@ function run_campaign_file(string $id, array $job, string $tmpDir, string $cance
         @chmod("$pub/$fid.mp4", 0666);
         update_cfile($cid, $fid, ['preview' => "previews/campaign/$cid/$fid.mp4"]);
     }
+    // Clip film: footage hook cukup dibaca; footage utama hanya ditranskrip (suaranya yang dipakai), tanpa analisa AI
+    $role = (string) ($f['role'] ?? '');
+    if ($role === 'hook' || $role === 'main') {
+        if ($role === 'main') {
+            $stage('Mentranskrip suara…', 30);
+            campaign_speech($cid, read_cfile($cid, $fid), $tmpDir, $cancelFlag);
+        }
+        update_cfile($cid, $fid, ['status' => 'done', 'stage' => '', 'error' => '', 'analyzed_at' => time()]);
+        update_job($id, ['status' => 'done', 'stage' => 'Selesai', 'progress' => 100]);
+        return;
+    }
     // Transkrip ucapan & pergantian shot (lokal): batas adegan & titik potong tidak memotong kalimat
     $stage('Mentranskrip dialog & mendeteksi pergantian shot…', 22);
     $sp = campaign_speech($cid, read_cfile($cid, $fid), $tmpDir, $cancelFlag);
@@ -427,8 +439,13 @@ Aturan:
   pengorbanan, balas dendam, komedi, aksi, motivasi, kesepian, kekuasaan).
 - shot: jenis shot (close-up, medium, wide, over-the-shoulder, montage, dll).
 - quality: kelayakan visual untuk short-form 1–5 (5 = sangat kuat & menarik).
-- usable: false kalau adegan berisi layar hitam, logo / watermark besar, kredit / teks panjang, gambar rusak,
-  atau terlalu gelap/blur sehingga tidak layak dipakai; note: alasannya.
+- usable: false untuk semua yang BUKAN adegan cerita / akting, yaitu: logo production house / studio / distributor (logo reveal),
+  logo atau judul film (title card / title sequence), opening & ending credits, kartu teks (nama pemeran, "based on", tanggal tayang,
+  rating / lembaga sensor, "coming soon", tagline), layar hitam / fade, gambar rusak, watermark besar, atau terlalu gelap / blur.
+  Pisahkan bagian seperti ini menjadi adegan sendiri (jangan digabung dengan adegan cerita di sebelahnya) supaya batasnya tepat.
+  note: alasannya (mis. "logo production house", "judul film").
+- kind: jenis bagian — scene (adegan cerita / akting), title (logo / judul film), studio (logo production house / studio / distributor),
+  credits (kredit), text (kartu teks lain), black (layar hitam / fade). Hanya kind = scene yang boleh usable = true.
 - summary: ringkasan isi footage (2–3 kalimat). characters: tokoh yang muncul (nama kalau diketahui, selain itu deskripsi).
 TXT;
         [$res] = gemini_generate([
@@ -464,6 +481,7 @@ TXT;
             'shot' => mb_substr(trim((string) ($s['shot'] ?? '')), 0, 40),
             'quality' => max(1, min(5, (int) ($s['quality'] ?? 3))),
             'usable' => (bool) ($s['usable'] ?? true),
+            'kind' => in_array($s['kind'] ?? '', ['scene', 'title', 'studio', 'credits', 'text', 'black'], true) ? $s['kind'] : 'scene',
             'note' => mb_substr(trim((string) ($s['note'] ?? '')), 0, 160),
         ];
     }
@@ -840,4 +858,18 @@ function run_campaign_build(string $id, array $job, string $tmpDir, string $canc
         'clip_count' => 1, 'out_lang_used' => $an['language'], 'campaign_id' => $c['id'], 'account_id' => (string) ($c['account_id'] ?? ''),
         'source_label' => $an['source_label']]);
     update_job($id, ['status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'analysis_id' => $aid, 'duration' => $info['duration']]);
+}
+
+// Masih ada job (baca artikel / buat video) yang antre atau berjalan untuk campaign ini?
+function campaign_busy(array $c): bool
+{
+    $ids = array_filter([$c['fetch_job'] ?? '', ...array_column($c['builds'] ?? [], 'job')]);
+    foreach ($ids as $jid) {
+        $j = read_job((string) $jid);
+        if ($j && in_array($j['status'] ?? '', ['queued', 'converting', 'downloading', 'analyzing'], true)
+            && time() - (int) ($j['updated_at'] ?? $j['created_at'] ?? 0) < 1800) { // job macet >30 menit tidak menghalangi hapus
+            return true;
+        }
+    }
+    return false;
 }

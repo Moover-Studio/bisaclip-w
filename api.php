@@ -25,6 +25,7 @@ require __DIR__ . '/config.php';
 require_once __DIR__ . '/editor_lib.php';
 require_once __DIR__ . '/source.php';
 require_once __DIR__ . '/holidays.php';
+require_once __DIR__ . '/image_dl_lib.php';
 
 require_local();
 ensure_dirs();
@@ -33,6 +34,10 @@ header('Content-Type: application/json; charset=utf-8');
 
 function respond(array $data, int $code = 200): void
 {
+    if (isset($data['error']) && is_string($data['error']) && is_net_error($data['error'])) {
+        $data['error'] = NET_ERROR_MSG;
+        $data['net'] = true;   // halaman memunculkan dialog "cek koneksi lalu coba lagi"
+    }
     while (ob_get_level()) {
         ob_end_clean(); // buang warning / output nyasar supaya JSON tetap bersih
     }
@@ -58,7 +63,31 @@ function require_video_url(string $url): string
 
 function spawn_worker(string $id): void
 {
-    spawn_php([APP_DIR . '/worker.php', $id], STORAGE_DIR . '/worker.log');
+    // Tanpa nohup: di macOS nohup gagal saat dijalankan dari Apache (tidak ada terminal)
+    $log = STORAGE_DIR . '/worker.log';
+    spawn_php([APP_DIR . '/worker.php', $id], $log);
+}
+
+/** Hapus satu bahan campaign / clip film (file, thumbnail, job analisa yang masih jalan). */
+function campaign_remove_file(string $cid, array $f): ?array
+{
+    if (!empty($f['job']) && ($j = read_job($f['job'])) && in_array($j['status'], ['queued', 'converting'], true)) {
+        touch(JOBS_DIR . "/{$j['id']}.cancel");
+        @chmod(JOBS_DIR . "/{$j['id']}.cancel", 0666);
+    }
+    @unlink(cfile_media($cid, $f));
+    @unlink(campaign_dir($cid) . "/{$f['fid']}.part");
+    @unlink(campaign_dir($cid) . "/{$f['fid']}.json");
+    foreach (glob(CAMPAIGN_PUB . "/$cid/{$f['fid']}*.{jpg,mp4}", GLOB_BRACE) ?: [] as $t) {
+        @unlink($t);
+    }
+    return update_campaign($cid, function ($c) use ($f) {
+        $c['files'] = array_values(array_diff($c['files'], [$f['fid']]));
+        if (!empty($c['plan']['segments'])) {
+            $c['plan']['segments'] = array_values(array_filter($c['plan']['segments'], fn($s) => $s['fid'] !== $f['fid']));
+        }
+        return $c;
+    });
 }
 
 const CLIP_LAYOUT_LABELS = [
@@ -220,6 +249,7 @@ function create_clip_job(array $p): string
         'both_music' => !empty($p['both_music']),
         'title' => mb_substr((string) ($p['title'] ?? ''), 0, 300),
         'thumbnail' => (string) ($p['thumbnail'] ?? ''),
+        'room_link' => (array) ($p['room_link'] ?? []),   // room akun tertaut saat render dibuat
         'status' => 'queued',
         'stage' => 'Menunggu…',
         'progress' => 0,
@@ -232,7 +262,7 @@ function create_clip_job(array $p): string
 
 function create_project_job(array $project, array $item, array $opts = []): string
 {
-    return create_clip_job([
+    $jid = create_clip_job([
         'no_music' => !empty($opts['no_music']), // render tanpa musik latar (musik tetap tersimpan di resep)
         'both_music' => !empty($opts['both_music']) && empty($opts['no_music']), // dua file: dengan & tanpa musik
         'url' => $project['video']['url'],
@@ -249,7 +279,191 @@ function create_project_job(array $project, array $item, array $opts = []): stri
         'video_duration' => (float) ($project['video']['duration'] ?? 0),
         'title' => $item['title'],
         'thumbnail' => $project['video']['thumbnail'],
+        'room_link' => (array) ($item['link_room'] ?? []),   // room akun tertaut (akun.php)
+        'room_links' => item_link_rooms($item),
     ]);
+    account_link_log($project, $item, $jid);
+    return $jid;
+}
+
+/* ---------- Room akun Repliz: clip yang ditautkan ke akun & dirender ---------- */
+// Setiap render clip yang tertaut dicatat ke storage/account_links.jsonl (hanya ditambah) supaya tetap tampil di room akun itu
+// walau clip kemudian ditautkan ulang ke akun lain atau job render lamanya dibuang. Room menampilkan render terbaru tiap clip.
+const ACCOUNT_LINKS = STORAGE_DIR . '/account_links.jsonl';
+
+/** Room akun yang ditautkan ke clip (bisa lebih dari satu). Data lama hanya punya link_room (satu room). */
+function item_link_rooms(array $item): array
+{
+    $rooms = isset($item['link_rooms']) && is_array($item['link_rooms']) ? $item['link_rooms'] : (!empty($item['link_room']['key']) ? [$item['link_room']] : []);
+    $out = [];
+    foreach ($rooms as $r) {
+        if (is_array($r) && ($r['key'] ?? '') !== '' && !isset($out[$r['key']])) {
+            $out[$r['key']] = $r;
+        }
+    }
+    return array_values($out);
+}
+
+function account_link_log(array $project, array $item, string $jobId): void
+{
+    foreach (item_link_rooms($item) as $room) {
+        account_link_log_one($project, $item, $jobId, (string) $room['key']);
+    }
+}
+
+function account_link_log_one(array $project, array $item, string $jobId, string $g): void
+{
+    $line = ['t' => time(), 'g' => $g, 'job' => $jobId, 'project' => (string) $project['id'], 'iid' => (string) $item['iid'],
+        'title' => (string) ($item['title'] ?? ''), 'room' => (string) ($project['video']['title'] ?? ''), 'aid' => (string) ($project['analysis_id'] ?? ''),
+        'start' => (float) $item['start'], 'end' => (float) $item['end']];
+    @file_put_contents(ACCOUNT_LINKS, json_encode($line, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
+    @chmod(ACCOUNT_LINKS, 0666);
+}
+
+/* ---------- Unggahan sendiri: video milik user (bukan hasil clip) dijadikan "clip" di room akun, lalu dijadwalkan ke Repliz ---------- */
+const OWN_POST_MAX = 1024 * 1024 * 1024;   // 1 GB
+const OWN_POST_MAX_DUR = 20 * 60;          // 20 menit
+
+/**
+ * File unggahan ($part) → MP4 H.264 siap posting di downloads/, plus proyek & job "selesai" supaya alur Repliz yang sama
+ * (Jadwalkan post, kirim, status, kalender, room akun) langsung bisa dipakai. Hasil: ['project' => , 'iid' => , 'job' => ].
+ */
+function own_post_create(string $part, string $name, array $room, string $title, string $caption): array
+{
+    [$code, $out] = run_with_timeout(sh_arg(FFPROBE) . ' -v error -print_format json -show_format -show_streams ' . sh_arg($part), 60);
+    $pr = json_decode(implode("\n", (array) $out), true) ?: [];
+    $v = $a = null;
+    foreach ((array) ($pr['streams'] ?? []) as $st) {
+        if (($st['codec_type'] ?? '') === 'video' && !$v && empty($st['disposition']['attached_pic'])) {
+            $v = $st;
+        } elseif (($st['codec_type'] ?? '') === 'audio' && !$a) {
+            $a = $st;
+        }
+    }
+    $dur = (float) ($pr['format']['duration'] ?? 0);
+    if (!$v || $dur < 1) {
+        throw new InvalidArgumentException('File ini bukan video yang bisa diputar.');
+    }
+    if ($dur > OWN_POST_MAX_DUR) {
+        throw new InvalidArgumentException('Video maksimal ' . (OWN_POST_MAX_DUR / 60) . ' menit.');
+    }
+    $jid = bin2hex(random_bytes(8));
+    $pid = bin2hex(random_bytes(8));
+    $iid = bin2hex(random_bytes(4));
+    $file = "own_$jid.mp4";
+    $dest = DOWNLOAD_DIR . "/$file";
+    // Sudah H.264 + AAC (format yang diterima semua platform): cukup dirapikan tanpa encode ulang; selain itu diencode ulang
+    $copy = ($v['codec_name'] ?? '') === 'h264' && in_array($v['pix_fmt'] ?? '', ['yuv420p', 'yuvj420p'], true) && (!$a || ($a['codec_name'] ?? '') === 'aac');
+    $args = $copy ? '-map 0:v:0 -map 0:a:0? -c copy'
+        : '-map 0:v:0 -map 0:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k';
+    [$code, $log] = run_with_timeout(sh_arg(FFMPEG) . ' -hide_banner -loglevel error -y -i ' . sh_arg($part) . " $args -movflags +faststart " . sh_arg($dest), 1500);
+    if ($code !== 0 || !is_file($dest) || filesize($dest) < 1000) {
+        @unlink($dest);
+        throw new RuntimeException('Video gagal diproses: ' . mb_substr(trim(implode(' ', (array) $log)), 0, 200));
+    }
+    @chmod($dest, 0666);
+    @unlink($part);
+    $title = mb_substr(trim($title) !== '' ? trim($title) : pathinfo($name, PATHINFO_FILENAME), 0, 100);
+    $item = ['iid' => $iid, 'own' => true, 'title' => $title, 'caption' => mb_substr(trim($caption), 0, 2200), 'hashtags' => [],
+        'start' => 0, 'end' => round($dur, 2), 'layout' => 'own', 'subtitles' => false, 'hook_text' => '', 'job_id' => $jid,
+        'link_room' => ['key' => (string) $room['key'], 'name' => (string) $room['name']]];
+    $project = ['id' => $pid, 'own' => true, 'analysis_id' => '', 'created_at' => time(), 'items' => [$item],
+        'video' => ['title' => 'Unggahan sendiri', 'url' => '', 'thumbnail' => '', 'duration' => round($dur, 2)]];
+    write_project($project);
+    $now = time();
+    write_job(['id' => $pid, 'kind' => 'project', 'own' => true, 'analysis_id' => '', 'title' => 'Unggahan sendiri', 'thumbnail' => '', 'url' => '',
+        'clip_count' => 1, 'status' => 'done', 'created_at' => $now, 'updated_at' => $now]);
+    write_job(['id' => $jid, 'mode' => 'own', 'mode_label' => 'Unggahan sendiri', 'own' => true, 'url' => '', 'title' => $title,
+        'project_id' => $pid, 'item_id' => $iid, 'analysis_id' => '', 'start' => 0, 'end' => round($dur, 2),
+        'status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'file' => $file, 'path' => $dest, 'size' => filesize($dest),
+        'room_link' => $item['link_room'], 'source_name' => mb_substr($name, 0, 120),
+        'result' => ['duration' => round($dur, 2), 'resolution' => ($v['width'] ?? 0) . '×' . ($v['height'] ?? 0), 'vcodec' => 'h264', 'acodec' => $a ? 'aac' : null],
+        'created_at' => $now, 'updated_at' => $now]);
+    account_link_log($project, $item, $jid);
+    return ['project' => $pid, 'iid' => $iid, 'job' => $jid];
+}
+
+/** Kunci room akun: nama akun Repliz dinormalkan (akun bernama sama di beberapa platform = satu room). */
+function repliz_room_key(array $a): string
+{
+    return preg_replace('/[^a-z0-9]+/', '', mb_strtolower((string) ($a['name'] ?: $a['username']))) ?: (string) $a['id'];
+}
+
+/** Room akun dari daftar akun Repliz: kunci => [akun...]. */
+function repliz_rooms(array $accs): array
+{
+    $g = [];
+    foreach ($accs as $a) {
+        $g[repliz_room_key($a)][] = $a;
+    }
+    return $g;
+}
+
+/** Render terbaru tiap clip per room: kunci room => [proyek|iid => catatan]. Catatan lama per akun (acc) dipetakan ke room-nya. */
+function account_links(array $accToRoom = []): array
+{
+    $out = [];
+    foreach (@file(ACCOUNT_LINKS, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $l) {
+        if (!is_array($r = json_decode($l, true))) {
+            continue;
+        }
+        $g = (string) ($r['g'] ?? ($accToRoom[$r['acc'] ?? ''] ?? ''));
+        if ($g !== '') {
+            $out[$g][$r['project'] . '|' . $r['iid']] = $r;   // baris berikutnya = render lebih baru
+        }
+    }
+    return $out;
+}
+
+/**
+ * Hapus clip dari daftar room akun $g (hanya catatan tautan; file, room clip & jadwal Repliz tidak tersentuh).
+ * $keys = ['proyek|iid', ...]. Hasil: jumlah catatan yang dihapus.
+ */
+function account_links_remove(string $g, array $keys, array $accToRoom = []): int
+{
+    $keys = array_flip($keys);
+    $fp = fopen(ACCOUNT_LINKS, 'c+');
+    if (!$fp) {
+        return 0;
+    }
+    flock($fp, LOCK_EX);
+    $keep = [];
+    $n = 0;
+    while (($l = fgets($fp)) !== false) {
+        $r = json_decode($l, true);
+        if (is_array($r) && ((string) ($r['g'] ?? ($accToRoom[$r['acc'] ?? ''] ?? ''))) === $g && isset($keys[($r['project'] ?? '') . '|' . ($r['iid'] ?? '')])) {
+            $n++;
+            continue;
+        }
+        if (trim($l) !== '') {
+            $keep[] = rtrim($l, "\n") . "\n";
+        }
+    }
+    if ($n) {
+        ftruncate($fp, 0);
+        rewind($fp);
+        fwrite($fp, implode('', $keep));
+        fflush($fp);
+    }
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    return $n;
+}
+
+/** Status jadwal Repliz clip ini di akun ini: [status, waktu] (status '' = belum dijadwalkan). */
+function account_clip_schedule(array $tickets, string $acc, array $r): array
+{
+    $best = null;
+    foreach ($tickets as $t) {
+        if (($t['account']['id'] ?? '') !== $acc || !(($t['project'] ?? '') === $r['project'] && ($t['item'] ?? '') === $r['iid'] || ($t['job'] ?? '') === $r['job'])) {
+            continue;
+        }
+        $rank = ['posted' => 4, 'process' => 3, 'scheduled' => 3, 'queued' => 2, 'error' => 1][$t['status']] ?? 0;
+        if (!$best || $rank > $best[2] || ($rank === $best[2] && $t['at'] > $best[1])) {
+            $best = [$t['status'], (int) $t['at'], $rank];
+        }
+    }
+    return $best ? [$best[0], $best[1]] : ['', 0];
 }
 
 /**
@@ -291,6 +505,7 @@ function create_prepare_job(array $project, array $item, bool $priority): string
         'subtitles' => $item['subtitles'], 'hook_text' => $item['hook_text'], 'language' => analysis_language($project['analysis_id']),
         'project_id' => $project['id'], 'item_id' => $item['iid'], 'analysis_id' => $project['analysis_id'],
         'video_duration' => (float) ($project['video']['duration'] ?? 0), 'title' => $item['title'],
+        'film' => $item['film'] ?? null, // Clip film: footage hook, transisi & rasio untuk resep awal editor
         'thumbnail' => $project['video']['thumbnail'], 'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0,
         'created_at' => time(), 'updated_at' => time(),
     ]);
@@ -666,6 +881,7 @@ function project_item_or_fail(array $in): array
     }
     foreach ($project['items'] as $k => $item) {
         if ($item['iid'] === (string) ($in['iid'] ?? '')) {
+            usage_ctx(['project' => $pid, 'item' => $item['iid'], 'analysis' => (string) ($project['analysis_id'] ?? '')]);
             return [$project, $k];
         }
     }
@@ -723,7 +939,7 @@ function new_project_item(array $project, array $an, int $idx): array
         'subtitles' => true,
         // Style dari modal "Atur clip": streaming game = game atas 70% + webcam bawah 30%
         'layout' => ($an['style'] ?? '') === 'gaming' ? 'gaming' : 'speaker',
-    ];
+    ] + (is_array($an['film'] ?? null) ? ['film' => $an['film']] : []);
     // Editor disiapkan sejak awal di jalur terpisah; job render menunggu hasil persiapan ini
     $item['prepare_job'] = create_prepare_job($project, $item, false);
     $item['job_id'] = create_project_job($project, $item);
@@ -823,7 +1039,16 @@ function save_image_upload(): array
  */
 function save_video_upload(): array
 {
-    $f = $_FILES['file'];
+    return save_video_file($_FILES['file']['tmp_name'], true);
+}
+
+/** Video footage maksimal 250 MB; diunggah per potongan (media_video_chunk) supaya tidak terbentur batas upload PHP. */
+const VIDEO_UPLOAD_MAX = 250 * 1024 * 1024;
+
+/** Simpan file video (unggahan biasa atau hasil gabungan potongan) ke folder overlay + thumbnail. */
+function save_video_file(string $tmp, bool $uploaded): array
+{
+    $f = ['tmp_name' => $tmp];
     $ext = ['video/mp4' => 'mp4', 'video/quicktime' => 'mov', 'video/webm' => 'webm', 'video/x-m4v' => 'm4v']
         [(string) @mime_content_type($f['tmp_name'])] ?? null;
     if (!$ext) {
@@ -846,8 +1071,11 @@ function save_video_upload(): array
     }
     $sha = sha1_file($f['tmp_name']);
     $dest = OVERLAY_DIR . "/$sha.$ext";
-    if (!is_file($dest) && !move_uploaded_file($f['tmp_name'], $dest)) {
+    if (!is_file($dest) && !($uploaded ? move_uploaded_file($f['tmp_name'], $dest) : rename($f['tmp_name'], $dest))) {
         respond(['error' => 'Video gagal disimpan.'], 500);
+    }
+    if (!$uploaded) {
+        @unlink($f['tmp_name']); // file sama sudah ada (unggah ulang): sisa gabungan potongan dibuang
     }
     @chmod($dest, 0666);
     $thumb = OVERLAY_DIR . "/$sha.thumb.jpg";
@@ -907,7 +1135,7 @@ function overlay_gc(string $file): bool
         return false;
     }
     $sha = substr($file, 0, 40);
-    $files = array_filter([STORAGE_DIR . '/presets.json', STORAGE_DIR . '/mproj_presets.json', STORAGE_DIR . '/brands.json'], 'is_file');
+    $files = array_filter([STORAGE_DIR . '/presets.json', STORAGE_DIR . '/mproj_presets.json', STORAGE_DIR . '/brands.json', STORAGE_DIR . '/brandkit.json'], 'is_file');
     foreach ([PROJECTS_DIR, STORAGE_DIR . '/manual', STORAGE_DIR . '/campaigns'] as $dir) {
         if (!is_dir($dir)) {
             continue;
@@ -950,18 +1178,42 @@ function write_media_library(string $pid, array $lib): void
 }
 
 $action = $_GET['action'] ?? '';
+// Konteks biaya Gemini untuk permintaan ini (proyek / item diisi di aksi yang tahu proyeknya)
+usage_ctx(['flow' => (string) $action]);
 
+// Data Modal & produksi hanya untuk laptop pemilik / yang sudah membuka kunci dengan sandi
+if (in_array($action, ['experiment', 'experiment_save', 'modal_import', 'modal_imports', 'modal_import_delete'], true) && !modal_unlocked()) {
+    respond(['error' => 'Halaman Modal & produksi terkunci. Buka dengan sandi dulu.'], 403);
+}
 switch ($action) {
     case 'info':
         set_time_limit(120);
         $url = trim((string) (input()['url'] ?? ''));
+        // Postingan foto yang tidak dibaca yt-dlp: TikTok /photo/…, YouTube /post/… (postingan komunitas)
+        if (preg_match('#^https?://#i', $url) && ($imgUrl = img_post_url($url))) {
+            try {
+                respond(['kind' => 'images'] + img_post_info($imgUrl));
+            } catch (Throwable $e) {
+                respond(['error' => $e->getMessage()], 422);
+            }
+        }
         $url = require_video_url($url);
+        $isInsta = (bool) preg_match('/(^|\.)instagram\.com$/', strtolower((string) parse_url($url, PHP_URL_HOST)));
 
-        $cmd = sh_arg(YTDLP) . ' --dump-single-json --no-playlist --no-warnings --socket-timeout 20 -- '
-            . sh_arg($url);
+        // Instagram: postingan foto tidak punya format video; tetap ambil info-nya (daftar foto ada di thumbnails)
+        $cmd = ytdlp_cmd() . ' --dump-single-json --no-playlist --no-warnings --socket-timeout 20 '
+            . ($isInsta ? '--ignore-no-formats-error ' : '') . '-- ' . sh_arg($url);
         [$code, $raw, $timedOut] = run_with_timeout($cmd, 60);
+        // TikTok kadang menolak sesaat (HTTP 403, dianggap bot): coba lagi otomatis memakai link bersih tanpa parameter
+        $isTt = (bool) preg_match('/(^|\.)tiktok\.com$/', strtolower((string) parse_url($url, PHP_URL_HOST)));
+        for ($try = 0; $isTt && !$timedOut && $code !== 0 && $try < 2 && preg_match('/\b403\b|Forbidden|Unable to download webpage/i', $raw); $try++) {
+            sleep(2 + $try * 2);
+            $clean = preg_replace('/[?#].*$/', '', $url);
+            $cmd = ytdlp_cmd() . ' --dump-single-json --no-playlist --no-warnings --socket-timeout 20 -- ' . sh_arg($clean);
+            [$code, $raw, $timedOut] = run_with_timeout($cmd, 60);
+        }
         if ($timedOut) {
-            respond(['error' => 'Waktu habis (60 detik) saat membaca video. Periksa koneksi internet lalu coba lagi.'], 504);
+            respond(['error' => NET_ERROR_MSG, 'net' => true], 504);
         }
         $info = null;
         foreach (explode("\n", $raw) as $line) {
@@ -971,7 +1223,21 @@ switch ($action) {
         }
         if ($code !== 0 || !is_array($info)) {
             $msg = trim(preg_replace('/^.*ERROR:\s*/s', '', $raw));
-            respond(['error' => 'Gagal membaca video: ' . mb_substr($msg, 0, 300)], 422);
+            respond(['error' => 'Gagal membaca video: ' . mb_substr(ytdlp_error($msg), 0, 300)], 422);
+        }
+        if ($isInsta && ($media = img_instagram_media($info))) {
+            $user = (string) ($info['channel'] ?? $info['uploader_id'] ?? '');
+            $desc = trim(preg_replace('/\s+/', ' ', (string) ($info['description'] ?? '')));
+            respond([
+                'kind' => 'images',
+                'url' => $info['webpage_url'] ?? $url,
+                'title' => mb_substr($desc ?: "Postingan Instagram $user", 0, 120),
+                'uploader' => $user,
+                'thumbnail' => $media[0]['thumb'],
+                'media' => $media,
+                'audio' => '',
+                'audio_title' => '',
+            ]);
         }
 
         // Kelompokkan format video per resolusi, ambil bitrate tertinggi tiap resolusi
@@ -1014,18 +1280,56 @@ switch ($action) {
             'uploader' => $info['uploader'] ?? $info['channel'] ?? '',
             'duration' => (int) ($info['duration'] ?? 0),
             'thumbnail' => $info['thumbnail'] ?? '',
+            'thumb_hd' => img_best_thumb($info),   // gambar thumbnail / cover resolusi tertinggi (opsi download "Thumbnail")
             'is_live' => (bool) ($info['is_live'] ?? false),
             'language' => strtolower(explode('-', (string) ($info['language'] ?? ''))[0]),
             'style' => detect_clip_style($info),   // jenis clip terdeteksi otomatis: podcast / gaming
             'qualities' => $qualities,
         ]);
 
+    case 'img_proxy':
+        // Pratinjau foto postingan TikTok / Instagram / YouTube (CDN-nya menolak ditampilkan langsung di halaman lain)
+        $u = (string) ($_GET['u'] ?? '');
+        $h = strtolower((string) parse_url($u, PHP_URL_HOST));
+        if (!preg_match('#^https://#i', $u)
+            || !preg_match('/(^|\.)(cdninstagram\.com|fbcdn\.net|tiktokcdn(-[a-z]+)?\.com|tiktokcdn\.[a-z.]+|ibyteimg\.com|ggpht\.com|ytimg\.com|googleusercontent\.com)$/', $h)) {
+            http_response_code(400);
+            exit;
+        }
+        try {
+            [$body, , $type] = img_http($u, 20);
+        } catch (Throwable) {
+            http_response_code(502);
+            exit;
+        }
+        header('Content-Type: ' . (str_starts_with($type, 'image/') ? $type : 'image/jpeg'));
+        header('Cache-Control: private, max-age=3600');
+        echo $body;
+        exit;
+
     case 'start':
         $in = input();
         $url = trim((string) ($in['url'] ?? ''));
         $mode = (string) ($in['mode'] ?? 'edit_h264');
         $height = (int) ($in['height'] ?? 0); // 0 = terbaik
-        $url = require_video_url($url);
+        // Foto: daftar file dari hasil "Cek" (info). Link postingan foto YouTube (/post/) bukan link video, jadi tidak dicek di sini.
+        $media = [];
+        if ($mode === 'images') {
+            foreach (array_slice((array) ($in['media'] ?? []), 0, 60) as $m) {
+                $mu = (string) ($m['url'] ?? '');
+                if (preg_match('#^https://#i', $mu) && filter_var($mu, FILTER_VALIDATE_URL)) {
+                    $media[] = ['type' => ($m['type'] ?? '') === 'video' ? 'video' : 'image', 'url' => $mu, 'i' => (int) ($m['i'] ?? count($media))];
+                }
+            }
+            if (!$media) {
+                respond(['error' => 'Pilih minimal satu foto.'], 400);
+            }
+            if (!preg_match('#^https?://#i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) {
+                respond(['error' => 'Link tidak valid.'], 400);
+            }
+        } else {
+            $url = require_video_url($url);
+        }
         if (!isset(MODES[$mode])) {
             respond(['error' => 'Mode tidak dikenal.'], 400);
         }
@@ -1035,11 +1339,16 @@ switch ($action) {
             'id' => $id,
             'url' => $url,
             'mode' => $mode,
-            'mode_label' => MODES[$mode]['label'],
+            'mode_label' => $mode === 'images' && ($in['media_src'] ?? '') === 'thumb' ? 'Thumbnail' : MODES[$mode]['label'],
             'analysis_id' => valid_job_id((string) ($in['analysis_id'] ?? '')) ? $in['analysis_id'] : '',
             'height' => $height,
             'title' => mb_substr((string) ($in['title'] ?? ''), 0, 300),
             'thumbnail' => (string) ($in['thumbnail'] ?? ''),
+        ] + ($mode === 'images' ? [
+            'media' => $media,
+            'media_src' => ($in['media_src'] ?? '') === 'thumb' ? 'thumb' : 'post',   // thumb = thumbnail video
+            'audio' => preg_match('#^https://#i', (string) ($in['audio'] ?? '')) ? (string) $in['audio'] : '',
+        ] : []) + [
             'status' => 'queued',
             'stage' => 'Menunggu…',
             'progress' => 0,
@@ -1072,6 +1381,26 @@ switch ($action) {
         if ($accountId !== '' && !find_account($accountId)) {
             respond(['error' => 'Akun tidak ditemukan. Pilih akun lain.'], 400);
         }
+        // Mode timestamp: user menentukan sendiri potongan clip (detik), AI hanya menulis judul/hook/caption
+        $manual = [];
+        foreach (array_slice((array) ($in['manual_clips'] ?? []), 0, 76) as $i => $m) {
+            $ms = round((float) ($m['start'] ?? -1), 2);
+            $me = round((float) ($m['end'] ?? -1), 2);
+            $no = 'Clip ' . ($i + 1);
+            if ($ms < 0 || $me <= $ms) {
+                respond(['error' => "$no: waktu akhir harus setelah waktu mulai."], 400);
+            }
+            if ($me - $ms < 3 || $me - $ms > 180) {
+                respond(['error' => "$no: durasi harus 3 detik sampai 3 menit."], 400);
+            }
+            $manual[] = ['start' => $ms, 'end' => $me, 'note' => mb_substr(trim((string) ($m['note'] ?? '')), 0, 200)];
+        }
+        if (count($manual) > 75) {
+            respond(['error' => 'Maksimal 75 clip per video.'], 400);
+        }
+        if ($manual) {
+            [$clipMin, $clipMax, $maxClips, $concepts, $brand] = [CLIP_MIN_SEC, CLIP_MAX_SEC, count($manual), [], null];
+        }
         if ($clipMin < 10 || $clipMax > 180 || $clipMax - $clipMin < 10) {
             respond(['error' => 'Rentang durasi clip tidak valid.'], 400);
         }
@@ -1079,6 +1408,7 @@ switch ($action) {
         write_job([
             'id' => $id,
             'kind' => 'analyze',
+            'manual_clips' => $manual, // kosong = AI mencari momen sendiri
             'url' => $url,
             'clip_min' => $clipMin,
             'clip_max' => $clipMax,
@@ -1128,23 +1458,41 @@ switch ($action) {
         if ($clipMin < 10 || $clipMax > 180 || $clipMax - $clipMin < 10) {
             respond(['error' => 'Rentang durasi clip tidak valid.'], 400);
         }
+        // Tambah clip dari timestamp: potongan ditentukan user, AI hanya menulis judul/hook/caption (sama dengan Buat Clip)
+        $manual = [];
+        foreach (array_slice((array) ($in['manual_clips'] ?? []), 0, 76) as $i => $m) {
+            $ms = round((float) ($m['start'] ?? -1), 2);
+            $me = round((float) ($m['end'] ?? -1), 2);
+            $no = 'Clip ' . ($i + 1);
+            if ($ms < 0 || $me <= $ms) {
+                respond(['error' => "$no: waktu akhir harus setelah waktu mulai."], 400);
+            }
+            if ($me - $ms < 3 || $me - $ms > 180) {
+                respond(['error' => "$no: durasi harus 3 detik sampai 3 menit."], 400);
+            }
+            $manual[] = ['start' => $ms, 'end' => $me, 'note' => mb_substr(trim((string) ($m['note'] ?? '')), 0, 200)];
+        }
+        if (count($manual) > 75) {
+            respond(['error' => 'Maksimal 75 clip per proses.'], 400);
+        }
         $id = bin2hex(random_bytes(8));
         write_job([
             'id' => $id,
             'kind' => 'analyze_more',
+            'manual_clips' => $manual, // kosong = AI mencari momen baru sendiri
             'analysis_id' => $aid,
             'project_id' => $pid,
             'url' => $an['url'],
             'clip_min' => $clipMin,
             'clip_max' => $clipMax,
-            'max_clips' => max(1, min(10, (int) ($in['count'] ?? 3))),
+            'max_clips' => $manual ? count($manual) : max(1, min(10, (int) ($in['count'] ?? 3))),
             'style' => ($an['style'] ?? '') === 'gaming' ? 'gaming' : 'podcast',
             // Clip tambahan memakai bahasa yang sama dengan analisa awal room
             'out_lang' => in_array($an['out_lang_used'] ?? '', ['id', 'en'], true) ? $an['out_lang_used'] : ($an['out_lang'] ?? 'auto'),
-            'concepts' => $an['concepts'] ?? [],      // clip tambahan memakai konsep yang sama dengan analisa awal
+            'concepts' => $manual ? [] : $an['concepts'] ?? [],      // clip tambahan memakai konsep yang sama dengan analisa awal
             'concept_note' => $an['concept_note'] ?? '',
             'caption_style' => $an['caption_style'] ?? 'auto',
-            'brand' => $an['brand'] ?? null,          // clip tambahan juga mengikuti campaign brand yang sama
+            'brand' => $manual ? null : $an['brand'] ?? null,        // clip tambahan juga mengikuti campaign brand yang sama
             'title' => $an['title'] ?? '',
             'thumbnail' => $an['thumbnail'] ?? '',
             'status' => 'queued',
@@ -1371,7 +1719,14 @@ switch ($action) {
         if ($pid && ($project = read_project($pid))) {
             $out['project'] = $project;
             // Bahasa yang diucapkan di video (dari analisa): video English -> judul & caption bawaan English
-            $out['video_lang'] = (string) (read_analysis($project['analysis_id'])['language'] ?? '');
+            $anP = read_analysis($project['analysis_id']);
+            $out['video_lang'] = (string) ($anP['language'] ?? '');
+            // Skor viral AI (0–100) tiap clip, dari analisa
+            $out['scores'] = [];
+            foreach ($project['items'] as $item) {
+                $sc = $anP['clips'][$item['scene'] ?? -1] ?? null;
+                $out['scores'][$item['iid']] = $sc && isset($sc['overall']) ? (int) $sc['overall'] : null;
+            }
             foreach ($project['items'] as $item) {
                 if ($j = read_job($item['job_id'])) {
                     $out['jobs'][$item['job_id']] = $j;
@@ -1387,8 +1742,527 @@ switch ($action) {
                     $out['missing'][$item['iid']] = true;
                 }
             }
+            // Kirim ke Drive: status per job render, saklar otomatis, akun & link folder Drive
+            $out['drive'] = array_intersect_key(drive_status_by_job(), $out['jobs']);
+            $out['drive_auto'] = experiment_settings()['drive_auto'];
+            $out['drive_sync'] = drive_sync_info();
+            // Jadwal posting Repliz per job render
+            $out['repliz'] = array_intersect_key(repliz_status_by_job(), $out['jobs']);
+            $out['repliz_key'] = (bool) repliz_key();
         }
         respond($out);
+
+    case 'drive_send':
+        // Kirim clip hasil render ke Google Drive (bisaclip/hari-N/): satu job, atau semua clip yang sudah dirender di satu proyek.
+        // again = kirim ulang walau sudah terunggah. Diunggah di latar oleh tools/drive_upload.php (rclone).
+        $in = input();
+        $jobs = [];
+        foreach (array_slice((array) ($in['jobs'] ?? []), 0, 200) as $jid) {
+            if (valid_job_id((string) $jid) && ($j = read_job((string) $jid)) && ($j['mode'] ?? '') === 'clip') {
+                $jobs[] = $j;
+            }
+        }
+        if (valid_job_id($pid = (string) ($in['project'] ?? '')) && ($project = read_project($pid))) {
+            foreach ($project['items'] as $item) {
+                if (($j = read_job((string) ($item['job_id'] ?? ''))) && ($j['status'] ?? '') === 'done') {
+                    $jobs[] = $j;
+                }
+            }
+        }
+        $n = 0;
+        foreach ($jobs as $j) {
+            $n += drive_enqueue($j, !empty($in['again']));
+        }
+        respond(['queued' => $n, 'ready' => drive_remote_ready(),
+            'drive_status' => array_intersect_key(drive_status_by_job(), array_flip(array_column($jobs, 'id')))]);
+
+    case 'drive_connect':
+        // Hubungkan akun Google Drive (sekali): link login Google untuk dibuka di browser Mac ini
+        try {
+            respond(['url' => drive_connect_start()]);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 500);
+        }
+
+    case 'drive_status':
+        // Dipanggil berkala selama login & di halaman Modal: setelah terhubung, siapkan folder lalu unggah antrian
+        if (drive_remote_ready()) {
+            drive_finalize();
+        }
+        $sync = drive_sync_info();
+        if ($sync['ready'] && $sync['pending'] && !$sync['uploading']) {
+            drive_spawn_uploader();   // ada antrian tapi pengunggah tidak berjalan (mis. Mac baru menyala)
+        }
+        // jobs = status per job render (Studio memperbarui tombol Drive tanpa memuat ulang halaman)
+        respond(['sync' => $sync, 'jobs' => drive_status_by_job()]);
+
+    case 'drive_retry':
+        // Coba unggah lagi semua file yang gagal
+        foreach (glob(DRIVE_QUEUE . '/*.json') ?: [] as $f) {
+            $t = json_decode((string) @file_get_contents($f), true);
+            if (is_array($t) && ($t['status'] ?? '') === 'error') {
+                drive_write_json($f, ['status' => 'pending', 'error' => null, 'queued_at' => time()] + $t);
+            }
+        }
+        drive_spawn_uploader();
+        respond(['sync' => drive_sync_info()]);
+
+    case 'drive_disconnect':
+        drive_disconnect();
+        respond(['sync' => drive_sync_info()]);
+
+    case 'drive_settings':
+        // Pengaturan → Google Drive (tanpa sandi): nama folder & kirim otomatis. GET = baca saja.
+        $in = $_SERVER['REQUEST_METHOD'] === 'POST' ? input() : [];
+        $patch = array_intersect_key($in, ['drive_root' => 1, 'drive_auto' => 1]);
+        $s = $patch ? experiment_save($patch + experiment_settings()) : experiment_settings();
+        if (isset($patch['drive_root']) && drive_remote_ready()) {
+            drive_finalize();   // nama folder bisa berubah
+        }
+        respond(['settings' => ['drive_root' => $s['drive_root'], 'drive_auto' => $s['drive_auto']], 'sync' => drive_sync_info()]);
+
+    case 'drive_client':
+        // Simpan OAuth client ID & secret Google sendiri (kosong = hapus); berlaku setelah "Hubungkan Google Drive" lagi
+        try {
+            $in = input();
+            drive_client(['id' => $in['id'] ?? '', 'secret' => $in['secret'] ?? '']);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['sync' => drive_sync_info()]);
+
+    case 'repliz_info':
+        // Dialog Jadwalkan & pengaturan Repliz: akun terhubung, akun tujuan bawaan, slot jam upload kosong berikutnya
+        $s = repliz_settings();
+        $out = ['key' => (bool) repliz_key(), 'settings' => $s, 'accounts' => [], 'slots' => [], 'error' => null,
+            'rkeys' => array_values(array_map(fn($k) => ['id' => $k['id'], 'label' => $k['label']], repliz_keys())), 'rdefault' => repliz_default_kid()];
+        if ($out['key']) {
+            try {
+                $out['accounts'] = repliz_accounts(true);   // selalu langsung dari Repliz: akun yang baru dihubungkan langsung muncul
+            } catch (Throwable $e) {
+                $out['error'] = $e->getMessage();
+            }
+            $out['slots'] = repliz_next_slots(max(1, min(40, (int) ($_GET['n'] ?? 12))), $s['targets']);
+            // Pemilih jadwal: kalender 14 hari (slot jam upload per hari) + slot yang sudah terisi per akun (semua laptop)
+            $out['calendar'] = repliz_calendar(14);
+            $out['taken'] = (object) repliz_taken(true);
+        }
+        respond($out);
+
+    case 'repliz_settings':
+        respond(['settings' => repliz_settings((array) (input()['settings'] ?? []))]);
+
+    case 'repliz_schedule':
+        // Jadwalkan clip ke akun Repliz. jobs = [job render], atau project = semua clip yang sudah dirender & belum dijadwalkan.
+        // at = waktu tayang (timestamp) untuk clip pertama; clip berikutnya mengisi slot jam upload kosong sesudahnya.
+        // texts = { job: {description, title} } teks yang sudah diedit di dialog (opsional).
+        $in = input();
+        if (!repliz_key()) {
+            respond(['error' => 'Isi API key Repliz dulu di Pengaturan → API key.'], 400);
+        }
+        try {
+            $all = repliz_accounts(true, true);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+        $ids = array_map('strval', (array) ($in['accounts'] ?? []));
+        $accs = array_values(array_filter($all, fn($a) => in_array($a['id'], $ids, true)));
+        // Anti spam: satu akun per platform untuk satu clip
+        if (count($accs) !== count(repliz_one_per_platform($accs))) {
+            respond(['error' => 'Pilih satu akun saja per platform (mis. satu akun TikTok), supaya satu clip tidak diposting ke banyak akun.'], 400);
+        }
+        if (!$accs) {
+            respond(['error' => 'Pilih minimal satu akun tujuan.'], 400);
+        }
+        $pairs = [];   // [job, item]
+        // projects = beberapa room clip sekaligus (dari Room akun); project = satu room clip (lama)
+        $pids = array_values(array_unique(array_map('strval', (array) ($in['projects'] ?? [$in['project'] ?? '']))));
+        $items = [];
+        foreach (array_slice($pids, 0, 50) as $pid) {
+            $project = valid_job_id($pid) ? read_project($pid) : null;
+            array_push($items, ...array_values((array) ($project['items'] ?? [])));
+        }
+        $wanted = array_map('strval', (array) ($in['jobs'] ?? []));
+        $have = repliz_status_by_job();
+        foreach ($items as $item) {
+            $j = read_job((string) ($item['job_id'] ?? ''));
+            if (!$j || ($j['status'] ?? '') !== 'done' || ($wanted && !in_array($j['id'], $wanted, true))) {
+                continue;
+            }
+            // "Jadwalkan semua": clip yang sudah dijadwalkan / tayang dilewati
+            if (!$wanted && array_filter($have[$j['id']] ?? [], fn($x) => $x['status'] !== 'error')) {
+                continue;
+            }
+            $pairs[] = [$j, $item];
+        }
+        if (!$pairs) {
+            respond(['error' => $wanted ? 'Clip belum selesai dirender.' : 'Semua clip yang sudah dirender sudah dijadwalkan.'], 400);
+        }
+        $at = (int) ($in['at'] ?? 0);
+        $times = (array) ($in['times'] ?? []);   // { job: timestamp } dari ringkasan "Jadwalkan semua" (sudah dicek user)
+        $texts = (array) ($in['texts'] ?? []);
+        // covers = { job: 'auto' | data URL JPEG dari editor sampul }; tidak ada = frame detik 1,5
+        $covers = [];
+        foreach ((array) ($in['covers'] ?? []) as $cj => $cv) {
+            $covers[(string) $cj] = $cv === 'auto' ? 'auto' : repliz_save_cover((string) $cv);
+        }
+        $n = 0;
+        $plan = [];
+        try {
+            foreach ($pairs as $k => [$j, $item]) {
+                // Waktu per clip dari ringkasan; kalau tidak ada: clip pertama = waktu pilihan user, sisanya slot kosong berikutnya
+                if ((int) ($times[$j['id']] ?? 0) > time()) {
+                    $when = (int) $times[$j['id']];
+                } elseif ($k === 0 && $at > time()) {
+                    $when = $at;
+                } else {
+                    $when = repliz_next_slots(1, $ids, $k === 0 ? null : $prev + 60)[0]['at'] ?? (time() + 3600);
+                }
+                $prev = $when;
+                $n += repliz_enqueue($j, $item, $accs, $when, isset($texts[$j['id']]) ? (array) $texts[$j['id']] : null, $covers[$j['id']] ?? '');
+                $plan[] = ['job' => $j['id'], 'at' => $when];
+            }
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['queued' => $n, 'plan' => $plan, 'repliz' => repliz_status_by_job()]);
+
+    case 'repliz_status':
+        // Dipanggil berkala oleh Studio: sinkron status dari Repliz; clip yang sudah tayang otomatis ditandai "Sudah upload"
+        $posted = repliz_sync();
+        foreach ($posted as $t) {
+            $p = valid_job_id((string) $t['project']) ? read_project((string) $t['project']) : null;
+            foreach ((array) ($p['items'] ?? []) as $k => $it) {
+                if (($it['iid'] ?? '') === $t['item'] && empty($it['uploaded'])) {
+                    $date = (new DateTime('@' . (int) $t['posted_at']))->setTimezone(new DateTimeZone(APP_TZ))->format('Y-m-d');
+                    $p['items'][$k]['uploaded'] = $date;
+                    $p['items'][$k]['uploaded_at'] = (int) $t['posted_at'];
+                    write_project($p);
+                    production_log(['type' => 'used', 'project' => (string) $p['id'], 'item' => (string) $it['iid'], 'date' => $date, 'via' => 'repliz']);
+                }
+            }
+        }
+        $t = repliz_tickets();
+        if (array_filter($t, fn($x) => $x['status'] === 'queued')) {
+            repliz_spawn_sender();   // ada antrian tapi pengirim tidak berjalan (mis. Mac baru menyala)
+        }
+        respond(['repliz' => repliz_status_by_job(), 'posted' => count($posted),
+            'run' => json_decode((string) @file_get_contents(REPLIZ_DIR . '/run.json'), true)]);
+
+    case 'repliz_cancel':
+        try {
+            repliz_cancel((string) (input()['ticket'] ?? ''));
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['repliz' => repliz_status_by_job()]);
+
+    case 'repliz_retry':
+        // Kirim ulang jadwal yang gagal (waktu yang sudah lewat digeser ke slot kosong berikutnya)
+        $only = (string) (input()['ticket'] ?? '');   // kosong = semua yang gagal
+        foreach (repliz_tickets() as $t) {
+            if ($t['status'] === 'error' && ($only === '' || $t['id'] === $only)) {
+                $at = $t['at'] > time() + 300 ? $t['at'] : (repliz_next_slots(1, [$t['account']['id']])[0]['at'] ?? time() + 3600);
+                repliz_write_json(repliz_ticket_path($t['id']), ['status' => 'queued', 'error' => null, 'at' => $at, 'schedule_id' => null] + $t);
+            }
+        }
+        repliz_spawn_sender();
+        respond(['repliz' => repliz_status_by_job()]);
+
+    case 'experiment':
+        // Halaman Modal & produksi: pengaturan experiment + laporan biaya / kuantiti + status Drive
+        // dev: filter laptop ('local' = laptop ini, id = laptop tim dari data import); kosong = semua
+        $dev = (string) ($_GET['dev'] ?? '');
+        $dev = $dev === 'local' || preg_match('/^[a-f0-9]{12}$/', $dev) ? $dev : null;
+        respond(['settings' => experiment_settings(), 'sync' => drive_sync_info(), 'report' => experiment_report($dev), 'imports' => modal_imports_list()]);
+
+    case 'modal_export_info':
+        // Halaman Pengaturan → Export data modal (tanpa sandi: dipakai laptop tim)
+        $x = modal_export(null, isset($_GET['month']) ? (string) $_GET['month'] : null);
+        respond(['device' => $x['device'], 'month' => $x['month'], 'months' => array_keys($x['months']), 'gemini' => count($x['gemini']), 'production' => count($x['production']), 'range' => $x['range'],
+            'usd' => array_sum(array_map(fn($r) => (float) ($r['usd'] ?? usage_cost($r)), $x['gemini']))]);
+
+    case 'modal_export':
+        // Unduh file export: semua catatan biaya Gemini & produksi laptop ini
+        $x = modal_export(isset($_GET['name']) ? (string) $_GET['name'] : null, isset($_GET['month']) ? (string) $_GET['month'] : null);
+        $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($x['device']['name'])), '-') ?: 'laptop';
+        $fn = 'bisaclip-modal-' . $slug . '-' . ($x['month'] ?: 'semua') . '-' . (new DateTime('now', new DateTimeZone(APP_TZ)))->format('Ymd-Hi') . '.json';
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $fn . '"');
+        header('Cache-Control: no-store');
+        echo json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+
+    case 'modal_import':
+        // Halaman Modal & produksi → Data tim: import file export dari laptop tim (boleh banyak sekaligus)
+        $files = $_FILES['files'] ?? null;
+        if (!$files || !is_array($files['tmp_name'])) {
+            respond(['error' => 'Pilih file export dulu.'], 400);
+        }
+        $results = [];
+        foreach ($files['tmp_name'] as $i => $tmp) {
+            $name = (string) ($files['name'][$i] ?? 'file');
+            try {
+                if (($files['error'][$i] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($tmp)) {
+                    throw new RuntimeException('Gagal diunggah.');
+                }
+                $x = json_decode((string) file_get_contents($tmp), true);
+                $results[] = ['file' => $name] + modal_import(is_array($x) ? $x : []);
+            } catch (Throwable $e) {
+                $results[] = ['file' => $name, 'error' => $e->getMessage()];
+            }
+        }
+        respond(['results' => $results, 'imports' => modal_imports_list()]);
+
+    case 'modal_imports':
+        respond(['imports' => modal_imports_list()]);
+
+    case 'modal_import_delete':
+        $id = (string) (input()['id'] ?? '');
+        if (!preg_match('/^[a-f0-9]{12}$/', $id)) {
+            respond(['error' => 'Data tidak ditemukan.'], 404);
+        }
+        @unlink(MODAL_IMPORT_DIR . "/$id.json");
+        respond(['imports' => modal_imports_list()]);
+
+    case 'experiment_save':
+        $s = experiment_save((array) (input()['settings'] ?? []));
+        if (drive_remote_ready()) {
+            drive_finalize();   // nama folder bisa berubah
+        }
+        respond(['settings' => $s, 'sync' => drive_sync_info(), 'report' => experiment_report()]);
+
+    case 'item_link':
+        // Editor: tautkan clip ke satu atau beberapa room akun (nama akun Repliz, gabungan semua platformnya).
+        // rooms = daftar kunci room (kosong = lepas semua tautan); room = satu kunci (format lama).
+        $in = input();
+        [$project, $k] = project_item_or_fail($in);
+        $keys = isset($in['rooms']) ? (array) $in['rooms'] : (($in['room'] ?? '') !== '' ? [(string) $in['room']] : []);
+        $keys = array_slice(array_values(array_unique(array_filter(array_map('strval', $keys), 'strlen'))), 0, 20);
+        $all = $keys ? repliz_rooms(repliz_accounts()) : [];
+        $rooms = [];
+        foreach ($keys as $key) {
+            $m = $all[$key] ?? null;
+            if (!$m) {
+                respond(['error' => 'Akun tidak ditemukan di Repliz.'], 404);
+            }
+            $rooms[] = ['key' => $key, 'name' => $m[0]['name'] ?: $m[0]['username'],
+                'picture' => array_values(array_filter(array_column($m, 'picture')))[0] ?? ''];
+        }
+        unset($project['items'][$k]['link_room'], $project['items'][$k]['link_rooms']);
+        if ($rooms) {
+            $project['items'][$k]['link_room'] = $rooms[0];   // kompatibel dengan data/kode lama
+            $project['items'][$k]['link_rooms'] = $rooms;
+        }
+        unset($project['items'][$k]['link_accounts']);
+        write_project($project);
+        respond(['item' => $project['items'][$k]]);
+
+    case 'repliz_rooms':
+        // Pilihan Tautkan ke akun: room akun (nama, foto, platform)
+        try {
+            $rooms = [];
+            foreach (repliz_key() ? repliz_rooms(repliz_accounts(!empty($_GET['fresh']))) : [] as $key => $m) {
+                $rooms[] = ['key' => $key, 'name' => $m[0]['name'] ?: $m[0]['username'], 'picture' => array_values(array_filter(array_column($m, 'picture')))[0] ?? '',
+                    'types' => array_values(array_unique(array_column($m, 'type')))];
+            }
+            usort($rooms, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+            respond(['rooms' => $rooms, 'key' => (bool) repliz_key()]);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+
+    case 'repliz_accounts':
+        // Daftar akun Repliz (cache singkat) untuk pilihan Tautkan ke akun
+        try {
+            respond(['accounts' => repliz_key() ? repliz_accounts() : [], 'key' => (bool) repliz_key()]);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+
+    case 'own_post_ai':
+        // Judul + caption + hashtag untuk video unggahan sendiri: AI melihat beberapa frame (diambil di browser) + nama file + keterangan user
+        require_once __DIR__ . '/gemini.php';
+        $body = input();
+        $frames = array_slice(array_values(array_filter((array) ($body['frames'] ?? []), 'is_string')), 0, 6);
+        $parts = [];
+        $pre = 'data:image/jpeg;base64,';
+        foreach ($frames as $f) {
+            $b64 = str_starts_with($f, $pre) ? substr($f, strlen($pre)) : '';
+            if ($b64 !== '' && strlen($b64) < 900000 && strspn($b64, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=') === strlen($b64)) {
+                $parts[] = ['inlineData' => ['mimeType' => 'image/jpeg', 'data' => $b64]];
+            }
+        }
+        if (!$parts) {
+            respond(['error' => 'Frame video tidak terbaca. Coba pilih ulang videonya.'], 400);
+        }
+        $clean = fn($s, $n) => mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $s)), 0, $n);
+        $fname = $clean(preg_replace('/\.[^.]+$/', '', (string) ($body['name'] ?? '')), 120);
+        $hint = $clean($body['hint'] ?? '', 500);
+        $roomName = $clean($body['room'] ?? '', 80);
+        $plats = $clean($body['platforms'] ?? '', 80);
+        $dur = (int) ($body['duration'] ?? 0);
+        $prev = array_slice(array_filter(array_map(fn($t) => $clean($t, 100), (array) ($body['recent'] ?? []))), 0, 6);
+        $prompt = "Kamu social media copywriter untuk konten video pendek di Indonesia.\n"
+            . "Berikut " . count($parts) . " frame berurutan dari satu video" . ($dur ? " berdurasi ±{$dur} detik" : '') . ".\n"
+            . ($fname !== '' ? "Nama file: \"$fname\" (bisa tidak bermakna, abaikan kalau acak).\n" : '')
+            . ($roomName !== '' ? "Akun tujuan: \"$roomName\"" . ($plats !== '' ? " ($plats)" : '') . ".\n" : '')
+            . ($prev ? "Judul konten akun ini sebelumnya (ikuti gaya bahasanya):\n- " . implode("\n- ", $prev) . "\n" : '')
+            . ($hint !== '' ? "Keterangan dari kreator (WAJIB diikuti, ini sumber fakta utama): \"$hint\"\n" : '')
+            . "\nTulis:\n"
+            . "1. title: judul video maks. 80 karakter, memancing rasa penasaran tapi jujur sesuai isi video, tanpa hashtag, boleh 1 emoji.\n"
+            . "2. caption: 1–3 kalimat pendek untuk TikTok/Reels/Shorts, natural (bukan bahasa iklan), boleh ajakan ringan komentar. Tanpa hashtag.\n"
+            . "3. hashtags: 4–6 hashtag relevan tanpa spasi (campur umum & spesifik), tanpa tanda #.\n"
+            . "Aturan: hanya tulis yang terlihat di frame atau disebut keterangan. Jangan mengarang nama orang, tempat, angka, atau kejadian yang tidak terlihat. "
+            . "Kalau ada teks di layar, boleh dipakai. Bahasa Indonesia santai kecuali teks video jelas berbahasa lain.";
+        array_unshift($parts, ['text' => $prompt]);
+        $schema = ['type' => 'OBJECT', 'properties' => [
+            'title' => ['type' => 'STRING'], 'caption' => ['type' => 'STRING'],
+            'hashtags' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
+        ], 'required' => ['title', 'caption', 'hashtags']];
+        try {
+            [$res] = gemini_generate($parts, $schema, '', null, 0.8);
+        } catch (Throwable $e) {
+            respond(['error' => 'AI gagal membuat judul & caption: ' . $e->getMessage()], 502);
+        }
+        $tags = [];
+        foreach ((array) ($res['hashtags'] ?? []) as $t) {
+            $t = preg_replace('/[^\p{L}\p{N}_]/u', '', (string) $t);
+            if ($t !== '' && !in_array(mb_strtolower($t), array_map('mb_strtolower', $tags), true)) {
+                $tags[] = $t;
+            }
+        }
+        respond([
+            'title' => mb_substr(trim((string) ($res['title'] ?? '')), 0, 100),
+            'caption' => mb_substr(trim((string) ($res['caption'] ?? '')), 0, 1800),
+            'hashtags' => array_slice($tags, 0, 8),
+        ]);
+
+    case 'own_post_chunk':
+        // Unggahan sendiri ke room akun: file video diunggah per potongan 8 MB; potongan terakhir → diproses jadi clip room akun itu
+        $idx = (int) ($_POST['idx'] ?? 0);
+        $total = max(1, (int) ($_POST['total'] ?? 1));
+        $size = (int) ($_POST['size'] ?? 0);
+        $chunk = $_FILES['chunk'] ?? null;
+        if (!$chunk || ($chunk['error'] ?? 1) !== UPLOAD_ERR_OK) {
+            respond(['error' => 'Potongan file gagal diterima. Coba lagi.'], 400);
+        }
+        if ($size > OWN_POST_MAX) {
+            respond(['error' => 'Ukuran video maksimal ' . (OWN_POST_MAX >> 30) . ' GB.'], 400);
+        }
+        $dir = TMP_DIR . '/uploads';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0777, true);
+            @chmod($dir, 0777);
+        }
+        if ($idx === 0) {
+            foreach (glob("$dir/*.part") ?: [] as $old) {
+                if (filemtime($old) < time() - 86400) {
+                    @unlink($old);
+                }
+            }
+            $uid = bin2hex(random_bytes(8));
+        } else {
+            $uid = (string) ($_POST['uid'] ?? '');
+            if (!valid_job_id($uid) || !is_file("$dir/$uid.part")) {
+                respond(['error' => 'Unggahan tidak dikenal. Coba unggah ulang.'], 400);
+            }
+        }
+        $part = "$dir/$uid.part";
+        file_put_contents($part, file_get_contents($chunk['tmp_name']), ($idx === 0 ? 0 : FILE_APPEND) | LOCK_EX);
+        clearstatcache(true, $part);
+        if (filesize($part) > OWN_POST_MAX) {
+            @unlink($part);
+            respond(['error' => 'Ukuran video maksimal ' . (OWN_POST_MAX >> 30) . ' GB.'], 400);
+        }
+        if ($idx < $total - 1) {
+            respond(['uid' => $uid, 'ok' => true]);
+        }
+        // Potongan terakhir: room akun tujuan harus ada di Repliz
+        $g = (string) ($_POST['g'] ?? '');
+        try {
+            $rooms = repliz_key() ? repliz_rooms(repliz_accounts(false, true)) : [];
+        } catch (Throwable $e) {
+            $rooms = [];
+        }
+        if (empty($rooms[$g])) {
+            @unlink($part);
+            respond(['error' => 'Akun tujuan tidak ditemukan di Repliz.'], 404);
+        }
+        set_time_limit(1800);
+        try {
+            $r = own_post_create($part, (string) ($_POST['name'] ?? 'video'), ['key' => $g, 'name' => $rooms[$g][0]['name'] ?: $rooms[$g][0]['username']],
+                (string) ($_POST['title'] ?? ''), (string) ($_POST['caption'] ?? ''));
+        } catch (Throwable $e) {
+            @unlink($part);
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['done' => true] + $r);
+
+    case 'account_room_clean':
+        // Bersihkan daftar clip di room akun: buang clip yang dipilih (mis. file-nya sudah terhapus) dari daftar room ini saja
+        $in = input();
+        $g = (string) ($in['g'] ?? '');
+        $keys = array_values(array_filter(array_map('strval', (array) ($in['keys'] ?? [])), fn($k) => preg_match('/^[\w-]{1,40}\|[\w-]{1,40}$/', $k)));
+        if ($g === '' || !$keys) {
+            respond(['error' => 'Tidak ada clip yang dipilih.'], 400);
+        }
+        try {
+            $accs = repliz_key() ? repliz_accounts(false, true) : [];
+        } catch (Throwable) {
+            $accs = [];
+        }
+        $n = account_links_remove($g, $keys, array_combine(array_column($accs, 'id'), array_map('repliz_room_key', $accs)) ?: []);
+        respond(['ok' => true, 'removed' => $n]);
+
+    case 'account_rooms':
+    case 'account_room':
+        // Room akun: akun Repliz bernama sama di beberapa platform = satu room. ?g=<kunci> = isi satu room: clip yang ditautkan
+        // ke room itu & dirender. Ikon platform per clip = jadwal Repliz yang benar-benar ada untuk clip itu di akun room ini.
+        $tickets = repliz_tickets();
+        try {
+            $accs = repliz_key() ? repliz_accounts(!empty($_GET['fresh'])) : [];   // fresh = akun baru di Repliz langsung jadi room
+        } catch (Throwable $e) {
+            $accs = [];
+        }
+        $groups = repliz_rooms($accs);
+        $links = account_links(array_combine(array_column($accs, 'id'), array_map('repliz_room_key', $accs)) ?: []);
+        $rows = function (string $key, array $members) use ($links, $tickets) {
+            $out = [];
+            foreach ($links[$key] ?? [] as $r) {
+                $job = valid_job_id($r['job']) ? read_job($r['job']) : null;
+                $plats = [];
+                foreach ($members as $a) {
+                    [$sst, $sat] = account_clip_schedule($tickets, $a['id'], $r);
+                    if ($sst !== '') {
+                        $plats[] = ['acc' => $a['id'], 'type' => $a['type'], 'name' => $a['name'] ?: $a['username'], 'schedule' => $sst, 'schedule_at' => $sat];
+                    }
+                }
+                $out[] = ['project' => $r['project'], 'iid' => $r['iid'], 'job' => $r['job'], 'title' => $job['title'] ?? $r['title'], 'room' => $r['room'],
+                    'aid' => $r['aid'], 'start' => $r['start'], 'end' => $r['end'], 't' => $r['t'],
+                    'status' => $job['status'] ?? 'gone', 'progress' => (float) ($job['progress'] ?? 0),
+                    'file' => ($job['status'] ?? '') === 'done' && !empty($job['file']) && is_file(DOWNLOAD_DIR . '/' . basename($job['file'])) ? $job['file'] : '',
+                    'platforms' => $plats, 'own' => !empty($job['own'])];
+            }
+            usort($out, fn($a, $b) => $b['t'] <=> $a['t']);
+            return $out;
+        };
+        $sched = fn($c) => (bool) array_filter($c['platforms'], fn($p) => $p['schedule'] !== 'error');
+        $info = fn($k, $m) => ['key' => $k, 'name' => $m[0]['name'] ?: $m[0]['username'], 'picture' => array_values(array_filter(array_column($m, 'picture')))[0] ?? '',
+            'accounts' => $m];
+        if ($action === 'account_room') {
+            $k = (string) ($_GET['g'] ?? '');
+            if (empty($groups[$k])) {
+                respond(['error' => 'Akun tidak ditemukan di Repliz.'], 404);
+            }
+            respond(['room' => $info($k, $groups[$k]), 'clips' => $rows($k, $groups[$k])]);
+        }
+        $list = [];
+        foreach ($groups as $k => $m) {
+            $r = $rows($k, $m);
+            $list[] = $info($k, $m) + ['clips' => count($r), 'unscheduled' => count(array_filter($r, fn($c) => $c['status'] === 'done' && !$sched($c)))];
+        }
+        respond(['key' => (bool) repliz_key(), 'rooms' => $list]);
 
     case 'project':
         $pid = (string) ($_GET['id'] ?? '');
@@ -1478,6 +2352,8 @@ switch ($action) {
         }
         $project['items'][$key] = $item;
         write_project($project);
+        // Catatan produksi permanen: clip dipakai (date kosong = dibatalkan)
+        production_log(['type' => 'used', 'project' => (string) $project['id'], 'item' => (string) $item['iid'], 'date' => (string) ($item['uploaded'] ?? '')]);
         respond(['ok' => true, 'item' => $item]);
 
     case 'upload_calendar':
@@ -1512,7 +2388,9 @@ switch ($action) {
         $from = date('Y-m-d', strtotime("$month-01 -7 days"));
         $to = date('Y-m-d', strtotime("$month-01 +1 month +7 days"));
         respond(['month' => $month, 'clips' => $clips, 'total' => $total, 'accounts' => read_accounts(),
-            'holidays' => holidays_between($from, $to), 'overrides' => day_overrides(), 'ready' => ready_by_account(), 'holiday_source' => holiday_source()]);
+            'holidays' => holidays_between($from, $to), 'overrides' => day_overrides(), 'ready' => ready_by_account(), 'holiday_source' => holiday_source(),
+            // Jadwal posting Repliz (BisaClip + dasbor Repliz) di rentang grid bulan ini
+            'repliz' => (bool) repliz_key(), 'posts' => (function () use ($from, $to) { try { return repliz_calendar_posts($from, $to, 'read_project'); } catch (Throwable) { return []; } })()]);
 
     case 'upload_today':
         // Pengingat jam upload: info hari ini (tanggal lokal dari browser) + akun & jumlah clip siap upload
@@ -1534,11 +2412,6 @@ switch ($action) {
         }
         respond(['overrides' => set_day_override($date, $mode)]);
 
-    case 'health':
-        // Dipakai installer Windows: ekstensi PHP yang aktif di Apache (bisa beda dengan PHP CLI)
-        respond(['php' => PHP_VERSION, 'ini' => (string) php_ini_loaded_file(),
-            'missing' => array_values(array_filter(['curl', 'mbstring', 'openssl', 'fileinfo', 'gd'], fn($x) => !extension_loaded($x)))]);
-
     case 'settings':
         respond(['settings' => read_settings(), 'codecs' => CLIP_CODECS]);
 
@@ -1554,14 +2427,102 @@ switch ($action) {
         $mask = fn(string $k) => $k === '' ? '' : '••••' . substr($k, -4);
         respond(['gemini' => $mask(trim((string) @file_get_contents(STORAGE_DIR . '/gemini.key'))),
             'gemini_default' => trim((string) @file_get_contents(STORAGE_DIR . '/gemini.default.key')) !== '',
-            'elevenlabs' => $mask(elevenlabs_key())]);
+            'elevenlabs' => $mask(elevenlabs_key()),
+            'magnific' => $mask(trim((string) @file_get_contents(STORAGE_DIR . '/magnific.key'))),
+            'repliz' => $mask((string) (repliz_key()['access'] ?? '')),
+            'repliz_keys' => array_values(array_map(fn($k) => ['id' => $k['id'], 'label' => $k['label'], 'mask' => $mask($k['access']),
+                'active' => repliz_kid_active($k['id'])], repliz_keys())),
+            'repliz_default' => repliz_default_kid(),
+            'youtube_cookies' => is_file(YT_COOKIES) ? date('d M Y H:i', filemtime(YT_COOKIES)) : '']);
+
+    case 'repliz_key_add':
+        // Tambah akun Repliz (kantor, pribadi, …): dicek dulu ke Repliz sebelum disimpan
+        $in = input();
+        try {
+            $kid = repliz_key_add((string) ($in['label'] ?? ''), (string) ($in['access'] ?? ''), (string) ($in['secret'] ?? ''));
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['ok' => true, 'id' => $kid]);
+
+    case 'repliz_key_remove':
+        try {
+            repliz_key_remove((string) (input()['id'] ?? ''));
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['ok' => true]);
+
+    case 'repliz_key_default':
+        // Akun Repliz default: yang ditampilkan di Jadwalkan post, Kalender upload, Arsip & room akun ('' = semua)
+        try {
+            repliz_set_default((string) (input()['id'] ?? ''));
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['ok' => true, 'default' => repliz_default_kid()]);
+
+    case 'repliz_key_label':
+        $in = input();
+        repliz_key_label((string) ($in['id'] ?? ''), (string) ($in['label'] ?? ''));
+        respond(['ok' => true]);
+
+    case 'yt_cookies_save':
+        // Cookies YouTube (isi file cookies.txt format Netscape). Kosong = hapus.
+        $txt = str_replace("\r\n", "\n", trim((string) (input()['cookies'] ?? '')));
+        if ($txt === '') {
+            @unlink(YT_COOKIES);
+            respond(['ok' => true]);
+        }
+        $rows = 0;
+        foreach (explode("\n", $txt) as $line) {
+            $line = preg_replace('/^#HttpOnly_/', '', $line);
+            if ($line === '' || $line[0] === '#') {
+                continue;
+            }
+            $f = explode("\t", $line);
+            if (count($f) < 7) {
+                respond(['error' => 'Format cookies tidak dikenali. Tempel seluruh isi file cookies.txt (format Netscape) hasil ekstensi "Get cookies.txt LOCALLY".'], 400);
+            }
+            if (preg_match('/(^|\.)youtube\.com$/i', $f[0])) {
+                $rows++;
+            }
+        }
+        if ($rows === 0) {
+            respond(['error' => 'Tidak ada cookies youtube.com di dalamnya. Ekspor cookies saat sedang membuka youtube.com dalam keadaan login.'], 400);
+        }
+        $body = (str_starts_with($txt, '# Netscape') ? '' : "# Netscape HTTP Cookie File\n") . $txt . "\n";
+        if (@file_put_contents(YT_COOKIES, $body, LOCK_EX) === false) {
+            respond(['error' => 'Gagal menyimpan cookies: folder storage tidak bisa ditulis. Jalankan ulang install/setup-mac.sh.'], 500);
+        }
+        @chmod(YT_COOKIES, 0666);
+        respond(['ok' => true, 'rows' => $rows]);
 
     case 'keys_save':
         // Simpan API key ke storage/<nama>.key (ditulis oleh Apache sendiri, jadi pasti bisa dibaca). Kosong = hapus.
         $in = input();
         $name = (string) ($in['name'] ?? '');
         $key = trim((string) ($in['key'] ?? ''));
-        if (!in_array($name, ['gemini', 'elevenlabs'], true)) {
+        if ($name === 'repliz') {
+            // Repliz: "access:secret", dicek dengan daftar akun (Public API). Key lama dipulihkan kalau yang baru ditolak.
+            $old = (string) @file_get_contents(REPLIZ_KEY_FILE);
+            try {
+                [$a, $sec] = array_pad(explode(':', $key, 2), 2, '');
+                repliz_key_save($a, $sec);
+                if ($key !== '') {
+                    @unlink(REPLIZ_DIR . '/accounts.json');
+                    [$code, $d] = repliz_http('GET', '/public/account?page=1&limit=1', null, 20);
+                    if ($code !== 200) {
+                        throw new RuntimeException(repliz_error_text($code, $d));
+                    }
+                }
+            } catch (Throwable $e) {
+                $old !== '' ? file_put_contents(REPLIZ_KEY_FILE, $old) : @unlink(REPLIZ_KEY_FILE);
+                respond(['error' => $e->getMessage()], 400);
+            }
+            respond(['ok' => true]);
+        }
+        if (!in_array($name, ['gemini', 'elevenlabs', 'magnific'], true)) {
             respond(['error' => 'Jenis API key tidak dikenal.'], 400);
         }
         if ($key !== '' && !preg_match('/^[\w.-]{20,200}$/', $key)) {
@@ -1569,9 +2530,11 @@ switch ($action) {
         }
         if ($key !== '') {
             // Cek ke server sebelum disimpan supaya key yang salah langsung ketahuan
-            [$url, $hdr] = $name === 'gemini'
-                ? [GEMINI_BASE . '/v1beta/models?pageSize=1', 'x-goog-api-key: ' . $key]
-                : ['https://api.elevenlabs.io/v1/user/subscription', 'xi-api-key: ' . $key];
+            [$url, $hdr] = match ($name) {
+                'gemini' => [GEMINI_BASE . '/v1beta/models?pageSize=1', 'x-goog-api-key: ' . $key],
+                'magnific' => ['https://api.magnific.com/v1/videos?term=city', 'x-magnific-api-key: ' . $key],
+                default => ['https://api.elevenlabs.io/v1/user/subscription', 'xi-api-key: ' . $key],
+            };
             $ch = http_init($url);
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => [$hdr], CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 10]);
             $ok = curl_exec($ch) !== false;
@@ -1591,7 +2554,7 @@ switch ($action) {
         if ($key === '') {
             @unlink($file);
         } elseif (@file_put_contents($file, $key . "\n", LOCK_EX) === false) {
-            respond(['error' => 'Gagal menyimpan key: folder storage tidak bisa ditulis. Jalankan ulang Install BisaClip.bat.'], 500);
+            respond(['error' => 'Gagal menyimpan key: folder storage tidak bisa ditulis. Jalankan ulang install/setup-mac.sh.'], 500);
         }
         respond(['ok' => true]);
 
@@ -1928,6 +2891,43 @@ switch ($action) {
         write_project($project);
         respond(['ok' => true, 'job_id' => $item['job_id']]);
 
+    case 'edit_resub':
+        // Buat ulang subtitle clip yang sedang dibuka (transkrip ulang audio clip), tanpa clip ulang / render ulang
+        $in = input();
+        [$project, $key] = project_item_or_fail($in);
+        $item = $project['items'][$key];
+        $edit = read_edit($project['id'], $item['iid']);
+        if (!$edit || !empty($edit['pending'])) {
+            respond(['error' => 'Editor clip ini masih disiapkan. Tunggu sampai selesai.'], 409);
+        }
+        $prev = !empty($item['resub_job']) ? read_job($item['resub_job']) : null;
+        if ($prev && in_array($prev['status'], ['queued', 'converting'], true)) {
+            respond(['job' => $prev]); // masih berjalan: lanjutkan memantau job yang sama
+        }
+        $jid = bin2hex(random_bytes(8));
+        write_job([
+            'id' => $jid, 'mode' => 'resub', 'mode_label' => 'Buat ulang subtitle', 'priority' => true,
+            'project_id' => $project['id'], 'item_id' => $item['iid'], 'analysis_id' => $project['analysis_id'],
+            'language' => analysis_language($project['analysis_id']), 'title' => $item['title'],
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time(),
+        ]);
+        spawn_worker($jid);
+        $project['items'][$key]['resub_job'] = $jid;
+        write_project($project);
+        respond(['job' => read_job($jid)]);
+
+    case 'edit_resub_status':
+        $jid = (string) ($_GET['job'] ?? '');
+        $j = valid_job_id($jid) ? read_job($jid) : null;
+        if (!$j || ($j['mode'] ?? '') !== 'resub') {
+            respond(['error' => 'Proses tidak ditemukan.'], 404);
+        }
+        $out = ['job' => array_intersect_key($j, array_flip(['id', 'status', 'stage', 'progress', 'error', 'line_count']))];
+        if ($j['status'] === 'done' && ($e = read_edit($j['project_id'], $j['item_id']))) {
+            $out['lines'] = $e['lines'];
+        }
+        respond($out);
+
     case 'edit_track':
         // Hitung ulang data shot/wajah (resep lama belum punya data split screen)
         [$project, $key] = project_item_or_fail(input());
@@ -2087,6 +3087,205 @@ switch ($action) {
         write_media_library($pid, $lib);
         respond(['media' => $lib]);
 
+    case 'clipmatch_upload':
+        // Modal Atur clip → "Cari dari file clip": file clip client diunggah per potongan (8 MB) ke sesi <sid>
+        require_once __DIR__ . '/clipmatch_lib.php';
+        $sid = (string) ($_POST['sid'] ?? '');
+        $idx = (int) ($_POST['idx'] ?? 0);
+        $total = max(1, (int) ($_POST['total'] ?? 1));
+        $chunk = $_FILES['chunk'] ?? null;
+        if (!cm_valid_sid($sid) || !$chunk || ($chunk['error'] ?? 1) !== UPLOAD_ERR_OK) {
+            respond(['error' => 'Potongan file gagal diterima.'], 400);
+        }
+        if ((int) ($_POST['size'] ?? 0) > CM_FILE_MAX) {
+            respond(['error' => 'Ukuran file clip maksimal ' . (CM_FILE_MAX >> 20) . ' MB.'], 400);
+        }
+        $name = mb_substr(basename((string) ($_POST['name'] ?? 'clip')), 0, 120);
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        if (!in_array($ext, CM_EXTS, true)) {
+            respond(['error' => 'Format file tidak didukung (pakai MP4, MOV, MKV, WEBM, MP3, M4A, atau WAV).'], 400);
+        }
+        if ($idx === 0) {
+            cm_cleanup();
+            try {
+                $fid = cm_add_file($sid, ['name' => $name, 'src' => 'upload', 'ext' => $ext, 'status' => 'uploading']);
+            } catch (RuntimeException $e) {
+                respond(['error' => $e->getMessage()], 400);
+            }
+        } else {
+            $fid = (string) ($_POST['uid'] ?? '');
+            if (!preg_match('/^[a-f0-9]{12}$/', $fid) || !isset(cm_read($sid)['files'][$fid])) {
+                respond(['error' => 'Unggahan tidak dikenal. Coba unggah ulang.'], 400);
+            }
+        }
+        $path = cm_dir($sid) . "/$fid.$ext";
+        file_put_contents($path, file_get_contents($chunk['tmp_name']), ($idx === 0 ? 0 : FILE_APPEND) | LOCK_EX);
+        if ($idx < $total - 1) {
+            respond(['uid' => $fid, 'ok' => true]);
+        }
+        cm_set_file($sid, $fid, ['status' => 'ready']);
+        respond(['uid' => $fid, 'fid' => $fid, 'done' => true]);
+
+    case 'clipmatch_drive':
+        // Link Google Drive (file atau folder, dibagikan "siapa saja yang memiliki link") → file clip di sesi
+        require_once __DIR__ . '/clipmatch_lib.php';
+        $sid = (string) (input()['sid'] ?? '');
+        if (!cm_valid_sid($sid)) {
+            respond(['error' => 'Sesi tidak valid. Muat ulang halaman.'], 400);
+        }
+        $p = cm_drive_parse((string) (input()['link'] ?? ''));
+        if (!$p) {
+            respond(['error' => 'Link Google Drive tidak dikenali. Tempel link file (drive.google.com/file/d/…) atau folder (drive.google.com/drive/folders/…).'], 400);
+        }
+        cm_cleanup();
+        try {
+            $items = $p[0] === 'folder' ? cm_drive_folder($p[1]) : [[$p[1], cm_drive_name($p[1])]];
+        } catch (RuntimeException $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        $have = array_column(cm_read($sid)['files'], 'drive_id');
+        $added = 0;
+        $skipped = 0;
+        foreach ($items as [$did, $name]) {
+            $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            // Nama di Drive sering tanpa ekstensi; yang jelas bukan video/audio (dokumen, gambar) dilewati
+            if ($p[0] === 'folder' && preg_match('/^(pdf|docx?|xlsx?|pptx?|txt|jpe?g|png|gif|webp|heic|zip|rar|srt|psd|ai|prproj|aep)$/', $ext)) {
+                $skipped++;
+                continue;
+            }
+            if (in_array($did, $have, true)) {
+                continue;
+            }
+            try {
+                cm_add_file($sid, ['name' => mb_substr($name, 0, 120), 'src' => 'drive', 'drive_id' => $did, 'ext' => in_array($ext, CM_EXTS, true) ? $ext : 'mp4']);
+                $added++;
+            } catch (RuntimeException $e) {
+                respond(['error' => $e->getMessage()] + cm_public(cm_read($sid)), 400);
+            }
+        }
+        if (!$added && !$items) {
+            respond(['error' => 'Folder itu kosong, atau isinya tidak bisa dibaca.'], 400);
+        }
+        respond(['added' => $added, 'skipped' => $skipped] + cm_public(cm_read($sid)));
+
+    case 'clipmatch_start':
+        // Mulai cari posisi semua file yang siap, di video YouTube {url}
+        require_once __DIR__ . '/clipmatch_lib.php';
+        $sid = (string) (input()['sid'] ?? '');
+        $url = trim((string) (input()['url'] ?? ''));
+        if (!cm_valid_sid($sid) || !is_dir(cm_dir($sid))) {
+            respond(['error' => 'Tambahkan file clip dulu.'], 400);
+        }
+        if (!preg_match('~^https?://~', $url)) {
+            respond(['error' => 'Link video belum ada. Cek link video dulu.'], 400);
+        }
+        $redo = !empty(input()['redo']);
+        $s = cm_update($sid, function ($s) use ($url, $redo) {
+            $changed = $s['url'] !== $url;
+            $s['url'] = $url;
+            foreach ($s['files'] as &$f) {
+                // Siap → dicari. Link video diganti → semua dicari ulang. "Cari ulang" → yang gagal / tidak ketemu dicoba lagi.
+                if ($f['status'] === 'ready' || ($changed && in_array($f['status'], ['done', 'nomatch', 'error'], true))
+                        || ($redo && in_array($f['status'], ['nomatch', 'error'], true))) {
+                    $f['status'] = 'queued';
+                    $f['ranges'] = [];
+                    $f['error'] = '';
+                }
+            }
+            unset($f);
+            return $s;
+        });
+        if (!cm_running($s)) {
+            cm_spawn($sid);
+        }
+        respond(cm_public(cm_read($sid)));
+
+    case 'clipmatch_status':
+        require_once __DIR__ . '/clipmatch_lib.php';
+        $sid = (string) ($_GET['sid'] ?? '');
+        if (!cm_valid_sid($sid)) {
+            respond(['error' => 'Sesi tidak valid.'], 400);
+        }
+        $s = cm_read($sid);
+        // Proses latar mati di tengah jalan (mis. komputer tidur) → dijalankan lagi
+        if (!cm_running($s) && array_filter($s['files'], fn($f) => in_array($f['status'], ['queued', 'downloading', 'matching'], true))) {
+            cm_spawn($sid);
+        }
+        respond(cm_public($s));
+
+    case 'clipmatch_remove':
+        require_once __DIR__ . '/clipmatch_lib.php';
+        $sid = (string) (input()['sid'] ?? '');
+        $fid = (string) (input()['fid'] ?? '');
+        if (!cm_valid_sid($sid) || !preg_match('/^[a-f0-9]{12}$/', $fid)) {
+            respond(['error' => 'File tidak dikenal.'], 400);
+        }
+        $s = cm_update($sid, function ($s) use ($fid) {
+            unset($s['files'][$fid]);
+            return $s;
+        });
+        foreach (glob(cm_dir($sid) . "/$fid.*") ?: [] as $f) {
+            @unlink($f);
+        }
+        respond(cm_public($s));
+
+    case 'media_video_chunk':
+        // Video footage / panel Split mix diunggah per potongan (maks. VIDEO_UPLOAD_MAX). id proyek = masuk pustaka Media.
+        $idx = (int) ($_POST['idx'] ?? 0);
+        $total = max(1, (int) ($_POST['total'] ?? 1));
+        $size = (int) ($_POST['size'] ?? 0);
+        $chunk = $_FILES['chunk'] ?? null;
+        if (!$chunk || ($chunk['error'] ?? 1) !== UPLOAD_ERR_OK) {
+            respond(['error' => 'Potongan file gagal diterima.'], 400);
+        }
+        if ($size > VIDEO_UPLOAD_MAX) {
+            respond(['error' => 'Ukuran video maksimal ' . (VIDEO_UPLOAD_MAX >> 20) . ' MB.'], 400);
+        }
+        $dir = TMP_DIR . '/uploads';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0777, true);
+            @chmod($dir, 0777);
+        }
+        if ($idx === 0) {
+            // Sisa unggahan lama yang terputus (>1 hari) dibersihkan
+            foreach (glob("$dir/*.part") ?: [] as $old) {
+                if (filemtime($old) < time() - 86400) {
+                    @unlink($old);
+                }
+            }
+            $uid = bin2hex(random_bytes(8));
+        } else {
+            $uid = (string) ($_POST['uid'] ?? '');
+            if (!valid_job_id($uid) || !is_file("$dir/$uid.part")) {
+                respond(['error' => 'Unggahan tidak dikenal. Coba unggah ulang.'], 400);
+            }
+        }
+        $part = "$dir/$uid.part";
+        file_put_contents($part, file_get_contents($chunk['tmp_name']), ($idx === 0 ? 0 : FILE_APPEND) | LOCK_EX);
+        clearstatcache(true, $part);
+        if (filesize($part) > VIDEO_UPLOAD_MAX) {
+            @unlink($part);
+            respond(['error' => 'Ukuran video maksimal ' . (VIDEO_UPLOAD_MAX >> 20) . ' MB.'], 400);
+        }
+        if ($idx < $total - 1) {
+            respond(['uid' => $uid, 'ok' => true]);
+        }
+        $name = mb_substr(basename((string) ($_POST['name'] ?? 'video')), 0, 80);
+        [$file, $w, $h, $dur] = save_video_file($part, false);
+        $out = ['file' => $file, 'kind' => 'video', 'name' => $name, 'w' => $w, 'h' => $h, 'dur' => $dur, 'done' => true];
+        $pid = (string) ($_POST['id'] ?? '');
+        if ($pid !== '') {
+            if (!valid_job_id($pid) || !read_project($pid)) {
+                respond(['error' => 'Proyek tidak ditemukan.'], 404);
+            }
+            $lib = array_values(array_filter(read_media_library($pid), fn($m) => $m['file'] !== $file));
+            array_unshift($lib, ['file' => $file, 'name' => $name, 'w' => $w, 'h' => $h, 'added' => time(), 'kind' => 'video', 'dur' => $dur,
+                'thumb' => preg_replace('/\.\w+$/', '.thumb.jpg', $file)]);
+            write_media_library($pid, $lib);
+            $out['media'] = $lib;
+        }
+        respond($out);
+
     case 'media_delete':
         // Hapus dari pustaka saja; file tetap ada karena bisa masih dipakai clip lain
         $in = input();
@@ -2143,6 +3342,7 @@ switch ($action) {
         if (!$project) {
             respond(['error' => 'Proyek tidak ditemukan.'], 404);
         }
+        usage_ctx(['project' => $pid, 'analysis' => (string) ($project['analysis_id'] ?? '')]);
         if (gemini_api_key() === '') {
             respond(['error' => 'API key Gemini belum diisi. Buka Pengaturan → API key.'], 400);
         }
@@ -2254,6 +3454,71 @@ switch ($action) {
             }
             array_unshift($list, ['id' => bin2hex(random_bytes(5)), 'name' => $name, 'edit' => $edit, 'created_at' => time(), 'updated_at' => time()]);
         }
+        write_presets($list);
+        respond(['presets' => $list]);
+
+    /* ---------- Logo preset (halaman Brand kit preset): diunggah per preset, diaktifkan per clip di editor ---------- */
+    case 'preset_logo_add':
+        // multipart: id (preset) + file (PNG / JPG / WEBP). Posisi bawaan: pojok kanan atas, lebar 22% layar
+        $id = preg_replace('/[^a-z0-9]/', '', (string) ($_POST['id'] ?? ''));
+        $list = read_presets();
+        $k = array_search($id, array_column($list, 'id'), true);
+        if ($k === false) {
+            respond(['error' => 'Preset tidak ditemukan.'], 404);
+        }
+        if (count($list[$k]['logos'] ?? []) >= 8) {
+            respond(['error' => 'Maksimal 8 logo per preset.'], 400);
+        }
+        [$file, $w, $h] = save_image_upload();
+        $nm = trim(mb_substr(preg_replace('/\.\w+$/', '', basename((string) ($_FILES['file']['name'] ?? 'Logo'))), 0, 40)) ?: 'Logo';
+        $list[$k]['logos'][] = ['id' => bin2hex(random_bytes(4)), 'file' => $file, 'name' => $nm, 'ar' => $h ? round($w / $h, 4) : 1,
+            'pos' => 'tr', 'w' => 0.22, 'opacity' => 100];
+        $list[$k]['updated_at'] = time();
+        write_presets($list);
+        respond(['presets' => $list]);
+
+    case 'preset_logo_update':
+        // pos: tl/tc/tr/bl/bc/br · w: lebar (pecahan layar) · opacity · name
+        $in = input();
+        $list = read_presets();
+        foreach ($list as &$p) {
+            if ($p['id'] !== ($in['id'] ?? '')) {
+                continue;
+            }
+            foreach ($p['logos'] ?? [] as &$l) {
+                if ($l['id'] !== ($in['logo'] ?? '')) {
+                    continue;
+                }
+                if (in_array($in['pos'] ?? '', ['tl', 'tc', 'tr', 'bl', 'bc', 'br'], true)) {
+                    $l['pos'] = $in['pos'];
+                }
+                if (isset($in['w'])) {
+                    $l['w'] = round(max(0.05, min(0.9, (float) $in['w'])), 3);
+                }
+                if (isset($in['opacity'])) {
+                    $l['opacity'] = (int) max(10, min(100, (int) $in['opacity']));
+                }
+                if (isset($in['name'])) {
+                    $l['name'] = trim(mb_substr((string) $in['name'], 0, 40)) ?: $l['name'];
+                }
+            }
+            unset($l);
+            $p['updated_at'] = time();
+        }
+        unset($p);
+        write_presets($list);
+        respond(['presets' => $list]);
+
+    case 'preset_logo_delete':
+        $in = input();
+        $list = read_presets();
+        foreach ($list as &$p) {
+            if ($p['id'] === ($in['id'] ?? '')) {
+                $p['logos'] = array_values(array_filter($p['logos'] ?? [], fn($l) => $l['id'] !== ($in['logo'] ?? '')));
+                $p['updated_at'] = time();
+            }
+        }
+        unset($p);
         write_presets($list);
         respond(['presets' => $list]);
 
@@ -2519,6 +3784,8 @@ switch ($action) {
         [$project] = project_item_or_fail($in);
         $noMusic = !empty($in['no_music']);
         $onlyPending = !empty($in['only_pending']); // hanya clip yang belum diupload
+        // only: daftar iid clip yang dipilih di dialog Render (kosong = semua)
+        $only = is_array($in['only'] ?? null) ? array_map('strval', $in['only']) : null;
         $queued = [];
         $skipped = [];
         $uploadedSkipped = 0;
@@ -2540,6 +3807,9 @@ switch ($action) {
             // Clip yang sudah diupload tidak dirender ulang (editan clip yang sedang dibuka tetap tersimpan di atas)
             if ($onlyPending && !empty($item['uploaded'])) {
                 $uploadedSkipped++;
+                continue;
+            }
+            if ($only !== null && !in_array($item['iid'], $only, true)) {
                 continue;
             }
             $item['start'] = $edit['trim'][0];
@@ -2600,6 +3870,7 @@ switch ($action) {
         $rj = !empty($p['render_job']) ? read_job($p['render_job']) : null;
         respond(['project' => $p, 'native' => mproj_native_short($p), 'qualities' => MPROJ_QUALITIES, 'ratios' => array_keys(MPROJ_RATIOS),
             'render' => $rj ? array_intersect_key($rj, array_flip(['id', 'status', 'stage', 'progress', 'error', 'file', 'size', 'note'])) : null,
+            'sub' => ($sj = !empty($p['sub_job']) ? read_job($p['sub_job']) : null) ? array_intersect_key($sj, array_flip(['id', 'status', 'stage', 'progress', 'error', 'count'])) : null,
             'ai' => mproj_ai_available()]);
 
     case 'mproj_save':
@@ -2657,7 +3928,7 @@ switch ($action) {
                     $s0 = round($clamp($o['s'] ?? 0, 0, 3600), 3);
                     $ov[] = ['oid' => preg_match('/^[a-z0-9]{4,12}$/', (string) ($o['oid'] ?? '')) ? $o['oid'] : bin2hex(random_bytes(4)), 'gfx' => $g, 'file' => $file,
                         's' => $s0, 'e' => round(max($s0 + 0.2, $clamp($o['e'] ?? $s0 + 3, 0, 3600)), 3),
-                        'x' => round($clamp($o['x'] ?? 0.5, -0.5, 1.5), 4), 'y' => round($clamp($o['y'] ?? 0.3, -0.5, 1.5), 4), 'w' => round($clamp($o['w'] ?? 0.84, 0.05, 2), 4),
+                        'x' => round($clamp($o['x'] ?? 0.5, -1, 2), 4), 'y' => round($clamp($o['y'] ?? 0.3, -1, 2), 4), 'w' => round($clamp($o['w'] ?? 0.84, 0.05, 2), 4),
                         'opacity' => (int) $clamp($o['opacity'] ?? 100, 0, 100), 'anim' => anim_sanitize($o['anim'] ?? null)];
                 }
                 $p['overlays'] = $ov;
@@ -2671,7 +3942,7 @@ switch ($action) {
                     $s0 = round($clamp($m['s'] ?? 0, 0, 3600), 3);
                     $mu[] = ['id' => preg_match('/^[a-z0-9]{4,12}$/', (string) ($m['id'] ?? '')) ? $m['id'] : bin2hex(random_bytes(4)), 'file' => $m['file'],
                         'name' => mb_substr((string) ($m['name'] ?? 'Musik'), 0, 80), 'dur' => round($clamp($m['dur'] ?? 0, 0, 36000), 3),
-                        's' => $s0, 'e' => round(max($s0 + 0.2, $clamp($m['e'] ?? $s0 + 10, 0, 3600)), 3), 'off' => round($clamp($m['off'] ?? 0, 0, 36000), 3),
+                        's' => $s0, 'e' => round(max($s0 + 0.2, min($clamp($m['e'] ?? $s0 + 10, 0, 3600), (float) ($m['dur'] ?? 0) > 0 ? $s0 + (float) $m['dur'] - $clamp($m['off'] ?? 0, 0, 36000) : 3600)), 3), 'off' => round($clamp($m['off'] ?? 0, 0, 36000), 3),
                         'vol' => (int) $clamp($m['vol'] ?? 40, 0, 100), 'fin' => round($clamp($m['fin'] ?? 0, 0, 10), 1), 'fout' => round($clamp($m['fout'] ?? 1.5, 0, 10), 1)];
                 }
                 $p['music'] = $mu;
@@ -2690,15 +3961,19 @@ switch ($action) {
                     $max = $img ? 3600 : $s0 + max(0.1, (float) $m['duration'] - $in0);
                     $pp[] = ['id' => preg_match('/^[a-z0-9]{4,12}$/', (string) ($q['id'] ?? '')) ? $q['id'] : bin2hex(random_bytes(4)), 'mid' => $m['mid'],
                         's' => $s0, 'e' => round(max($s0 + 0.1, min($max, $clamp($q['e'] ?? $s0 + 3, 0, 3600))), 3), 'in' => $in0,
-                        'x' => round($clamp($q['x'] ?? 0.5, -0.5, 1.5), 4), 'y' => round($clamp($q['y'] ?? 0.5, -0.5, 1.5), 4), 'w' => round($clamp($q['w'] ?? 0.5, 0.05, 2), 4),
+                        'x' => round($clamp($q['x'] ?? 0.5, -1, 2), 4), 'y' => round($clamp($q['y'] ?? 0.5, -1, 2), 4), 'w' => round($clamp($q['w'] ?? 0.5, 0.05, 2), 4),
                         'vol' => (int) $clamp($q['vol'] ?? 100, 0, 200)];
                 }
                 $p['pips'] = $pp;
             }
+            if (isset($in['subs']) && is_array($in['subs'])) {
+                // Subtitle otomatis: baris & kata (bisa diedit), gaya, aktif / mati
+                $p['subs'] = mproj_subs_clean($in['subs'], $total) + ['at' => $p['subs']['at'] ?? 0];
+            }
             if (isset($in['tracks']) && is_array($in['tracks'])) {
                 // Status track timeline: sembunyikan (mata), kunci, bisukan
                 $tk = [];
-                foreach (['gfx', 'pip', 'video', 'music'] as $k) {
+                foreach (['sub', 'gfx', 'pip', 'video', 'music'] as $k) {
                     $tk[$k] = ['hide' => !empty($in['tracks'][$k]['hide']), 'lock' => !empty($in['tracks'][$k]['lock']), 'mute' => !empty($in['tracks'][$k]['mute'])];
                 }
                 $p['tracks'] = $tk;
@@ -2764,6 +4039,45 @@ switch ($action) {
         spawn_worker($jid);
         respond(['mid' => $mid, 'ok' => true, 'done' => true]);
 
+    case 'mproj_media_logo':
+        // Logo brand kit (preset editor clip) → media gambar project, supaya bisa dipasang sebagai overlay media. Logo yang sama dipakai ulang.
+        require_once __DIR__ . '/mproject_lib.php';
+        $in = input();
+        $pid = (string) ($in['id'] ?? '');
+        $file = basename((string) ($in['file'] ?? ''));
+        $p = read_mproj($pid);
+        if (!$p) {
+            respond(['error' => 'Project tidak ditemukan.'], 404);
+        }
+        if (!footage_file_ok($file) || !preg_match('/\.(png|jpg|webp)$/', $file)) {
+            respond(['error' => 'File logo tidak ditemukan.'], 404);
+        }
+        foreach ($p['media'] as $m) {
+            if (($m['src'] ?? '') === $file && in_array($m['status'], ['done', 'processing', 'queued'], true)) {
+                respond(['mid' => $m['mid'], 'project' => $p]);
+            }
+        }
+        $mid = bin2hex(random_bytes(4));
+        $ext = pathinfo($file, PATHINFO_EXTENSION);
+        $name = mb_substr(basename((string) ($in['name'] ?? 'Logo')), 0, 80) . ".$ext";
+        $m = ['mid' => $mid, 'name' => $name, 'ext' => $ext, 'kind' => 'image', 'src' => $file, 'status' => 'processing', 'added_at' => time()];
+        @mkdir(mproj_media_dir($pid), 0777, true);
+        if (!@copy(OVERLAY_DIR . "/$file", mproj_media_file($pid, $m))) {
+            respond(['error' => 'Logo gagal disalin.'], 500);
+        }
+        @chmod(mproj_media_file($pid, $m), 0666);
+        $jid = bin2hex(random_bytes(8));
+        write_job(['id' => $jid, 'kind' => 'mproj_media', 'project_id' => $pid, 'media_id' => $mid, 'title' => $name,
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
+        $m['job'] = $jid;
+        $m['size'] = (int) @filesize(mproj_media_file($pid, $m));
+        $p = update_mproj($pid, function ($p) use ($mid, $m) {
+            $p['media'][$mid] = $m;
+            return $p;
+        });
+        spawn_worker($jid);
+        respond(['mid' => $mid, 'project' => $p]);
+
     case 'mproj_media_delete':
         require_once __DIR__ . '/mproject_lib.php';
         $in = input();
@@ -2778,7 +4092,8 @@ switch ($action) {
             touch(JOBS_DIR . "/{$m['job']}.cancel");
             @chmod(JOBS_DIR . "/{$m['job']}.cancel", 0666);
         }
-        @unlink(mproj_media_file($pid, $m));
+        @unlink(mproj_media_dir($pid) . "/$mid.{$m['ext']}");
+        @unlink(mproj_media_dir($pid) . "/$mid.fix.mp4");   // salinan perbaikan format (render)
         @unlink(mproj_media_dir($pid) . "/$mid.part");
         foreach (glob(MPROJ_PUB . "/$pid/{$mid}*") ?: [] as $f) {
             @unlink($f);
@@ -2807,11 +4122,37 @@ switch ($action) {
         $short = in_array((int) ($in['short'] ?? 0), MPROJ_QUALITIES, true) ? (int) $in['short'] : mproj_native_short($p);
         $jid = bin2hex(random_bytes(8));
         write_job(['id' => $jid, 'kind' => 'mproj_render', 'project_id' => $p['id'], 'title' => $p['name'], 'timeline' => $p['timeline'],
-            'overlays' => $p['overlays'] ?? [], 'music' => $p['music'] ?? [], 'pips' => $p['pips'] ?? [], 'tracks' => $p['tracks'] ?? [],
+            'overlays' => $p['overlays'] ?? [], 'music' => $p['music'] ?? [], 'pips' => $p['pips'] ?? [], 'tracks' => $p['tracks'] ?? [], 'subs' => $p['subs'] ?? [],
             'ratio' => $p['ratio'], 'short' => $short, 'upscale' => !empty($in['upscale']),
             'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
         update_mproj($p['id'], function ($p) use ($jid) {
             $p['render_job'] = $jid;
+            return $p;
+        });
+        spawn_worker($jid);
+        respond(['ok' => true, 'job' => $jid]);
+
+    case 'mproj_sub':
+        // Subtitle otomatis: transkrip suara timeline (Whisper lokal, gratis), hasilnya baris subtitle per kata
+        require_once __DIR__ . '/mproject_lib.php';
+        $in = input();
+        $p = read_mproj((string) ($in['id'] ?? ''));
+        if (!$p) {
+            respond(['error' => 'Project tidak ditemukan.'], 404);
+        }
+        if (!$p['timeline']) {
+            respond(['error' => 'Timeline masih kosong. Seret footage ke timeline dulu.'], 400);
+        }
+        $old = !empty($p['sub_job']) ? read_job($p['sub_job']) : null;
+        if ($old && in_array($old['status'], ['queued', 'converting'], true)) {
+            respond(['error' => 'Subtitle masih dibuat.'], 409);
+        }
+        $jid = bin2hex(random_bytes(8));
+        write_job(['id' => $jid, 'kind' => 'mproj_sub', 'project_id' => $p['id'], 'title' => $p['name'], 'timeline' => $p['timeline'],
+            'lang' => in_array($in['lang'] ?? '', ['id', 'en'], true) ? $in['lang'] : 'auto', 'per' => (int) max(1, min(8, (int) ($in['per'] ?? 4))),
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
+        update_mproj($p['id'], function ($p) use ($jid) {
+            $p['sub_job'] = $jid;
             return $p;
         });
         spawn_worker($jid);
@@ -2878,13 +4219,720 @@ switch ($action) {
         respond(['ok' => true]);
 
     /* ---------- Campaign dari footage lokal (campaign.php) ---------- */
+    /* ---------- Clip film (film.php): data & unggahan memakai mesin campaign (kind = film) ---------- */
+
+    case 'film_list':
+        require_once __DIR__ . '/film_lib.php';
+        $list = [];
+        foreach (glob(CAMPAIGN_DIR . '/*.json') ?: [] as $fp) {
+            $c = json_decode((string) file_get_contents($fp), true);
+            if (!is_array($c) || ($c['kind'] ?? '') !== 'film') {
+                continue;
+            }
+            $F = film_files($c);
+            $list[] = ['id' => $c['id'], 'title' => $c['title'], 'thumb' => ($F['main'] ?? $F['clip'][0] ?? null)['thumb'] ?? '',
+                'clips' => count($F['clip']), 'builds' => count($c['builds'] ?? []), 'updated_at' => $c['updated_at'] ?? 0];
+        }
+        usort($list, fn($a, $b) => $b['updated_at'] <=> $a['updated_at']);
+        respond(['films' => $list]);
+
+    case 'film_create':
+        require_once __DIR__ . '/film_lib.php';
+        $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'film', 'title' => mb_substr(trim((string) (input()['title'] ?? '')) ?: 'Clip film ' . date('d/m H:i'), 0, 100),
+            'niche' => 'film', 'angle' => '', 'target' => 60, 'lang' => 'id', 'account_id' => '', 'files' => [], 'plan' => null, 'builds' => [],
+            'film' => film_defaults(), 'created_at' => time()];
+        @mkdir(campaign_dir($c['id']), 0777, true);
+        @chmod(campaign_dir($c['id']), 0777);
+        write_campaign($c);
+        respond(['id' => $c['id']]);
+
+    case 'film_get':
+        require_once __DIR__ . '/film_lib.php';
+        $c = read_campaign((string) ($_GET['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'film') {
+            respond(['error' => 'Clip film tidak ditemukan.'], 404);
+        }
+        $F = film_files($c);
+        $pub = function ($f) {
+            if (!$f) {
+                return null;
+            }
+            $j = !empty($f['job']) ? read_job($f['job']) : null;
+            if ($j && in_array($j['status'], ['queued', 'downloading', 'converting'], true)) {
+                $f['stage'] = $j['stage'] ?? $f['stage'] ?? '';
+                $f['progress'] = $j['progress'] ?? 0;
+            }
+            return array_intersect_key($f, array_flip(['fid', 'code', 'name', 'size', 'status', 'stage', 'progress', 'error', 'duration', 'width', 'height',
+                'audio', 'thumb', 'preview', 'summary'])) + ['scenes' => count($f['scenes'] ?? []), 'lines' => count($f['lines'] ?? [])];
+        };
+        // Rakitan yang selesai dijadikan proyek Clip Studio berisi semua clip-nya (sekali saja, di dalam kunci)
+        $builds = [];
+        foreach ($c['builds'] ?? [] as $k => $b) {
+            $j = read_job($b['job']);
+            if ($j && $j['status'] === 'done' && empty($b['project_id']) && !empty($j['analysis_id'])) {
+                $c = update_campaign($c['id'], function ($c) use ($k, $j) {
+                    if (empty($c['builds'][$k]['project_id']) && ($an = read_analysis($j['analysis_id']))) {
+                        $c['builds'][$k]['project_id'] = create_project($j['analysis_id'], $an, array_keys($an['clips']));
+                        $c['builds'][$k]['analysis_id'] = $j['analysis_id'];
+                    }
+                    return $c;
+                });
+                $b = $c['builds'][$k];
+            }
+            $items = [];
+            if (!empty($b['project_id']) && ($pr = read_project($b['project_id']))) {
+                foreach ($pr['items'] as $it) {
+                    $items[] = ['iid' => $it['iid'], 'title' => $it['title'], 'hook' => $it['hook_text'], 'dur' => round($it['end'] - $it['start'], 1)];
+                }
+            }
+            $builds[] = ['at' => $b['at'], 'mode' => $b['mode'] ?? 'whole', 'status' => $j['status'] ?? 'error', 'stage' => $j['stage'] ?? '',
+                'progress' => $j['progress'] ?? 0, 'error' => $j['error'] ?? '', 'project_id' => $b['project_id'] ?? '', 'items' => $items];
+        }
+        respond(['film' => ['id' => $c['id'], 'title' => $c['title'], 'settings' => film_settings_clean($c['film'] ?? [])],
+            'main' => $pub($F['main']), 'hook' => $pub($F['hook']), 'clips' => array_map($pub, $F['clip']), 'builds' => array_reverse($builds)]);
+
+    case 'film_update':
+        require_once __DIR__ . '/film_lib.php';
+        $in = input();
+        $c = update_campaign((string) ($in['id'] ?? ''), function ($c) use ($in) {
+            if (($c['kind'] ?? '') !== 'film') {
+                return $c;
+            }
+            if (isset($in['title'])) {
+                $c['title'] = mb_substr(trim((string) $in['title']), 0, 100) ?: $c['title'];
+            }
+            if (isset($in['settings'])) {
+                $c['film'] = film_settings_clean($in['settings'], (array) ($c['film'] ?? []));
+                $c['lang'] = $c['film']['lang'];
+            }
+            return $c;
+        });
+        if (!$c) {
+            respond(['error' => 'Clip film tidak ditemukan.'], 404);
+        }
+        respond(['ok' => true, 'settings' => film_settings_clean($c['film'] ?? [])]);
+
+    case 'film_build':
+        require_once __DIR__ . '/film_lib.php';
+        $c = read_campaign((string) (input()['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'film') {
+            respond(['error' => 'Clip film tidak ditemukan.'], 404);
+        }
+        $F = film_files($c);
+        if (!$F['main'] || ($F['main']['status'] ?? '') !== 'done') {
+            respond(['error' => !$F['main'] ? 'Unggah footage utama dulu.' : 'Footage utama masih diproses.'], 400);
+        }
+        if (!array_filter($F['clip'], fn($f) => ($f['status'] ?? '') === 'done')) {
+            respond(['error' => $F['clip'] ? 'Tunggu footage clip selesai dianalisa.' : 'Unggah minimal satu footage clip.'], 400);
+        }
+        if (array_filter([$F['hook'], ...$F['clip']], fn($f) => $f && in_array($f['status'] ?? '', ['uploading', 'queued', 'analyzing'], true))) {
+            respond(['error' => 'Masih ada footage yang sedang diunggah / dianalisa.'], 400);
+        }
+        foreach ($c['builds'] ?? [] as $b) {
+            if (($j = read_job($b['job'])) && in_array($j['status'], ['queued', 'converting'], true)) {
+                respond(['error' => 'Clip film masih diproses.'], 400);
+            }
+        }
+        $set = film_settings_clean($c['film'] ?? []);
+        $jid = bin2hex(random_bytes(8));
+        write_job(['id' => $jid, 'kind' => 'film_build', 'campaign_id' => $c['id'], 'title' => $c['title'],
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
+        update_campaign($c['id'], function ($c) use ($jid, $set) {
+            $c['builds'][] = ['job' => $jid, 'mode' => $set['mode'], 'at' => time()];
+            return $c;
+        });
+        spawn_worker($jid);
+        respond(['ok' => true]);
+
+    case 'film_delete':
+        require_once __DIR__ . '/film_lib.php';
+        $c = read_campaign((string) (input()['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'film') {
+            respond(['error' => 'Clip film tidak ditemukan.'], 404);
+        }
+        if (campaign_busy($c)) {
+            respond(['error' => 'Video sedang dibuat. Tunggu selesai dulu sebelum menghapus.'], 409);
+        }
+        foreach ($c['files'] as $fid) {
+            if ($f = read_cfile($c['id'], $fid)) {
+                campaign_remove_file($c['id'], $f);
+            }
+        }
+        rrmdir(campaign_dir($c['id']));
+        // Thumbnail room (room_*.jpg) tetap dipakai proyek hasil clip film di Clip Studio
+        foreach (glob(CAMPAIGN_PUB . '/' . $c['id'] . '/*') ?: [] as $f) {
+            if (!str_starts_with(basename($f), 'room_')) {
+                is_dir($f) ? rrmdir($f) : @unlink($f);
+            }
+        }
+        @rmdir(CAMPAIGN_PUB . '/' . $c['id']);
+        @unlink(campaign_path($c['id']));
+        @unlink(CAMPAIGN_DIR . "/{$c['id']}.lock");
+        respond(['ok' => true]);
+
+    /* ---------- Clip artikel (article.php): link artikel → video satu per satu (campaign kind = article) ---------- */
+
+    case 'archive':
+        // Arsip video: semua postingan yang sudah tayang / gagal di akun Repliz (laptop ini, tim, dasbor Repliz),
+        // diperkaya data clip BisaClip (room clip, judul, thumbnail) kalau jadwalnya dibuat dari BisaClip
+        if (!repliz_key()) {
+            respond(['error' => 'Repliz belum terhubung. Isi API key di Pengaturan → API key.'], 400);
+        }
+        $fresh = !empty($_GET['fresh']);
+        try {
+            $accs = repliz_accounts($fresh);
+            $rows = repliz_schedule_done($fresh);
+            // Hanya jadwal dari akun Repliz default (kalau dipilih di Pengaturan)
+            if (count(repliz_view_keys()) < count(repliz_keys())) {
+                $vis = array_flip(array_column($accs, 'id'));
+                $rows = array_values(array_filter($rows, fn($r) => isset($vis[$r[1] ?? ''])));
+            }
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+        $bySid = [];
+        foreach (repliz_tickets() as $t) {
+            if (!empty($t['schedule_id'])) {
+                $bySid[$t['schedule_id']] = $t;
+            }
+        }
+        $projects = [];
+        $items = [];
+        foreach ($rows as $r) {
+            [$ts, $acc, $sid, $st, $txt, $thumb, $media, $purl, $aname, $atype, $post] = $r + [0, '', '', '', '', '', '', '', '', '', ''];
+            $t = $bySid[$sid] ?? null;
+            $clip = null;
+            if ($t && valid_job_id((string) $t['project'])) {
+                $p = $projects[$t['project']] ??= read_project((string) $t['project']);
+                foreach ($p['items'] ?? [] as $it) {
+                    if (($it['iid'] ?? '') === $t['item']) {
+                        $clip = ['pid' => $p['id'], 'iid' => $it['iid'], 'title' => (string) ($it['title'] ?? ''), 'dur' => round((float) $it['end'] - (float) $it['start'], 1)];
+                    }
+                }
+            }
+            $text = trim((string) $txt);
+            $items[] = ['sid' => $sid, 'post' => $post, 'acc' => $acc, 'ts' => (int) $ts, 'status' => $st === 'success' ? 'posted' : 'error',
+                'title' => $clip['title'] ?? (strtok($text, "\n") ?: 'Postingan'), 'text' => mb_substr($text, 0, 400),
+                'thumb' => preg_match('#^https://#', $thumb) ? $thumb : '', 'url' => preg_match('#^https://#', $purl) ? $purl : '',
+                'type' => $atype, 'acc_name' => $aname, 'clip' => $clip, 'mine' => (bool) $t];
+        }
+        usort($items, fn($a, $b) => $b['ts'] <=> $a['ts']);
+        respond(['now' => time(), 'items' => $items, 'accounts' => array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'] ?: $a['username'],
+            'username' => $a['username'], 'type' => $a['type'], 'picture' => $a['picture'] ?? ''], $accs)]);
+
+    case 'archive_stats':
+        // Statistik postingan (views, like, komentar, share, simpan, durasi tonton, retensi) untuk kartu Arsip, maks. 40 per permintaan
+        $list = array_slice((array) (input()['items'] ?? []), 0, 40);
+        try {
+            respond(['stats' => repliz_post_stats(array_map(fn($x) => [(string) ($x['post'] ?? ''), (string) ($x['acc'] ?? '')], $list))]);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+
+    case 'archive_media':
+        // Thumbnail & link asli postingan untuk akun-akun yang sedang tampil di Arsip
+        $out = [];
+        foreach (array_slice(array_unique(array_map('strval', (array) (input()['accs'] ?? []))), 0, 12) as $acc) {
+            try {
+                $out[$acc] = repliz_account_media($acc);
+            } catch (Throwable $e) {
+                $out[$acc] = [];
+            }
+        }
+        respond(['media' => $out]);
+
+    case 'bahan_list':
+    case 'bahan_profile_save':
+    case 'bahan_profile_delete':
+    case 'bahan_search':
+    case 'bahan_hide':
+    case 'bahan_block':
+    case 'bahan_clear':
+    case 'bahan_used':
+        // Cari bahan: profil akun → daftar video YouTube yang cocok jadi bahan clip (bahan_lib.php)
+        require_once __DIR__ . '/bahan_lib.php';
+        $in = input();
+        $pid = (string) ($in['id'] ?? '');
+        if (!in_array($action, ['bahan_list', 'bahan_profile_save', 'bahan_used'], true) && !bh_profile($pid)) {
+            respond(['error' => 'Profil tidak ditemukan.'], 404);
+        }
+        $vid = (string) ($in['vid'] ?? '');
+        if (in_array($action, ['bahan_hide'], true) && !preg_match('/^[A-Za-z0-9_-]{11}$/', $vid)) {
+            respond(['error' => 'Video tidak valid.'], 400);
+        }
+        try {
+            switch ($action) {
+                case 'bahan_profile_save':
+                    $p = bh_profile_save((array) ($in['profile'] ?? []));
+                    respond(['profile' => $p, 'profiles' => bh_profiles()]);
+                case 'bahan_profile_delete':
+                    bh_profile_delete($pid);
+                    respond(['profiles' => bh_profiles()]);
+                case 'bahan_search':
+                    @set_time_limit(240);
+                    $r = bh_search($pid, !empty($in['more']));
+                    respond($r + bh_view($pid));
+                case 'bahan_hide':
+                    bh_hide($pid, $vid, !empty($in['on']));
+                    respond(['ok' => true]);
+                case 'bahan_block':
+                    $cid = (string) ($in['cid'] ?? '');
+                    if (!preg_match('/^UC[A-Za-z0-9_-]{22}$/', $cid)) {
+                        respond(['error' => 'Channel tidak valid.'], 400);
+                    }
+                    bh_block($pid, $cid, (string) ($in['name'] ?? ''), !empty($in['on']));
+                    respond(bh_view($pid));
+                case 'bahan_clear':
+                    bh_clear($pid);
+                    respond(bh_view($pid));
+                case 'bahan_used':
+                    bh_mark_used((array) ($in['vids'] ?? []));
+                    respond(['ok' => true]);
+                default:
+                    $profiles = bh_profiles();
+                    $cur = bh_profile($pid) ? $pid : ($profiles[0]['id'] ?? '');
+                    respond(['profiles' => $profiles, 'id' => $cur] + ($cur ? bh_view($cur) : []));
+            }
+        } catch (InvalidArgumentException $e) {
+            respond(['error' => $e->getMessage()], 400);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+
+    case 'narasi_ideas':
+        // Clip narasi: ide topik dari AI (opsional diarahkan tema)
+        require_once __DIR__ . '/narasi_lib.php';
+        $in = input();
+        try {
+            respond(['ideas' => nar_ideas(mb_substr(trim((string) ($in['hint'] ?? '')), 0, 120), ($in['lang'] ?? '') === 'en' ? 'en' : 'id',
+                array_slice(array_filter((array) ($in['seen'] ?? []), 'is_string'), -40))]);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+
+    case 'narasi_titles':
+        // Topik → beberapa judul hook untuk dipilih
+        require_once __DIR__ . '/narasi_lib.php';
+        $in = input();
+        $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 400);
+        if (mb_strlen($topic) < 4) {
+            respond(['error' => 'Tulis topiknya dulu (minimal beberapa kata).'], 400);
+        }
+        $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'id';
+        try {
+            // Riset fakta dulu (Google Search): topik yang tidak terbukti nyata tidak diteruskan, judul dibuat dari fakta
+            $res = nar_research($topic, $lang, !empty($in['fresh']));
+            if (!$res['ok']) {
+                respond(['error' => nar_research_error($res), 'research' => $res], 422);
+            }
+            respond(['titles' => nar_titles($topic, $lang, $res), 'research' => $res]);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+
+    case 'narasi_create':
+    case 'narasi_rebuild':
+        // Buat video narasi baru (topik + judul terpilih), atau versi baru dari video narasi yang sudah ada
+        require_once __DIR__ . '/narasi_lib.php';
+        $in = input();
+        if ($action === 'narasi_rebuild') {
+            $c = read_campaign((string) ($in['id'] ?? ''));
+            if (!$c || ($c['kind'] ?? '') !== 'narasi') {
+                respond(['error' => 'Video narasi tidak ditemukan.'], 404);
+            }
+            if (campaign_busy($c)) {
+                respond(['error' => 'Video sebelumnya masih dibuat. Tunggu selesai dulu.'], 400);
+            }
+        } else {
+            $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 400);
+            $title = mb_substr(trim((string) ($in['title'] ?? '')), 0, 100);
+            if (mb_strlen($topic) < 4 || $title === '') {
+                respond(['error' => 'Isi topik dan pilih salah satu judul dulu.'], 400);
+            }
+            $set = nar_settings_clean($in['settings'] ?? []);
+            $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'narasi', 'title' => $title, 'topic' => $topic, 'url' => '', 'niche' => 'narasi', 'angle' => '',
+                'target' => $set['dur'], 'lang' => $set['lang'], 'account_id' => '', 'files' => [], 'plan' => null, 'builds' => [], 'variants' => [],
+                'narasi_set' => $set, 'created_at' => time()];
+            @mkdir(campaign_dir($c['id']), 0777, true);
+            @chmod(campaign_dir($c['id']), 0777);
+            write_campaign($c);
+            // Bahan yang diunggah di langkah Pengaturan (poster, foto, video sendiri) → milik video ini
+            nar_assets_claim((string) ($in['draft'] ?? ''), $c['id']);
+        }
+        $jid = bin2hex(random_bytes(8));
+        write_job(['id' => $jid, 'kind' => 'narasi_build', 'campaign_id' => $c['id'], 'title' => $c['title'],
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
+        update_campaign($c['id'], function ($c) use ($jid) {
+            $c['builds'][] = ['job' => $jid, 'at' => time()];
+            return $c;
+        });
+        spawn_worker($jid);
+        respond(['id' => $c['id'], 'job' => $jid]);
+
+    case 'narasi_list':
+        // Daftar video narasi + status pembuatannya; yang selesai dijadikan proyek Clip Studio (sekali)
+        require_once __DIR__ . '/narasi_lib.php';
+        $list = [];
+        foreach (glob(CAMPAIGN_DIR . '/*.json') ?: [] as $fp) {
+            $c = json_decode((string) file_get_contents($fp), true);
+            if (!is_array($c) || ($c['kind'] ?? '') !== 'narasi') {
+                continue;
+            }
+            $builds = [];
+            foreach ($c['builds'] ?? [] as $k => $b) {
+                $j = read_job($b['job']);
+                if ($j && $j['status'] === 'done' && empty($b['project_id']) && !empty($j['analysis_id'])) {
+                    $c = update_campaign($c['id'], function ($c) use ($k, $j) {
+                        if (empty($c['builds'][$k]['project_id']) && ($an = read_analysis($j['analysis_id']))) {
+                            $c['builds'][$k]['project_id'] = create_project($j['analysis_id'], $an, array_keys($an['clips']));
+                        }
+                        return $c;
+                    });
+                    $b = $c['builds'][$k];
+                }
+                $v = current(array_filter($c['variants'] ?? [], fn($v) => $v['job'] === $b['job'])) ?: null;
+                $pr = !empty($b['project_id']) ? read_project($b['project_id']) : null;
+                $builds[] = ['job' => $b['job'], 'at' => $b['at'], 'status' => $j['status'] ?? 'error', 'stage' => $j['stage'] ?? '', 'progress' => $j['progress'] ?? 0,
+                    'error' => $j['error'] ?? '', 'project_id' => $b['project_id'] ?? '', 'thumb' => $pr['video']['thumbnail'] ?? '',
+                    'title' => $v['title'] ?? '', 'dur' => $v['dur'] ?? 0, 'scenes' => $v['scenes'] ?? [], 'research' => $v['research'] ?? null,
+                    'safe' => !empty($v['safe']), 'credits' => (string) ($v['credits'] ?? ''),
+                    'started' => (int) ($j['created_at'] ?? $b['at']), 'updated' => (int) ($j['updated_at'] ?? 0),
+                    'review' => ($j['status'] ?? '') === 'review' ? nar_review_get($b['job']) : null,
+                    'render_error' => ($j['status'] ?? '') === 'review' ? (string) ($j['render_error'] ?? '') : ''];
+            }
+            $list[] = ['id' => $c['id'], 'title' => $c['title'], 'topic' => $c['topic'], 'settings' => nar_settings_clean($c['narasi_set'] ?? []),
+                'assets' => nar_assets($c['id']),
+                'builds' => array_reverse($builds), 'updated_at' => $c['updated_at'] ?? $c['created_at'] ?? 0];
+        }
+        usort($list, fn($a, $b) => $b['updated_at'] <=> $a['updated_at']);
+        respond(['now' => time(), 'items' => $list, 'music' => array_map(fn($m) => ['file' => $m['file'], 'name' => $m['name']], read_music_library()),
+            'voices' => array_map(fn($k, $v) => ['k' => $k, 'n' => "$k · {$v[0]}, {$v[1]}"], array_keys(HOOK_VOICES), HOOK_VOICES),
+            'magnific' => magnific_key() !== '']);
+
+    case 'narasi_asset_upload':
+        // Bahan sendiri (poster / foto / video) diunggah per potongan 8 MB. owner = id video narasi, atau d<draft> (langkah Pengaturan)
+        require_once __DIR__ . '/narasi_lib.php';
+        $owner = (string) ($_POST['owner'] ?? '');
+        $idx = (int) ($_POST['idx'] ?? 0);
+        $total = max(1, (int) ($_POST['total'] ?? 1));
+        $chunk = $_FILES['chunk'] ?? null;
+        if (!nar_asset_owner_ok($owner) || !$chunk || ($chunk['error'] ?? 1) !== UPLOAD_ERR_OK) {
+            respond(['error' => 'Potongan file gagal diterima.'], 400);
+        }
+        if ((int) ($_POST['size'] ?? 0) > 500 * 1024 * 1024) {
+            respond(['error' => 'Ukuran bahan maksimal 500 MB.'], 400);
+        }
+        $dir = TMP_DIR . '/uploads';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0777, true);
+            @chmod($dir, 0777);
+        }
+        $uid = $idx === 0 ? bin2hex(random_bytes(8)) : (string) ($_POST['uid'] ?? '');
+        if (!valid_job_id($uid) || ($idx > 0 && !is_file("$dir/$uid.part"))) {
+            respond(['error' => 'Unggahan tidak dikenal. Coba unggah ulang.'], 400);
+        }
+        file_put_contents("$dir/$uid.part", file_get_contents($chunk['tmp_name']), ($idx === 0 ? 0 : FILE_APPEND) | LOCK_EX);
+        if ($idx < $total - 1) {
+            respond(['uid' => $uid, 'ok' => true]);
+        }
+        try {
+            $a = nar_asset_add($owner, "$dir/$uid.part", (string) ($_POST['name'] ?? 'bahan'));
+        } catch (RuntimeException $e) {
+            @unlink("$dir/$uid.part");
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['asset' => $a, 'assets' => nar_assets($owner), 'done' => true]);
+
+    case 'narasi_asset_thumb':
+        require_once __DIR__ . '/narasi_lib.php';
+        $owner = (string) ($_GET['owner'] ?? '');
+        $aid = (string) ($_GET['aid'] ?? '');
+        $f = nar_asset_dir($owner) . "/$aid.jpg";
+        if (!nar_asset_owner_ok($owner) || !preg_match('/^[a-f0-9]{12}$/', $aid) || !is_file($f)) {
+            http_response_code(404);
+            exit;
+        }
+        header('Content-Type: image/jpeg');
+        header('Cache-Control: max-age=86400');
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+        readfile($f);
+        exit;
+
+    case 'narasi_asset_note':
+    case 'narasi_asset_remove':
+        require_once __DIR__ . '/narasi_lib.php';
+        $in = input();
+        $owner = (string) ($in['owner'] ?? '');
+        $aid = (string) ($in['aid'] ?? '');
+        if (!nar_asset_owner_ok($owner)) {
+            respond(['error' => 'Bahan tidak dikenal.'], 400);
+        }
+        $list = nar_assets($owner);
+        foreach ($list as $i => $a) {
+            if ($a['aid'] !== $aid) {
+                continue;
+            }
+            if ($action === 'narasi_asset_note') {
+                $list[$i]['note'] = mb_substr(trim((string) ($in['note'] ?? '')), 0, 500);
+            } else {
+                @unlink(nar_asset_file($owner, $a));
+                @unlink(nar_asset_dir($owner) . "/$aid.jpg");
+                unset($list[$i]);
+            }
+        }
+        nar_assets_write($owner, $list);
+        respond(['assets' => nar_assets($owner)]);
+
+    case 'narasi_review_go':
+        // Layar Cek footage → lanjut merakit dengan pilihan user per potongan
+        require_once __DIR__ . '/narasi_lib.php';
+        $in = input();
+        $jid = (string) ($in['job'] ?? '');
+        $j = valid_job_id($jid) ? read_job($jid) : null;
+        if (!$j || ($j['kind'] ?? '') !== 'narasi_build' || ($j['status'] ?? '') !== 'review') {
+            respond(['error' => 'Video ini tidak sedang menunggu dicek.'], 400);
+        }
+        $dec = [];
+        foreach ((array) ($in['decisions'] ?? []) as $k => $d) {
+            if (is_array($d) && in_array($d['act'] ?? '', ['keep', 'auto', 'alt', 'url', 'asset'], true)) {
+                $dec[(int) $k] = ['act' => $d['act'], 'vid' => mb_substr((string) ($d['vid'] ?? ''), 0, 40), 'start' => (float) ($d['start'] ?? 0),
+                    'url' => mb_substr((string) ($d['url'] ?? ''), 0, 300), 't' => (float) ($d['t'] ?? 0), 'aid' => mb_substr((string) ($d['aid'] ?? ''), 0, 20)];
+            }
+        }
+        update_job($jid, ['status' => 'queued', 'phase' => 'render', 'decisions' => $dec, 'stage' => 'Menunggu…', 'progress' => 90, 'render_error' => '', 'error' => '']);
+        spawn_worker($jid);
+        respond(['ok' => true]);
+
+    case 'narasi_delete':
+        require_once __DIR__ . '/narasi_lib.php';
+        $c = read_campaign((string) (input()['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'narasi') {
+            respond(['error' => 'Video narasi tidak ditemukan.'], 404);
+        }
+        if (campaign_busy($c)) {
+            respond(['error' => 'Video sedang dibuat. Tunggu selesai dulu sebelum menghapus.'], 409);
+        }
+        rrmdir(campaign_dir($c['id']));
+        rrmdir(nar_asset_dir($c['id']));
+        foreach ($c['builds'] ?? [] as $b) {
+            rrmdir(nar_work_dir((string) $b['job']));
+        }
+        @unlink(campaign_path($c['id']));   // room & proyek di Clip Studio tetap ada
+        respond(['ok' => true]);
+
+    case 'article_list':
+        require_once __DIR__ . '/article_lib.php';
+        $list = [];
+        foreach (glob(CAMPAIGN_DIR . '/*.json') ?: [] as $fp) {
+            $c = json_decode((string) file_get_contents($fp), true);
+            if (!is_array($c) || ($c['kind'] ?? '') !== 'article') {
+                continue;
+            }
+            $img = current(art_usable_images($c)) ?: ($c['images'][0] ?? null);
+            $fj = !empty($c['fetch_job']) ? read_job($c['fetch_job']) : null;
+            $list[] = ['id' => $c['id'], 'title' => $c['title'], 'site' => $c['article']['site'] ?? (string) parse_url($c['url'], PHP_URL_HOST),
+                'thumb' => $img['thumb'] ?? '', 'videos' => count($c['variants'] ?? []), 'status' => $fj['status'] ?? 'done',
+                'updated_at' => $c['updated_at'] ?? 0];
+        }
+        usort($list, fn($a, $b) => $b['updated_at'] <=> $a['updated_at']);
+        respond(['articles' => $list]);
+
+    case 'article_create':
+        require_once __DIR__ . '/article_lib.php';
+        $url = trim((string) (input()['url'] ?? ''));
+        if (!preg_match('#^https?://[^\s/]+\.[^\s]+#i', $url)) {
+            respond(['error' => 'Masukkan link artikel yang valid (diawali https://).'], 400);
+        }
+        $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'article', 'title' => 'Artikel ' . date('d/m H:i'), 'url' => mb_substr($url, 0, 1000),
+            'niche' => 'article', 'angle' => '', 'target' => 45, 'lang' => 'id', 'account_id' => '', 'files' => [], 'plan' => null, 'builds' => [],
+            'images' => [], 'facts' => null, 'variants' => [], 'article_set' => art_defaults(), 'created_at' => time()];
+        @mkdir(campaign_dir($c['id']), 0777, true);
+        @chmod(campaign_dir($c['id']), 0777);
+        $jid = bin2hex(random_bytes(8));
+        $c['fetch_job'] = $jid;
+        write_campaign($c);
+        write_job(['id' => $jid, 'kind' => 'article_fetch', 'campaign_id' => $c['id'], 'title' => $url,
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
+        spawn_worker($jid);
+        respond(['id' => $c['id']]);
+
+    case 'article_refetch':
+        require_once __DIR__ . '/article_lib.php';
+        $c = read_campaign((string) (input()['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'article') {
+            respond(['error' => 'Artikel tidak ditemukan.'], 404);
+        }
+        if (($j = read_job((string) ($c['fetch_job'] ?? ''))) && in_array($j['status'], ['queued', 'converting'], true)) {
+            respond(['error' => 'Artikel masih dibaca.'], 400);
+        }
+        $jid = bin2hex(random_bytes(8));
+        write_job(['id' => $jid, 'kind' => 'article_fetch', 'campaign_id' => $c['id'], 'title' => $c['url'],
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
+        update_campaign($c['id'], function ($c) use ($jid) {
+            $c['fetch_job'] = $jid;
+            return $c;
+        });
+        spawn_worker($jid);
+        respond(['ok' => true]);
+
+    case 'article_get':
+        require_once __DIR__ . '/article_lib.php';
+        $c = read_campaign((string) ($_GET['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'article') {
+            respond(['error' => 'Artikel tidak ditemukan.'], 404);
+        }
+        $fj = !empty($c['fetch_job']) ? read_job($c['fetch_job']) : null;
+        // Video yang selesai dirakit dijadikan proyek Clip Studio (sekali saja, di dalam kunci)
+        $builds = [];
+        foreach ($c['builds'] ?? [] as $k => $b) {
+            $j = read_job($b['job']);
+            if ($j && $j['status'] === 'done' && empty($b['project_id']) && !empty($j['analysis_id'])) {
+                $c = update_campaign($c['id'], function ($c) use ($k, $j) {
+                    if (empty($c['builds'][$k]['project_id']) && ($an = read_analysis($j['analysis_id']))) {
+                        $c['builds'][$k]['project_id'] = create_project($j['analysis_id'], $an, array_keys($an['clips']));
+                        $c['builds'][$k]['analysis_id'] = $j['analysis_id'];
+                    }
+                    return $c;
+                });
+                $b = $c['builds'][$k];
+            }
+            $v = current(array_filter($c['variants'] ?? [], fn($v) => $v['job'] === $b['job'])) ?: null;
+            $item = null;
+            if (!empty($b['project_id']) && ($pr = read_project($b['project_id'])) && ($it = $pr['items'][0] ?? null)) {
+                $rj = !empty($it['job_id']) ? read_job($it['job_id']) : null;
+                $item = ['iid' => $it['iid'], 'title' => $it['title'], 'hook' => $it['hook_text'], 'caption' => $it['caption'],
+                    'thumb' => $pr['video']['thumbnail'] ?? '', 'render' => $rj['status'] ?? '', 'file' => ($rj['status'] ?? '') === 'done' ? ($rj['file'] ?? '') : ''];
+            }
+            $builds[] = ['job' => $b['job'], 'at' => $b['at'], 'status' => $j['status'] ?? 'error', 'stage' => $j['stage'] ?? '', 'progress' => $j['progress'] ?? 0,
+                'error' => $j['error'] ?? '', 'project_id' => $b['project_id'] ?? '', 'item' => $item, 'variant' => $v];
+        }
+        $imgs = array_map(fn($im) => array_intersect_key($im, array_flip(['id', 'src', 'w', 'h', 'thumb', 'label', 'kind', 'relevant', 'off', 'text_heavy']))
+            + ['parts' => count($im['parts'] ?? [])], $c['images'] ?? []);
+        $music = array_map(fn($m) => ['file' => $m['file'], 'name' => $m['name']], read_music_library());
+        respond(['article' => ['id' => $c['id'], 'title' => $c['title'], 'url' => $c['url'], 'info' => $c['article'] ?? null, 'facts' => $c['facts'],
+            'settings' => art_settings_clean($c['article_set'] ?? [])],
+            'fetch' => $fj ? ['status' => $fj['status'], 'stage' => $fj['stage'] ?? '', 'progress' => $fj['progress'] ?? 0, 'error' => $fj['error'] ?? ''] : null,
+            'images' => $imgs, 'builds' => array_reverse($builds), 'music' => $music, 'voices' => array_keys(HOOK_VOICES),
+            'formats' => array_map(fn($f) => $f[0], ART_FORMATS)]);
+
+    case 'article_update':
+        require_once __DIR__ . '/article_lib.php';
+        $in = input();
+        $c = update_campaign((string) ($in['id'] ?? ''), function ($c) use ($in) {
+            if (($c['kind'] ?? '') !== 'article') {
+                return $c;
+            }
+            if (isset($in['title'])) {
+                $c['title'] = mb_substr(trim((string) $in['title']), 0, 100) ?: $c['title'];
+            }
+            if (isset($in['settings'])) {
+                $c['article_set'] = art_settings_clean($in['settings'], (array) ($c['article_set'] ?? []));
+                $c['lang'] = $c['article_set']['lang'];
+            }
+            if (isset($in['image'])) {
+                foreach ($c['images'] as &$im) {
+                    if ($im['id'] === (string) $in['image']) {
+                        $im['off'] = !empty($in['off']);
+                        if (empty($in['off']) && $im['relevant'] === false) {
+                            $im['relevant'] = true; // user memilih memakai gambar yang dianggap AI tidak relevan
+                        }
+                    }
+                }
+            }
+            return $c;
+        });
+        if (!$c) {
+            respond(['error' => 'Artikel tidak ditemukan.'], 404);
+        }
+        respond(['ok' => true, 'settings' => art_settings_clean($c['article_set'] ?? [])]);
+
+    case 'article_image_upload':
+        require_once __DIR__ . '/article_lib.php';
+        $c = read_campaign((string) ($_POST['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'article') {
+            respond(['error' => 'Artikel tidak ditemukan.'], 404);
+        }
+        $f = $_FILES['file'] ?? null;
+        if (!$f || $f['error'] !== UPLOAD_ERR_OK || $f['size'] > 25 * 1024 * 1024) {
+            respond(['error' => 'Gambar gagal diunggah (maks. 25 MB).'], 400);
+        }
+        $im = art_store_image($c['id'], (string) file_get_contents($f['tmp_name']), 'upload');
+        if (!$im) {
+            respond(['error' => 'File bukan gambar atau terlalu kecil (minimal 280 px).'], 400);
+        }
+        update_campaign($c['id'], function ($c) use ($im) {
+            if (!in_array($im['id'], array_column($c['images'], 'id'), true)) {
+                $c['images'][] = $im;
+            }
+            return $c;
+        });
+        respond(['ok' => true]);
+
+    case 'article_image_delete':
+        require_once __DIR__ . '/article_lib.php';
+        $in = input();
+        $c = update_campaign((string) ($in['id'] ?? ''), function ($c) use ($in) {
+            if (($c['kind'] ?? '') === 'article') {
+                $c['images'] = array_values(array_filter($c['images'], fn($im) => !($im['id'] === (string) ($in['image'] ?? '') && $im['src'] === 'upload')));
+            }
+            return $c;
+        });
+        respond(['ok' => (bool) $c]);
+
+    case 'article_build':
+        require_once __DIR__ . '/article_lib.php';
+        $c = read_campaign((string) (input()['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'article') {
+            respond(['error' => 'Artikel tidak ditemukan.'], 404);
+        }
+        if (empty($c['facts'])) {
+            respond(['error' => 'Artikel belum selesai dibaca.'], 400);
+        }
+        if (!array_filter($c['images'] ?? [], fn($im) => $im['relevant'] !== false && empty($im['off']))) {
+            respond(['error' => 'Tidak ada gambar yang bisa dipakai. Unggah minimal satu gambar produk.'], 400);
+        }
+        foreach ($c['builds'] ?? [] as $b) {
+            if (($j = read_job($b['job'])) && in_array($j['status'], ['queued', 'converting'], true)) {
+                respond(['error' => 'Video sebelumnya masih dibuat. Tunggu selesai dulu.'], 400);
+            }
+        }
+        $jid = bin2hex(random_bytes(8));
+        write_job(['id' => $jid, 'kind' => 'article_build', 'campaign_id' => $c['id'], 'title' => $c['title'],
+            'status' => 'queued', 'stage' => 'Menunggu…', 'progress' => 0, 'created_at' => time(), 'updated_at' => time()]);
+        update_campaign($c['id'], function ($c) use ($jid) {
+            $c['builds'][] = ['job' => $jid, 'at' => time()];
+            return $c;
+        });
+        spawn_worker($jid);
+        respond(['ok' => true]);
+
+    case 'article_delete':
+        require_once __DIR__ . '/article_lib.php';
+        $c = read_campaign((string) (input()['id'] ?? ''));
+        if (!$c || ($c['kind'] ?? '') !== 'article') {
+            respond(['error' => 'Artikel tidak ditemukan.'], 404);
+        }
+        if (campaign_busy($c)) {
+            respond(['error' => 'Artikel sedang dibaca / video sedang dibuat. Tunggu selesai dulu sebelum menghapus.'], 409);
+        }
+        rrmdir(campaign_dir($c['id']));
+        // Thumbnail gambar artikel dihapus; thumbnail room (room_*.jpg) tetap dipakai proyek di Clip Studio
+        foreach (glob(CAMPAIGN_PUB . '/' . $c['id'] . '/img_*.jpg') ?: [] as $f) {
+            @unlink($f);
+        }
+        @unlink(campaign_path($c['id']));
+        @unlink(CAMPAIGN_DIR . "/{$c['id']}.lock");
+        respond(['ok' => true]);
+
     case 'campaign_list':
         require_once __DIR__ . '/campaign_lib.php';
         $list = [];
         foreach (glob(CAMPAIGN_DIR . '/*.json') ?: [] as $f) {
             $c = json_decode((string) file_get_contents($f), true);
-            if (!is_array($c) || empty($c['id'])) {
-                continue;
+            if (!is_array($c) || empty($c['id']) || in_array($c['kind'] ?? '', ['film', 'article'], true)) {
+                continue; // Clip film punya halaman sendiri (film.php)
             }
             $first = $c['files'] ? read_cfile($c['id'], $c['files'][0]) : null;
             $list[] = ['id' => $c['id'], 'title' => $c['title'], 'niche' => $c['niche'], 'angle' => $c['angle'], 'files' => count($c['files']),
@@ -3011,8 +5059,18 @@ switch ($action) {
                 respond(['error' => 'Format harus video: ' . strtoupper(implode(', ', CAMPAIGN_EXTS)) . '.'], 400);
             }
             $fid = bin2hex(random_bytes(4));
+            // Clip film: peran file (main = suara, hook = pembuka, clip = visual). Main & hook hanya satu: file lama diganti
+            $role = ($c['kind'] ?? '') === 'film' && in_array($_POST['role'] ?? '', ['main', 'hook', 'clip'], true) ? $_POST['role'] : '';
+            if ($role === 'main' || $role === 'hook') {
+                foreach ($c['files'] as $old) {
+                    $of = read_cfile($cid, $old);
+                    if ($of && ($of['role'] ?? '') === $role) {
+                        campaign_remove_file($cid, $of);
+                    }
+                }
+            }
             write_cfile($cid, ['fid' => $fid, 'name' => $name, 'ext' => $ext, 'size' => (int) ($_POST['size'] ?? 0), 'status' => 'uploading',
-                'stage' => 'Mengunggah…', 'added_at' => time()]);
+                'stage' => 'Mengunggah…', 'added_at' => time()] + ($role !== '' ? ['role' => $role] : []));
             update_campaign($cid, function ($c) use ($fid) {
                 $c['files'][] = $fid;
                 return $c;
@@ -3063,24 +5121,7 @@ switch ($action) {
         if (!$f) {
             respond(['error' => 'File bahan tidak ditemukan.'], 404);
         }
-        if (!empty($f['job']) && ($j = read_job($f['job'])) && in_array($j['status'], ['queued', 'converting'], true)) {
-            touch(JOBS_DIR . "/{$j['id']}.cancel");
-            @chmod(JOBS_DIR . "/{$j['id']}.cancel", 0666);
-        }
-        @unlink(cfile_media($cid, $f));
-        @unlink(campaign_dir($cid) . "/{$f['fid']}.part");
-        @unlink(campaign_dir($cid) . "/{$f['fid']}.json");
-        foreach (glob(CAMPAIGN_PUB . "/$cid/{$f['fid']}*.{jpg,mp4}", GLOB_BRACE) ?: [] as $t) {
-            @unlink($t);
-        }
-        $c = update_campaign($cid, function ($c) use ($f) {
-            $c['files'] = array_values(array_diff($c['files'], [$f['fid']]));
-            if (!empty($c['plan']['segments'])) {
-                $c['plan']['segments'] = array_values(array_filter($c['plan']['segments'], fn($s) => $s['fid'] !== $f['fid']));
-            }
-            return $c;
-        });
-        respond(['campaign' => $c]);
+        respond(['campaign' => campaign_remove_file($cid, $f)]);
 
     case 'campaign_plan':
         // AI menyusun clip dari adegan semua bahan sesuai angle — di latar belakang (worker), karena bisa lama
@@ -3172,7 +5213,8 @@ switch ($action) {
         $jobs = [];
         foreach (glob(JOBS_DIR . '/*.json') as $file) {
             $job = json_decode((string) file_get_contents($file), true);
-            if (is_array($job)) {
+            // Unggahan sendiri (video user yang dijadwalkan dari halaman akun) bukan room clip: tidak tampil di daftar room / riwayat
+            if (is_array($job) && empty($job['own'])) {
                 $jobs[] = $job;
             }
         }

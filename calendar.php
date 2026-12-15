@@ -111,6 +111,7 @@ ensure_dirs();
   /* Detail: jam rekomendasi untuk tanggal terpilih */
   .dtype { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .ovr { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .sec-t span { font-weight: 600; letter-spacing: 0; text-transform: none; }
   .sec-t { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .rec { margin-bottom: 10px; }
   .rec-acc { display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; font-size: 12.5px; font-weight: 700; }
@@ -137,6 +138,60 @@ ensure_dirs();
   .seg button { height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
   .seg button:hover { color: var(--text); }
   .seg button.on { background: var(--surface-3); color: #fff; box-shadow: inset 0 0 0 1px var(--border-strong); }
+  /* Jadwal posting Repliz */
+  .day .sch { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; color: var(--accent-fg); background: rgba(30, 112, 240, .16);
+    padding: 1px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .day .sch .i { width: 10px; height: 10px; }
+  .day .badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .day.has-sch { border-color: rgba(30, 112, 240, .35); }
+  .slotr .st.sch { background: rgba(30, 112, 240, .16); color: var(--accent-fg); }
+  .posts { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
+  .post { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px;
+    background: var(--surface-2); color: inherit; text-decoration: none; }
+  a.post:hover { background: var(--surface-3); }
+  .post .tm { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .post .tt { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .post .ac { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .post .ac .pfi { width: 12px; height: 12px; }
+  .post .ps { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: rgba(30, 112, 240, .16); color: var(--accent-fg); }
+  .post .ps.posted { background: var(--ok-soft); color: var(--ok); }
+  .post .ps.process { background: rgba(245, 166, 35, .15); color: #f5c06b; }
+  .post .ps.error { background: rgba(229, 72, 77, .14); color: #ff9d9d; }
+  .post.error { opacity: .6; }
+  .posts .fail { font: inherit; font-size: 11.5px; color: var(--muted); background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; }
+  .nextc .sq { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12px; color: var(--accent-fg); font-weight: 600; }
+  .nextc .sq .i, .pill .i { width: 12px; height: 12px; }
+  /* Modal posting per hari */
+  .pm-card { max-width: 880px; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .pm-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 22px 14px; border-bottom: 1px solid var(--border); }
+  .pm-head h3 { margin: 0; font-size: 17px; }
+  .pm-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+  .pm-head .grow { flex: 1; min-width: 0; }
+  .pm-body { overflow-y: auto; padding: 18px 22px 22px; }
+  .pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  .pm-it { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); overflow: hidden; }
+  .pm-it.error { opacity: .55; }
+  .pm-scr { position: relative; aspect-ratio: 9 / 16; background: #000; cursor: pointer; }
+  .pm-scr img, .pm-scr video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pm-scr video:fullscreen { object-fit: contain; }
+  .pm-scr .play { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: grid; place-items: center;
+    border-radius: 50%; background: rgba(255, 255, 255, .2); backdrop-filter: blur(6px); color: #fff; }
+  .pm-scr .play .i { width: 19px; height: 19px; margin-left: 2px; }
+  .pm-scr.playing .play, .pm-scr.playing .tm { display: none; }
+  .pm-scr .tm { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 8px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pm-scr .none { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font-size: 12px; color: var(--muted); background: var(--surface-3); }
+  .pm-bd { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .pm-t { font-size: 13px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pm-c { font-size: 11.5px; line-height: 1.4; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pm-acc { display: flex; align-items: center; gap: 6px; font-size: 11.5px; min-width: 0; }
+  .pm-acc span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+  .pm-acc .pfi { width: 13px; height: 13px; color: var(--text-2); }
+  .pm-acc .ps { flex: none; font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(30, 112, 240, .16); color: var(--accent-fg); }
+  .pm-acc .ps.posted { background: var(--ok-soft); color: var(--ok); }
+  .pm-acc .ps.process { background: rgba(245, 166, 35, .15); color: #f5c06b; }
+  .pm-acc .ps.error { background: rgba(229, 72, 77, .14); color: #ff9d9d; }
+  .pm-bd .btn { margin-top: auto; }
+  .pm-empty { padding: 36px 12px; text-align: center; font-size: 13px; color: var(--muted); }
   .ups-day { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 13px; font-weight: 700; }
   .ups-day:first-of-type { margin-top: 0; }
   .ups-day small { color: var(--muted); font-weight: 500; }
@@ -238,12 +293,18 @@ const today = ymd(new Date());
 const thumb = c => `api.php?action=frame&id=${c.analysis_id}&t=${Math.round((c.start + c.end) / 2 * 10) / 10}`;
 
 let month = /^\d{4}-\d{2}$/.test(new URLSearchParams(location.search).get('month') || '') ? new URLSearchParams(location.search).get('month') : today.slice(0, 7);
+// Jadwal posting Repliz per tanggal (yang gagal tidak dihitung sebagai terjadwal)
+const RPZ_ST = { queued: 'Antri kirim', scheduled: 'Terjadwal', process: 'Sedang tayang', posted: 'Tayang', error: 'Gagal' };
+const RPZ_PF = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', facebook: 'Facebook' };
+const postsOn = d => (data.posts || []).filter(p => p.date === d);
+const liveOn = d => postsOn(d).filter(p => p.status !== 'error');
+let showFail = false;
 let data = null, sel = null, accFilter = store.get('cal-account') ?? 'all';
 const accOf = c => (data.accounts || []).find(a => a.id === c.account_id);
 const avatar = a => accAvatar(a);
 
 async function load() {
-  history.replaceState(null, '', month === today.slice(0, 7) ? 'calendar.php' : `calendar.php?month=${month}`);
+  history.replaceState(null, '', month === today.slice(0, 7) ? 'calendar' : `calendar?month=${month}`);
   $('title').textContent = parse(month).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
   $('days').innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="spin"></span></div>';
   try { data = await api('upload_calendar', null, `&month=${month}`); data.accounts = []; accFilter = 'all'; } // fitur akun dihapus: semua clip, jam rekomendasi umum
@@ -270,7 +331,8 @@ function render() {
   const days = Object.keys(by).length;
   $('stats').innerHTML = `<span class="pill ok">${clips.length} clip diupload</span><span class="pill">${days} hari aktif</span>
     ${clips.length ? `<span class="pill">rata-rata ${(clips.length / days).toFixed(1).replace('.', ',')} clip/hari aktif</span>` : ''}
-    <span class="pill">${data.total} clip sepanjang waktu</span>`;
+    <span class="pill">${data.total} clip sepanjang waktu</span>
+    ${data.repliz ? `<span class="pill" title="Semua posting di akun Repliz bulan ini — dari laptop ini, anggota tim lain, dan dasbor Repliz">${ic('calendar')} ${(data.posts || []).filter(p => p.date.startsWith(month) && p.status !== 'error').length} posting Repliz</span>` : ''}`;
 
   // 6 baris x 7 hari, dimulai Senin sebelum/tanggal 1
   const first = parse(month), start = new Date(first);
@@ -283,9 +345,10 @@ function render() {
     const di = dayInfo(key, data.holidays, data.overrides);
     const dcls = di.kind === 'custom' ? (di.libur ? 'custom-libur' : 'custom-kerja') : { holiday: 'hol', cuti: 'cuti', weekend: 'wknd' }[di.kind] || '';
     const hname = di.kind === 'custom' ? di.label : di.holiday ? di.holiday.name : '';
-    cells.push(`<button class="day ${dcls} ${out ? 'out' : ''} ${key === today ? 'today' : ''} ${key === sel ? 'sel' : ''} ${list.length ? 'has' : ''}" data-d="${key}"
-        ${out ? 'tabindex="-1"' : ''} aria-label="${d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}, ${list.length} clip">
-      <span class="top"><span class="num">${d.getDate()}</span>${list.length ? `<span class="cnt">${list.length} clip</span>` : ''}</span>
+    const sch = liveOn(key).filter(p => p.status !== 'posted').length;
+    cells.push(`<button class="day ${dcls} ${out ? 'out' : ''} ${key === today ? 'today' : ''} ${key === sel ? 'sel' : ''} ${list.length ? 'has' : ''} ${sch ? 'has-sch' : ''}" data-d="${key}"
+        ${out ? 'tabindex="-1"' : ''} aria-label="${d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}, ${list.length} clip${sch ? `, ${sch} posting terjadwal` : ''}">
+      <span class="top"><span class="num">${d.getDate()}</span><span class="badges">${sch ? `<span class="sch" title="${sch} posting terjadwal di Repliz">${ic('calendar')}${sch}</span>` : ''}${list.length ? `<span class="cnt">${list.length} clip</span>` : ''}</span></span>
       ${list.length ? `<span class="thumbs">${list.slice(0, 4).map(c => `<img src="${thumb(c)}" alt="" loading="lazy"${accOf(c) ? ` style="box-shadow:0 0 0 1.5px ${esc(accOf(c).color)}"` : ''}>`).join('')}
         ${list.length > 4 ? `<span class="more">+${list.length - 4}</span>` : ''}</span>` : ''}
       ${hname ? `<span class="hname" title="${esc(hname)}">${esc(hname)}</span>` : ''}
@@ -294,7 +357,7 @@ function render() {
   $('days').innerHTML = cells.join('');
   const src = data.holiday_source || {};
   $('legend').innerHTML = `<span><i style="background:rgba(229,72,77,.55)"></i>Libur nasional</span><span><i style="background:rgba(245,166,35,.55)"></i>Cuti bersama</span>
-    <span><i style="background:#ff8b8b"></i>Akhir pekan</span><span><i style="border:1px dashed var(--muted)"></i>Ditandai manual</span>
+    <span><i style="background:#ff8b8b"></i>Akhir pekan</span><span><i style="border:1px dashed var(--muted)"></i>Ditandai manual</span>${data.repliz ? '<span><i style="background:rgba(30,112,240,.6)"></i>Terjadwal di Repliz</span>' : ''}
     <span class="src" title="Libur nasional & cuti bersama mengikuti SKB pemerintah">${src.online ? `Data libur diperbarui ${new Date(src.fetched_at * 1000).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}` : 'Data libur bawaan (offline)'}</span>`;
   renderDetail(by[sel] || []);
   renderToday();
@@ -346,6 +409,7 @@ function renderToday() {
       ? `<div class="k">${live ? 'Sekarang waktunya upload' : 'Jam upload berikutnya'}</div><div class="v">${fmtSlot(next.time)}</div>
          <div class="w">${esc(next.label)}${live ? '' : ` · dalam ${inMin(next.min - m)}`}</div>`
       : `<div class="k">Slot hari ini sudah lewat</div><div class="w">Lanjut besok. Cek jadwalnya di tanggal besok.</div>`}
+      ${next && liveOn(today).some(p => Math.abs(toMin(p.time) - next.min) <= 10) ? `<div class="sq">${ic('calendar')} ${liveOn(today).filter(p => Math.abs(toMin(p.time) - next.min) <= 10).length} posting Repliz di jam ini</div>` : ''}
       <div class="rd">${ready ? `${ready} clip siap upload` : 'Belum ada clip yang siap upload'}</div>
       ${'Notification' in window && Notification.permission !== 'granted'
         ? `<button class="btn sm" id="notif-on" ${Notification.permission === 'denied' ? 'disabled title="Notifikasi diblokir di pengaturan browser"' : ''}>${ic('calendar')} Aktifkan notifikasi</button>` : ''}
@@ -362,13 +426,15 @@ document.addEventListener('click', async e => {
 function renderDetail(list) {
   const label = parse(sel).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const info = dayInfo(sel, data.holidays, data.overrides), ov = data.overrides[sel];
+  const dayPosts = liveOn(sel);
+  const atSlot = s => dayPosts.filter(p => Math.abs(toMin(p.time) - s.min) <= 10).length;
   const rec = recAccounts().map(a => {
     const sl = uploadSlots(info, a);
     return `<div class="rec-acc">${a ? accAvatar(a) + esc(a.name) : 'Rekomendasi umum'}<small>${SLOT_KIND_NAME[nicheKind(a)]}</small></div>`
       + sl.map(s => { const st = slotState(sel, s);
         return `<div class="slotr ${st === 'done' ? 'past' : ''}"><span class="tm">${fmtSlot(s.time)}</span>
           <div style="min-width:0"><div class="nm">${esc(s.label)} ${stars(s.strength)}</div><div class="why">${esc(s.why)}</div></div>
-          ${st === 'live' ? '<span class="st live">Sekarang</span>' : st === 'next' ? '<span class="st next">Nanti</span>' : st === 'done' && sel === today ? '<span class="st done">Lewat</span>' : '<span></span>'}</div>`; }).join('');
+          ${atSlot(s) ? `<span class="st sch" title="Sudah ada posting Repliz di jam ini">${atSlot(s)} terjadwal</span>` : st === 'live' ? '<span class="st live">Sekarang</span>' : st === 'next' ? '<span class="st next">Nanti</span>' : st === 'done' && sel === today ? '<span class="st done">Lewat</span>' : '<span></span>'}</div>`; }).join('');
   }).join('');
   $('detail').innerHTML = `<h2>${label}</h2>
     <div class="dtype"><span class="chip ${info.kind}">${esc(info.label)}</span>${info.holiday ? `<span class="muted small">${esc(info.holiday.name)}</span>` : ''}</div>
@@ -376,9 +442,75 @@ function renderDetail(list) {
       ${!info.libur ? `<button class="btn sm ghost" data-ov="libur" title="Mis. cuti pribadi atau libur daerah">Tandai libur</button>` : ''}
       ${info.libur ? `<button class="btn sm ghost" data-ov="kerja" title="Mis. tetap masuk kerja di hari ini">Tandai hari kerja</button>` : ''}</div>
     <div class="rec"><div class="sec-t">Jam upload rekomendasi</div>${rec}</div>
+    ${data.repliz ? `<div class="sec-t">Jadwal Repliz<span>${dayPosts.length} posting</span></div>${postsHtml()}${postsOn(sel).length ? '<button class="btn sm ghost" data-pm style="width:100%;margin:-6px 0 14px">Lihat preview postingan</button>' : ''}` : ''}
     <div class="sec-t">Diupload</div>
     <div class="up-sum">${list.length ? `<span><b>${list.length} clip</b> diupload di tanggal ini</span>` : '<span>Belum ada upload di tanggal ini</span>'}<a href="#ups">Lihat ↓</a></div>`;
   renderUploads();
+}
+
+// Modal: preview postingan Repliz di satu tanggal. Posting clip yang sama di jam yang sama (beda platform) digabung jadi satu kartu.
+function openDayPosts(date) {
+  const all = postsOn(date), dayLabel = parse(date).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const groups = [];
+  for (const p of all) {
+    const k = (p.job || p.title) + '|' + p.at;
+    const g = groups.find(x => x.k === k);
+    g ? g.list.push(p) : groups.push({ k, p, list: [p] });
+  }
+  const ok = groups.filter(g => g.list.some(p => p.status !== 'error')), fail = groups.length - ok.length;
+  const card = ({ p, list }) => {
+    const img = p.aid ? `<img src="${thumb({ analysis_id: p.aid, start: p.start, end: p.end })}" alt="" loading="lazy">`
+      : p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="none">Posting tim / Repliz<br>(tanpa pratinjau)</div>';
+    // Sumber video pratinjau: file clip lokal, atau media yang tersimpan di Repliz
+    const src = p.file ? `downloads/${encodeURIComponent(p.file)}?v=${p.job}` : p.media || '';
+    const errOnly = list.every(x => x.status === 'error');
+    // Caption tanpa judul yang diulang di baris pertama
+    const cap = (p.caption || '').startsWith(p.title) ? p.caption.slice(p.title.length).trim() : (p.caption || '');
+    return `<div class="pm-it${errOnly ? ' error' : ''}">
+      <div class="pm-scr" ${src ? `data-pv="${esc(src)}"` : ''}>${img}${src ? `<span class="play">${ic('play')}</span>` : ''}<span class="tm">${p.time.replace(':', '.')}</span></div>
+      <div class="pm-bd"><div class="pm-t" title="${esc(p.title)}">${esc(p.title)}</div>
+        ${cap ? `<div class="pm-c" title="${esc(cap)}">${esc(cap)}</div>` : ''}
+        ${list.map(x => `<div class="pm-acc" ${x.error ? `title="${esc(x.error)}"` : ''}>${pfIcon(x.platform)}<span>${esc(x.account)}</span><em class="ps ${x.status}">${RPZ_ST[x.status] || x.status}</em></div>`).join('')}
+        ${p.pid ? `<a class="btn sm ghost" href="studio.php?id=${esc(p.pid)}">Buka di Clip Studio</a>` : p.url ? `<a class="btn sm ghost" href="${esc(p.url)}" target="_blank" rel="noopener">Lihat posting</a>` : ''}</div></div>`;
+  };
+  const m = document.createElement('div');
+  m.className = 'np-modal';
+  m.innerHTML = `<div class="np-card pm-card" role="dialog" aria-modal="true" aria-label="Posting ${esc(dayLabel)}">
+    <div class="pm-head"><div class="grow"><h3>${dayLabel}</h3>
+      <p>${ok.length ? `${ok.length} clip · ${all.filter(p => p.status !== 'error').length} posting terjadwal di Repliz` : 'Belum ada posting terjadwal'}${fail ? ` · ${fail} gagal / dihapus` : ''}</p></div>
+      <button type="button" class="np-x" data-close aria-label="Tutup">${ic('x')}</button></div>
+    <div class="pm-body">${groups.length ? `<div class="pm-grid">${ok.concat(groups.filter(g => !ok.includes(g))).map(card).join('')}</div>`
+      : `<div class="pm-empty">Belum ada posting di tanggal ini.<br>Jadwalkan dari Clip Studio → <b>Jadwalkan post</b>.</div>`}</div></div>`;
+  document.body.appendChild(m);
+  requestAnimationFrame(() => m.classList.add('show'));
+  const close = () => { m.querySelectorAll('video').forEach(v => v.pause()); m.classList.remove('show'); setTimeout(() => m.remove(), 200); document.removeEventListener('keydown', esc_); };
+  const esc_ = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc_);
+  m.addEventListener('click', e => {
+    if (e.target === m || e.target.closest('[data-close]')) return close();
+    const s = e.target.closest('[data-pv]');
+    if (s && !s.classList.contains('playing')) {
+      m.querySelectorAll('.pm-scr.playing video').forEach(v => v.pause());
+      s.classList.add('playing');
+      s.querySelector('img')?.remove();
+      s.insertAdjacentHTML('afterbegin', `<video src="${esc(s.dataset.pv)}" controls autoplay playsinline></video>`);
+    }
+  });
+}
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+function postsHtml() {
+  const all = postsOn(sel), ok = all.filter(p => p.status !== 'error'), fail = all.length - ok.length;
+  const row = p => {
+    const tag = p.pid ? `a class="post ${p.status}" href="studio.php?id=${esc(p.pid)}" title="Buka di Clip Studio"` : p.url ? `a class="post ${p.status}" href="${esc(p.url)}" target="_blank" rel="noopener" title="Lihat posting"` : `div class="post ${p.status}" title="Dijadwalkan anggota tim lain atau dari dasbor Repliz"`;
+    return `<${tag}><span class="tm">${p.time.replace(':', '.')}</span>
+      <div style="min-width:0"><div class="tt">${esc(p.title)}</div>
+        <div class="ac">${pfIcon(p.platform)}${esc(RPZ_PF[p.platform] || 'Repliz')} · ${esc(p.account)}${p.source === 'repliz' ? ' · tim' : ''}</div></div>
+      <span class="ps ${p.status}" ${p.error ? `title="${esc(p.error)}"` : ''}>${RPZ_ST[p.status] || p.status}</span></${p.pid || p.url ? 'a' : 'div'}>`;
+  };
+  if (!all.length) return `<div class="posts"><div class="muted small">Belum ada posting terjadwal. Jadwalkan dari Clip Studio → Jadwalkan.</div></div>`;
+  return `<div class="posts">${ok.map(row).join('') || '<div class="muted small">Tidak ada posting aktif.</div>'}
+    ${fail ? (showFail ? all.filter(p => p.status === 'error').map(row).join('') + '<button class="fail" data-fail>Sembunyikan yang gagal</button>'
+      : `<button class="fail" data-fail>+ ${fail} jadwal gagal / dihapus</button>`) : ''}</div>`;
 }
 
 /* ---------- Video yang sudah diupload (bagian di bawah kalender) ---------- */
@@ -438,8 +570,11 @@ $('days').onclick = e => {
   sel = b.dataset.d;
   if (sel.slice(0, 7) !== month) { month = sel.slice(0, 7); return load(); } // klik tanggal bulan sebelah: pindah bulan
   render();
+  if (data.repliz && postsOn(sel).length) openDayPosts(sel);
 };
 $('detail').addEventListener('click', async e => {
+  if (e.target.closest('[data-fail]')) { showFail = !showFail; return render(); }
+  if (e.target.closest('[data-pm]')) return openDayPosts(sel);
   const b = e.target.closest('[data-ov]');
   if (!b) return;
   b.disabled = true;
@@ -463,6 +598,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' && e.altKey) shift(1);
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
 load();
 </script>
 </body>

@@ -131,6 +131,72 @@ def click():
     return fade(out, 0.0002, 0.01)
 
 
+def shutter():
+    """Kamera shutter (DSLR): dua klik mekanis (tirai buka & tutup) + dentum cermin pendek."""
+    n = int(0.26 * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for at, amp in ((0.0, 1.0), (0.072, 0.8)):
+        i = int(at * SR)
+        tt = t[:n - i]
+        hit = band(n - i, 1800, 9000) * np.exp(-tt / 0.006) + band(n - i, 300, 1500) * np.exp(-tt / 0.012) * 0.6
+        hit += np.sin(2 * np.pi * 160 * tt) * np.exp(-tt / 0.02) * 0.5
+        out[i:] += hit * amp
+    out += grains(n, 400, 3000, 9000, dec=(0.0005, 0.0015), amp=(0.05, 0.2)) * np.exp(-t / 0.08)
+    return fade(out, 0.0002, 0.02)
+
+
+def whip():
+    return fade(sweep_noise(0.24, 1600, 7500, 2200, 0.4), 0.002, 0.03)
+
+
+def riser():
+    """Riser: noise & nada naik menegang lalu berhenti tiba-tiba (pas sebelum potongan)."""
+    n = int(1.4 * SR)
+    t = np.arange(n) / SR
+    f = 180 * (8 ** (t / t[-1]))
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.35 + np.sin(2 * np.pi * np.cumsum(f * 1.5) / SR) * 0.2
+    noise = sweep_noise(1.4, 400, 3000, 9000, 0.7)[:n]
+    env = (t / t[-1]) ** 2.2
+    return fade((tone + noise) * env, 0.01, 0.006)
+
+
+def impact():
+    """Impact sinematik: retakan tajam + dentum bass pendek."""
+    n = int(1.0 * SR)
+    t = np.arange(n) / SR
+    f = 75 * np.exp(-t / 0.25) + 42
+    out = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.32)
+    out += band(n, 1500, 10000) * np.exp(-t / 0.015) * 0.9
+    out += band(n, 80, 900) * np.exp(-t / 0.08) * 0.5
+    return fade(out, 0.0005, 0.12)
+
+
+def glitch():
+    """Glitch digital: potongan nada kotak & noise acak yang terputus-putus."""
+    n = int(0.42 * SR)
+    out = np.zeros(n)
+    pos = 0
+    while pos < n:
+        ln = int(SR * rng.uniform(0.012, 0.05))
+        seg = np.arange(min(ln, n - pos)) / SR
+        kind = rng.integers(0, 3)
+        if kind == 0:
+            x = np.sign(np.sin(2 * np.pi * rng.uniform(200, 2400) * seg))
+        elif kind == 1:
+            x = band(len(seg) + 64, 800, 12000)[:len(seg)]
+        else:
+            x = np.zeros(len(seg))
+        out[pos:pos + len(seg)] = x * rng.uniform(0.3, 1.0)
+        pos += len(seg)
+    return fade(np.round(out * 6) / 6, 0.001, 0.02)
+
+
+def whoosh_rev():
+    """Whoosh terbalik: menguat ke arah potongan (cocok jatuh tepat di sambungan)."""
+    return fade(sweep_noise(0.8, 500, 2200, 400)[::-1], 0.01, 0.006)
+
+
 SOUNDS = [
     ('paper_rip', 'Kertas robek', paper_rip),
     ('paper_crumple', 'Kertas diremas', paper_crumple),
@@ -140,6 +206,12 @@ SOUNDS = [
     ('ding', 'Ding', ding),
     ('boom', 'Boom', boom),
     ('click', 'Klik', click),
+    ('camera_shutter', 'Kamera shutter', shutter),
+    ('whip', 'Whip cepat', whip),
+    ('riser', 'Riser', riser),
+    ('impact', 'Impact', impact),
+    ('glitch', 'Glitch', glitch),
+    ('whoosh_rev', 'Whoosh terbalik', whoosh_rev),
 ]
 
 

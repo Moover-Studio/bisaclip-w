@@ -211,6 +211,18 @@ if (-not (Test-Path "$Bin\deno.exe")) {
 }
 Ok ('deno ' + ((& "$Bin\deno.exe" --version | Select-Object -First 1) -replace '^deno\s+', ''))
 
+# rclone untuk "Kirim ke Drive" (upload clip langsung ke Google Drive). Gagal = fitur Drive saja yang belum bisa dipakai.
+$Rclone = "$App\tools\rclone.exe"
+if (-not (Test-Path $Rclone)) {
+    if ((Fetch 'https://downloads.rclone.org/rclone-current-windows-amd64.zip' "$Tmp\rclone.zip" -Quiet)) {
+        Expand-Archive -Force "$Tmp\rclone.zip" "$Tmp\rclone"
+        $rc = Get-ChildItem "$Tmp\rclone" -Recurse -Filter rclone.exe | Select-Object -First 1
+        if ($rc) { Copy-Item $rc.FullName $Rclone -Force }
+    }
+}
+if (Test-Path $Rclone) { Ok ('rclone ' + ((& $Rclone version | Select-Object -First 1) -replace '^rclone\s+', '')) }
+else { Warn 'rclone belum terpasang (fitur Kirim ke Drive belum bisa dipakai). Jalankan installer ini lagi nanti.' }
+
 # ---------- 6. whisper.cpp (transkrip subtitle) ----------
 Say 'Memasang whisper (transkrip)...'
 # Versi dikunci: rilis whisper.cpp terbaru kadang tidak menyertakan file Windows (dan nama filenya pernah berganti)
@@ -328,6 +340,12 @@ if ($Lib) {
     Ok 'Library tim dilewati (update): musik, SFX & preset di laptop ini tetap'
 } else {
     Warn 'File bisaclip-library.tar.gz tidak ditemukan (Downloads / Desktop): musik, SFX & preset mulai kosong, API key Gemini diisi di Pengaturan.'
+}
+
+# Brand kit tim (folder brandkit\ ikut kode aplikasi). Aplikasi juga memasangnya sendiri saat menu Brand kit / editor dibuka.
+if (Test-Path "$App\brandkit\brandkit.json") {
+    & $Php "$App\install\merge-brandkit.php" $App
+    if ($LASTEXITCODE -eq 0) { Ok 'Brand kit tim terpasang' } else { Warn 'Brand kit belum terpasang dari sini; aplikasi memasangnya otomatis saat dibuka.' }
 }
 
 # Pemasangan pertama: kompresi H.264 (HEVC butuh codec tambahan di Windows)

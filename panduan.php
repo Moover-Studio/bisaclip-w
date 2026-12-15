@@ -112,8 +112,8 @@ require_local();
         <p>Editor timeline untuk menyusun video sendiri dari footage, gambar, musik, teks, dan transisi.</p><span class="go">Buka editor <?= icon('arrow-right') ?></span></a>
       <a class="feat" href="campaign.php"><span class="ic"><?= icon('film') ?></span><b>Clip dari footage sendiri</b>
         <p>Unggah footage dari komputer, tulis angle kontennya, AI memilih adegan yang cocok dan menyusunnya lengkap dengan hook.</p><span class="go">Buka campaign <?= icon('arrow-right') ?></span></a>
-      <a class="feat" href="index.php"><span class="ic"><?= icon('download') ?></span><b>Unduh asset</b>
-        <p>Unduh video atau audio YouTube dengan kualitas maksimal, tanpa membuat clip.</p><span class="go">Mulai dari Beranda <?= icon('arrow-right') ?></span></a>
+      <a class="feat" href="index.php"><span class="ic"><?= icon('download') ?></span><b>Download postingan</b>
+        <p>Download video, audio, foto, atau carousel dari YouTube, TikTok, dan Instagram dengan kualitas maksimal, tanpa membuat clip.</p><span class="go">Mulai dari Beranda <?= icon('arrow-right') ?></span></a>
       <a class="feat" href="calendar.php"><span class="ic"><?= icon('calendar') ?></span><b>Kalender upload</b>
         <p>Jadwal jam upload terbaik tiap hari, mengikuti hari kerja, libur nasional, dan cuti bersama.</p><span class="go">Lihat kalender <?= icon('arrow-right') ?></span></a>
       <a class="feat" href="settings.php"><span class="ic"><?= icon('settings') ?></span><b>Pengaturan</b>

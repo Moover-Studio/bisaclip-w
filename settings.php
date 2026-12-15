@@ -2,7 +2,7 @@
 require __DIR__ . '/config.php';
 require_local();
 ensure_dirs();
-$tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] : 'storage';
+$tab = in_array($_GET['tab'] ?? '', ['compress', 'keys', 'export', 'drive'], true) ? $_GET['tab'] : 'storage';
 ?>
 <!doctype html>
 <html lang="id">
@@ -21,6 +21,46 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] :
   .head p, .sec p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
   .sec { margin-top: 18px; padding: 20px; }
   .sec h2 { font-size: 16px; margin: 0 0 4px; }
+  .ex-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+  .ex-grid > div { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+  .ex-grid small { display: block; font-size: 11.5px; color: var(--muted); }
+  .ex-grid b { display: block; margin-top: 3px; font-size: 15px; }
+  .ex-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+  /* Google Drive */
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; }
+  /* Semua pilihan aktif/nonaktif tampil sebagai toggle; menyala biru (gradasi) saat aktif */
+  .switch input { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 36px; height: 20px; margin: 0;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--surface-3); cursor: pointer; transition: background .2s, box-shadow .2s; }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; box-shadow: none; transition: transform .2s; }
+  .switch input:checked { background: var(--grad); border-color: transparent; box-shadow: none; }
+  .switch input:checked::after { transform: translateX(16px); }
+  .switch input:disabled { opacity: .5; cursor: default; }
+  .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dv-acct { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); }
+  .dv-acct .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dv-acct .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+  .dv-acct .tx { flex: 1; min-width: 180px; }
+  .dv-acct .tx b { display: block; font-size: 14px; }
+  .dv-acct .tx small { display: block; font-size: 12px; color: var(--muted); }
+  .dv-acct .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dv-acct code { font-size: 11.5px; }
+  .dv-up { margin: -6px 0 16px; padding: 12px 14px; border-radius: 12px; background: rgba(30, 112, 240, .1); border: 1px solid rgba(30, 112, 240, .3); font-size: 12.5px; }
+  .dv-up.err { background: rgba(229, 72, 77, .08); border-color: rgba(229, 72, 77, .3); }
+  .dv-up .bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+  .dv-up .bar i { display: block; height: 100%; background: var(--accent); }
+  .dv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+  .dv-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-radius: 12px; background: var(--surface-2); }
+  .dv-auto b { display: block; font-size: 13px; }
+  .dv-auto small { display: block; font-size: 11.5px; color: var(--muted); }
+  .dv-adv { margin-top: 14px; }
+  .dv-adv summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+  .dv-adv .kf { margin-top: 10px; }
+  .dv-note { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  @media (max-width: 560px) { .dv-grid { grid-template-columns: 1fr; } }
+  .ex-name.ex-month { flex: 0 0 190px; min-width: 160px; }
+  .ex-name { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 560px) { .ex-grid { grid-template-columns: 1fr; } }
   .opts { display: grid; gap: 10px; margin-top: 16px; }
   .opt { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: border-color .15s, background .15s; }
   .opt:hover { border-color: var(--surface-3); }
@@ -31,7 +71,10 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] :
   .opt .sz { font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
   .note { margin-top: 14px; font-size: 12px; color: var(--muted); }
   /* Tab: Manajemen storage / Kompresi */
-  .tabs { display: flex; gap: 4px; margin-top: 16px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); width: fit-content; max-width: 100%; }
+  .tabs { display: flex; gap: 4px; margin-top: 16px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); width: fit-content; max-width: 100%;
+    overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { flex: none; white-space: nowrap; }
   .tabs a { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 9px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-decoration: none; }
   .tabs a .i { width: 15px; height: 15px; }
   .tabs a:hover { color: var(--text); }
@@ -83,8 +126,25 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] :
   .key .kd a { color: var(--accent-fg); }
   .key .kf { display: flex; gap: 8px; margin-top: 12px; }
   .key .kf .input { flex: 1; min-width: 0; }
+  @media (max-width: 640px) { .key .kf { flex-wrap: wrap; } .key .kf .input { flex-basis: 100%; } }
   .key .pill.ok { background: rgba(79, 210, 138, .14); color: #4fd28a; }
   .key .pill.no { background: rgba(245, 165, 36, .14); color: #f5a524; }
+  .rzk-list { display: grid; gap: 6px; margin-top: 12px; }
+  .rzk-list:empty { display: none; }
+  .rzk-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .rzk-row .input { flex: 0 1 220px; min-width: 0; height: 32px; }
+  .rzk-row .m { font-size: 12.5px; color: var(--muted); flex: 1; min-width: 0; }
+  .rzk-row .m b { color: var(--text); font-weight: 600; }
+  .rzk-nm { flex: 0 1 200px !important; }
+  .rzk-row.def { border-color: rgba(91, 155, 255, .55); background: linear-gradient(0deg, rgba(91, 155, 255, .07), rgba(91, 155, 255, .07)), var(--surface); }
+  .rzk-def { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border); background: none;
+    color: var(--text-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .rzk-def:hover { border-color: var(--border-strong); color: var(--text); }
+  .rzk-def .dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--muted); }
+  .rzk-def.on { border-color: rgba(91, 155, 255, .6); color: #cfe1ff; background: var(--accent-soft); cursor: default; }
+  .rzk-def.on .dot { border: 3.5px solid #5B9BFF; background: #fff; }
+  .rzk-all { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .rzk-all[hidden] { display: none; }
   @media (max-width: 640px) { .act { grid-template-columns: 44px minmax(0, 1fr); } .act .btn.go { grid-column: 1 / -1; } .act details { grid-column: 1 / -1; } }
 </style>
 </head>
@@ -103,6 +163,8 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] :
       <a href="?tab=storage" class="<?= $tab === 'storage' ? 'on' : '' ?>"><?= icon('layers') ?> Manajemen storage</a>
       <a href="?tab=compress" class="<?= $tab === 'compress' ? 'on' : '' ?>"><?= icon('film') ?> Kompresi hasil clip</a>
       <a href="?tab=keys" class="<?= $tab === 'keys' ? 'on' : '' ?>"><?= icon('lock') ?> API key</a>
+      <a href="?tab=drive" class="<?= $tab === 'drive' ? 'on' : '' ?>"><?= icon('upload') ?> Google Drive</a>
+      <a href="?tab=export" class="<?= $tab === 'export' ? 'on' : '' ?>"><?= icon('download') ?> Export data modal</a>
     </nav>
   </div>
 
@@ -116,6 +178,34 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] :
     <h2>Bersihkan storage</h2>
     <p>Data room, judul, caption, kalender, dan editan clip tidak ikut terhapus.</p>
     <div id="acts"></div>
+  </section>
+  <?php elseif ($tab === 'drive'): ?>
+  <section class="card sec">
+    <h2>Google Drive</h2>
+    <p>Clip yang dikirim masuk ke My Drive/<b id="dv-path">bisaclip</b>/hari-N/.</p>
+    <div class="dv-acct" id="dv-acct"><div class="empty"><span class="spin"></span></div></div>
+    <div class="dv-up" id="dv-up" hidden></div>
+    <div class="dv-grid">
+      <label class="ex-name"><span>Nama folder di My Drive</span><input class="input" id="dv-root" maxlength="60" spellcheck="false"></label>
+      <div class="dv-auto"><span><b>Kirim otomatis</b><small>Setiap clip selesai render</small></span><label class="switch"><input type="checkbox" id="dv-auto"></label></div>
+    </div>
+    <details class="dv-adv"><summary>Client ID Google sendiri (opsional)</summary>
+      <div class="dv-note" id="dv-shared" hidden>Akun ini memakai ID aplikasi bawaan rclone yang sedang dipensiunkan Google. Buat client ID sendiri mengikuti
+        <a href="https://rclone.org/drive/#making-your-own-client-id" target="_blank" rel="noopener">panduan rclone</a>, simpan, lalu klik <b>Ganti akun</b>.</div>
+      <div class="kf"><input class="input" id="dv-cid" placeholder="….apps.googleusercontent.com" autocomplete="off"><input class="input" id="dv-csec" type="password" placeholder="GOCSPX-…" autocomplete="off"></div>
+    </details>
+    <div class="kf" style="margin-top:14px"><button class="btn primary" id="dv-save"><?= icon('check') ?> Simpan</button></div>
+  </section>
+  <?php elseif ($tab === 'export'): ?>
+  <section class="card sec">
+    <h2>Export data modal</h2>
+    <p>Unduh catatan biaya AI & produksi clip di laptop ini, lalu kirim filenya ke admin.</p>
+    <div class="ex-grid" id="ex-sum"><div class="empty"><span class="spin"></span></div></div>
+    <div class="ex-row">
+      <label class="ex-name ex-month"><span>Bulan</span><select class="input" id="ex-month"><option value="">Semua data</option></select></label>
+      <label class="ex-name"><span>Nama kamu / laptop</span><input class="input" id="ex-name" maxlength="40" autocomplete="off" spellcheck="false"></label>
+      <button class="btn primary" id="ex-go"><?= icon('download') ?> Export data modal</button>
+    </div>
   </section>
   <?php elseif ($tab === 'keys'): ?>
   <section class="card sec">
@@ -133,7 +223,35 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] :
         <div class="kd">Opsional, untuk membuat sound effect dengan AI. Ambil di <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io</a></div>
         <div class="kf"><input class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel API key ElevenLabs"><button class="btn primary" data-save>Simpan</button><button class="btn" data-del hidden>Hapus</button></div>
       </div>
+      <div class="key" data-key="magnific">
+        <div class="kh"><b>Magnific</b><span class="pill" data-st>…</span></div>
+        <div class="kd">Opsional, sumber stock footage tambahan untuk Clip narasi (selain YouTube). Buat key di
+          <a href="https://www.magnific.com/user/organization/api-keys" target="_blank" rel="noopener">magnific.com → API Keys</a> (login dengan akun administrator).</div>
+        <div class="kf"><input class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel API key Magnific"><button class="btn primary" data-save>Simpan</button><button class="btn" data-del hidden>Hapus</button></div>
+      </div>
+      <div class="key" id="rzk">
+        <div class="kh"><b>Repliz</b><span class="pill" data-st>…</span></div>
+        <div class="kd">Opsional, untuk menjadwalkan clip ke TikTok, Instagram, YouTube &amp; Facebook lewat <a href="https://repliz.com" target="_blank" rel="noopener">repliz.com</a> (paket Premium / Gold).
+          Ambil di Repliz → Settings → Public API → buat Access Key &amp; Secret Key. Bisa lebih dari satu akun Repliz (mis. kantor &amp; pribadi):
+          pilih satu sebagai <b>default</b>: akun media sosial &amp; jadwal dari akun itu yang dimuat di Jadwalkan post dan Kalender upload.</div>
+        <div class="rzk-list"></div>
+        <div class="rzk-all" hidden></div>
+        <div class="kf rzk-add"><input class="input rzk-nm" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Nama (mis. Kantor / Pribadi)"><input class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Access Key" data-part="access"><input class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Secret Key" data-part="secret"><button class="btn primary" data-rz-add>Tambah</button></div>
+      </div>
     </div>
+  </section>
+  <section class="card sec" id="ytc">
+    <h2>Cookies YouTube</h2>
+    <p>Isi ini kalau muncul error <i>"Sign in to confirm you’re not a bot"</i>. YouTube kadang memblokir koneksi internet yang terlalu sering mengambil video,
+      dan cookies membuat BisaClip dikenali sebagai akun yang sudah login.</p>
+    <ol class="kd" style="margin:10px 0 0;padding-left:18px;line-height:1.7">
+      <li>Pakai <b>akun YouTube cadangan</b> (jangan akun utama), login di Chrome, lalu buka youtube.com.</li>
+      <li>Pasang ekstensi <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener">Get cookies.txt LOCALLY</a>, klik ikonnya di tab youtube.com → <b>Copy</b>.</li>
+      <li>Tempel di bawah lalu Simpan. Kalau error muncul lagi beberapa minggu kemudian, ulangi langkah ini.</li>
+    </ol>
+    <div class="kh" style="margin-top:12px"><b>Status</b><span class="pill" data-st>…</span></div>
+    <textarea class="input" rows="5" spellcheck="false" style="width:100%;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px" placeholder="# Netscape HTTP Cookie File&#10;.youtube.com	TRUE	/	TRUE	…"></textarea>
+    <div class="kf" style="margin-top:8px"><button class="btn primary" data-save>Simpan cookies</button><button class="btn" data-del hidden>Hapus</button></div>
   </section>
   <?php else: ?>
   <section class="card sec">
@@ -148,6 +266,96 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys'], true) ? $_GET['tab'] :
 <script src="assets/common.js?v=<?= filemtime(__DIR__ . '/assets/common.js') ?>"></script>
 <script>
 const TAB = <?= json_encode($tab) ?>;
+// Google Drive: akun (hubungkan / ganti / putuskan), folder, kirim otomatis, client ID sendiri, status unggahan
+if (TAB === 'drive') {
+  let Y = null, S = null, poll = null;
+  const mb = b => (b / 1048576).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' MB';
+  const paint = () => {
+    $('dv-path').textContent = S.drive_root;
+    if (document.activeElement !== $('dv-root')) $('dv-root').value = S.drive_root;
+    $('dv-auto').checked = !!S.drive_auto;
+    $('dv-shared').hidden = !Y.shared_client;
+    $('dv-cid').placeholder = Y.has_client ? 'tersimpan (isi untuk mengganti)' : '….apps.googleusercontent.com';
+    $('dv-acct').innerHTML = !Y.rclone
+      ? `<span class="dot"></span><div class="tx"><b>rclone belum terpasang</b><small>Jalankan sekali di Terminal: <code>bash install/rclone-mac.sh</code></small></div>`
+      : `<span class="dot ${Y.ready ? 'ok' : ''}"></span><div class="tx"><b>${Y.ready ? 'Terhubung' : Y.connecting ? 'Menunggu login Google…' : 'Belum terhubung'}</b>
+          <small>${Y.ready ? esc(Y.email || 'Akun Google') : 'Login akun Google sekali, lalu clip diunggah langsung oleh BisaClip.'}</small></div>
+        <div class="acts">${Y.ready ? `<a class="btn sm" href="${esc(Y.url)}" target="_blank" rel="noopener">${ic('external')} Folder Drive</a>
+          <button class="btn sm ghost" data-dv="connect">Ganti akun</button><button class="btn sm ghost" data-dv="off">Putuskan</button>`
+          : `<button class="btn sm primary" data-dv="connect">Hubungkan Google Drive</button>`}</div>`;
+    // Status unggahan: gagal / sedang mengunggah
+    const R = Y.run || {}, c = R.current, total = Math.max(R.total || 0, (R.done || 0) + (Y.pending || 0));
+    const pct = total ? Math.min(100, ((R.done || 0) + (c ? c.pct / 100 : 0)) / total * 100) : 0;
+    const up = $('dv-up');
+    if (Y.ready && Y.errors) { up.className = 'dv-up err'; up.innerHTML = `<b>${Y.errors} file gagal diunggah.</b> ${esc(Y.error || '')} <button class="btn sm" data-dv="retry" style="margin-left:8px">Coba lagi</button>`; up.hidden = false; }
+    else if (Y.ready && (Y.pending || R.running)) { up.className = 'dv-up'; up.innerHTML = `<b>Mengunggah ${Math.floor(pct)}%</b>${c ? ` · ${esc(c.name)} · ${mb(c.size * c.pct / 100)} / ${mb(c.size)}` : ` · ${Y.pending} file antri`}<div class="bar"><i style="width:${pct}%"></i></div>`; up.hidden = false; }
+    else if (!Y.ready && Y.pending) { up.className = 'dv-up err'; up.innerHTML = `<b>${Y.pending} file menunggu diunggah</b> · hubungkan Google Drive dulu.`; up.hidden = false; }
+    else up.hidden = true;
+    clearTimeout(poll);
+    if (Y.connecting || (Y.ready && (Y.pending || R.running))) poll = setTimeout(load, 2500);
+  };
+  const load = () => api('drive_status').then(d => { Y = d.sync; return S ? paint() : api('drive_settings').then(x => { S = x.settings; paint(); }); }).catch(e => toast(e.message));
+  load();
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-dv]');
+    if (!b) return;
+    try {
+      if (b.dataset.dv === 'connect') {
+        const win = window.open('about:blank', '_blank');   // dibuka saat klik supaya tidak diblokir browser
+        const { url } = await api('drive_connect', {});
+        if (win) win.location = url; else location.href = url;
+        toast('Login dengan akun Google di tab baru, lalu klik Izinkan.');
+        setTimeout(load, 1500);
+      } else if (b.dataset.dv === 'off') {
+        if (!await bcConfirm({ title: 'Putuskan Google Drive?', text: 'Clip berikutnya tidak diunggah sampai dihubungkan lagi. File yang sudah di Drive tidak terhapus.', ok: 'Putuskan' })) return;
+        Y = (await api('drive_disconnect', {})).sync; paint(); toast('Google Drive diputuskan.');
+      } else if (b.dataset.dv === 'retry') {
+        Y = (await api('drive_retry', {})).sync; paint();
+      }
+    } catch (err) { toast(err.message); }
+  });
+  $('dv-auto').onchange = async () => {
+    try { const d = await api('drive_settings', { drive_auto: $('dv-auto').checked }); S = d.settings; Y = d.sync; paint();
+      toast(S.drive_auto ? 'Clip baru otomatis dikirim ke Drive.' : 'Kirim otomatis dimatikan.'); } catch (e) { toast(e.message); }
+  };
+  $('dv-save').onclick = async () => {
+    try {
+      const cid = $('dv-cid').value.trim(), csec = $('dv-csec').value.trim();
+      if (cid || csec) await api('drive_client', { id: cid, secret: csec });
+      const d = await api('drive_settings', { drive_root: $('dv-root').value.trim() || 'bisaclip' });
+      S = d.settings; Y = d.sync; $('dv-cid').value = $('dv-csec').value = ''; paint();
+      toast(cid ? 'Tersimpan. Klik Ganti akun untuk menghubungkan ulang dengan client ID baru.' : 'Tersimpan.');
+    } catch (e) { toast(e.message); }
+  };
+}
+// Export data modal: ringkasan isi file + unduh (nama dipakai untuk mengenali laptop ini di rekap admin)
+if (TAB === 'export') {
+  const nf = new Intl.NumberFormat('id-ID');
+  const day = ts => new Date(ts * 1000).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  const monthName = m => new Date(m + '-01T12:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  const info = () => api('modal_export_info', null, $('ex-month').value ? '&month=' + $('ex-month').value : '').then(d => {
+    if (!$('ex-name').value) $('ex-name').value = d.device.name;
+    // Pilihan bulan: bulan yang punya data, terbaru dulu (bawaan: bulan berjalan / terbaru)
+    if ($('ex-month').options.length === 1 && d.months.length) {
+      $('ex-month').insertAdjacentHTML('beforeend', d.months.map(m => `<option value="${m}">${monthName(m)}</option>`).join(''));
+      $('ex-month').value = d.months[0];
+      return info();
+    }
+    $('ex-sum').innerHTML = [
+      ['Catatan biaya AI', nf.format(d.gemini)],
+      ['Catatan produksi', nf.format(d.production)],
+      ['Rentang data', d.range ? `${day(d.range[0])} – ${day(d.range[1])}` : 'Belum ada data'],
+    ].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+  }).catch(e => { $('ex-sum').innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  info();
+  $('ex-month').onchange = info;
+  $('ex-go').onclick = () => {
+    const name = $('ex-name').value.trim();
+    if (!name) { $('ex-name').focus(); return toast('Isi nama kamu dulu'); }
+    location.href = 'api.php?action=modal_export&name=' + encodeURIComponent(name) + ($('ex-month').value ? '&month=' + $('ex-month').value : '');
+    toast('File export diunduh · kirim ke admin');
+  };
+}
 let S = null;
 function paint() {
   const cur = S.settings.clip_codec;
@@ -170,26 +378,110 @@ if (TAB === 'compress') api('settings').then(d => { S = d; paint(); })
 /* ---------- API key ---------- */
 async function loadKeys() {
   const d = await api('keys');
-  document.querySelectorAll('.key').forEach(el => {
+  paintRzKeys(d.repliz_keys || [], d.repliz_default ?? '');
+  document.querySelectorAll('.key[data-key]').forEach(el => {
     const v = d[el.dataset.key], st = el.querySelector('[data-st]'), def = !v && el.dataset.key === 'gemini' && d.gemini_default;
     st.className = 'pill ' + (v || def ? 'ok' : 'no');
     st.textContent = v ? 'Terpasang ' + v : def ? 'Memakai key bawaan' : 'Belum diisi';
     el.querySelector('[data-del]').hidden = !v;
   });
+  const yc = $('ytc'), ys = yc.querySelector('[data-st]');
+  ys.className = 'pill ' + (d.youtube_cookies ? 'ok' : 'no');
+  ys.textContent = d.youtube_cookies ? 'Terpasang · ' + d.youtube_cookies : 'Belum dipasang';
+  yc.querySelector('[data-del]').hidden = !d.youtube_cookies;
+}
+if (TAB === 'keys') $('ytc').addEventListener('click', async e => {
+  const b = e.target.closest('[data-save],[data-del]');
+  if (!b || b.disabled) return;
+  const ta = $('ytc').querySelector('textarea'), del = 'del' in b.dataset;
+  if (del ? !await bcConfirm({ title: 'Hapus cookies YouTube?', text: 'BisaClip kembali mengambil video tanpa login.' }) : !ta.value.trim()) return ta.focus();
+  const label = b.textContent;
+  b.disabled = true;
+  b.innerHTML = '<span class="spin"></span>';
+  try {
+    await api('yt_cookies_save', { cookies: del ? '' : ta.value });
+    ta.value = '';
+    toast(del ? 'Cookies YouTube dihapus' : 'Cookies YouTube disimpan');
+    await loadKeys();
+  } catch (err) { toast(err.message); }
+  b.disabled = false;
+  b.textContent = label;
+});
+// Repliz: beberapa akun (kantor, pribadi, …), masing-masing Access Key & Secret Key sendiri
+function paintRzKeys(list, def = '') {
+  const el = $('rzk'), st = el.querySelector('[data-st]'), multi = list.length > 1;
+  st.className = 'pill ' + (list.length ? 'ok' : 'no');
+  st.textContent = list.length ? (list.length > 1 ? `${list.length} akun Repliz terpasang` : 'Terpasang ' + list[0].mask) : 'Belum diisi';
+  el.querySelector('.rzk-list').innerHTML = list.map(k => `<div class="rzk-row${multi && def === k.id ? ' def' : ''}" data-kid="${esc(k.id)}">
+      <input class="input" value="${esc(k.label)}" maxlength="40" spellcheck="false" title="Nama akun Repliz (klik untuk mengganti)">
+      <span class="m">Key <b>${esc(k.mask)}</b>${k.active ? ` · ${k.active} jadwal berjalan` : ''}</span>
+      ${multi ? `<button class="rzk-def${def === k.id ? ' on' : ''}" type="button" data-rz-def="${esc(k.id)}" title="Akun media sosial & jadwal dari akun Repliz ini yang ditampilkan"><span class="dot"></span>${def === k.id ? 'Default' : 'Jadikan default'}</button>` : ''}
+      <button class="btn" type="button" data-rz-del>Hapus</button></div>`).join('');
+  const all = el.querySelector('.rzk-all');
+  all.hidden = !multi;
+  all.innerHTML = `<button class="rzk-def${def === '' ? ' on' : ''}" type="button" data-rz-def=""><span class="dot"></span>Tampilkan semua akun Repliz</button>
+    <span>${def === '' ? 'Akun & jadwal dari semua akun Repliz ditampilkan bersamaan.' : 'Jadwalkan post, Kalender upload, Arsip & room akun hanya memuat akun Repliz default.'}</span>`;
+  el.querySelector('.rzk-nm').placeholder = list.length ? 'Nama akun baru (mis. Pribadi)' : 'Nama (mis. Kantor)';
 }
 if (TAB === 'keys') {
+  const rz = $('rzk');
+  rz.addEventListener('click', async e => {
+    const dfb = e.target.closest('[data-rz-def]');
+    if (dfb) {
+      if (dfb.classList.contains('on')) return;
+      try {
+        await api('repliz_key_default', { id: dfb.dataset.rzDef });
+        toast(dfb.dataset.rzDef ? `"${dfb.closest('.rzk-row').querySelector('input').value}" jadi Repliz default` : 'Semua akun Repliz ditampilkan');
+        await loadKeys();
+      } catch (err) { toast(err.message); }
+      return;
+    }
+    const b = e.target.closest('[data-rz-add],[data-rz-del]');
+    if (!b || b.disabled) return;
+    const label0 = b.textContent;
+    if ('rzDel' in b.dataset) {
+      const row = b.closest('.rzk-row'), nm = row.querySelector('input').value;
+      if (!await bcConfirm({ title: `Hapus akun Repliz "${nm}"?`, text: 'Akun media sosial dari akun Repliz ini tidak muncul lagi di dialog Jadwalkan post. Postingan yang sudah tayang tidak terpengaruh.' })) return;
+      b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+      try { await api('repliz_key_remove', { id: row.dataset.kid }); toast('Akun Repliz dihapus'); await loadKeys(); }
+      catch (err) { toast(err.message); b.disabled = false; b.textContent = label0; }
+      return;
+    }
+    const [nm, ac, se] = [...rz.querySelectorAll('.rzk-add input')], empty = [ac, se].find(i => !i.value.trim());
+    if (empty) return empty.focus();
+    b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try {
+      await api('repliz_key_add', { label: nm.value.trim(), access: ac.value.trim(), secret: se.value.trim() });
+      [nm, ac, se].forEach(i => { i.value = ''; });
+      toast('Akun Repliz valid & ditambahkan');
+      await loadKeys();
+    } catch (err) { toast(err.message); }
+    b.disabled = false; b.textContent = label0;
+  });
+  rz.addEventListener('change', async e => {
+    const row = e.target.closest('.rzk-row');
+    if (!row) return;
+    try { await api('repliz_key_label', { id: row.dataset.kid, label: e.target.value.trim() }); toast('Nama akun Repliz disimpan'); }
+    catch (err) { toast(err.message); }
+  });
+  rz.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.closest('.rzk-add')) rz.querySelector('[data-rz-add]').click();
+    else if (e.target.closest('.rzk-row')) e.target.blur();
+  });
   loadKeys().catch(err => toast(err.message));
   document.querySelector('.keys').addEventListener('click', async e => {
     const b = e.target.closest('[data-save],[data-del]'), el = b?.closest('.key');
     if (!b || b.disabled) return;
-    const inp = el.querySelector('input'), del = 'del' in b.dataset;
-    if (del ? !confirm('Hapus API key ini?') : !inp.value.trim()) return inp.focus();
+    // Repliz punya dua kolom (Access Key & Secret Key): keduanya wajib, dikirim sebagai "access:secret"
+    const inps = [...el.querySelectorAll('input')], del = 'del' in b.dataset, empty = inps.find(i => !i.value.trim());
+    if (del ? !await bcConfirm({ title: 'Hapus API key ini?', text: 'Fitur yang memakai key ini berhenti sampai key baru diisi.' }) : empty) return empty?.focus();
     const label = b.textContent;
     b.disabled = true;
     b.innerHTML = '<span class="spin"></span>';
     try {
-      await api('keys_save', { name: el.dataset.key, key: del ? '' : inp.value });
-      inp.value = '';
+      await api('keys_save', { name: el.dataset.key, key: del ? '' : inps.map(i => i.value.trim()).join(':') });
+      inps.forEach(i => { i.value = ''; });
       toast(del ? 'API key dihapus' : 'API key valid & disimpan');
       await loadKeys();
     } catch (err) { toast(err.message); }
@@ -197,7 +489,7 @@ if (TAB === 'keys') {
     b.textContent = label;
   });
   document.querySelector('.keys').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.matches('input')) e.target.closest('.key').querySelector('[data-save]').click();
+    if (e.key === 'Enter' && e.target.matches('input') && e.target.closest('.key[data-key]')) e.target.closest('.key').querySelector('[data-save]').click();
   });
 }
 
@@ -270,9 +562,9 @@ if (TAB === 'storage') {
     if (!b || busy) return;
     const slim = b.dataset.act === 'slim';
     const sel = (S.rooms || []).filter(r => picked.has(r.id));
-    if (!confirm(slim
-      ? `Hapus video sumber original di ${sel.length} room (±${fmtSize(sel.reduce((a, r) => a + r.save, 0))})?\n\nBagian di sekitar tiap clip tetap disimpan, jadi clip masih bisa diedit & dirender. Room yang clipnya sedang diproses dilewati.`
-      : `Hapus ${S.groups.old.count} render lama (${fmtSize(S.groups.old.bytes)})?\n\nRender terbaru tiap clip tetap aman.`)) return;
+    if (!await bcConfirm(slim
+      ? { title: `Hapus video sumber original di ${sel.length} room?`, text: `Menghemat ±${fmtSize(sel.reduce((a, r) => a + r.save, 0))}. Bagian di sekitar tiap clip tetap disimpan, jadi clip masih bisa diedit & dirender. Room yang clipnya sedang diproses dilewati.` }
+      : { title: `Hapus ${S.groups.old.count} render lama?`, text: `Menghemat ${fmtSize(S.groups.old.bytes)}. Render terbaru tiap clip tetap aman.` })) return;
     busy = b.dataset.act;
     paintStorage(S);
     try {

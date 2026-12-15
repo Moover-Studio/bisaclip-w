@@ -3,7 +3,7 @@
 // Dipakai oleh clip.php. Fungsi run(), error_from() dan class Cancelled berasal dari worker.php.
 
 const SUB_FONT = 'Arial Black';
-const SUB_FONTS_DIR = APP_DIR . '/assets/fonts';
+const SUB_FONTS_DIR = __DIR__ . '/assets/fonts';
 
 /**
  * Pilihan font subtitle & hook: key => [label, kategori]. File ada di assets/fonts/{key}.ttf (Google Fonts),
@@ -83,10 +83,20 @@ const SUB_HIGHLIGHT = '&H0000D4FF'; // kuning #FFD400 dalam format ASS (&HAABBGG
 function whisper_words(string $wav, string $lang, string $tmpDir, string $cancelFlag, string $prefix = ''): array
 {
     $out = "$tmpDir/words";
-    $cmd = $prefix . sh_arg(WHISPER_CLI) . ' -m ' . sh_arg(WHISPER_MODEL) . ' -f ' . sh_arg($wav)
-        . ' -l ' . sh_arg($lang ?: 'auto') . ' -t 4 -ml 1 -sow -oj -np -of ' . sh_arg($out);
-    // stdout whisper berisi transkrip lengkap; tidak perlu ditampung
-    [$code, $tail] = run($cmd, fn() => null, $cancelFlag, 600);
+    $base = $prefix . sh_arg(WHISPER_CLI) . ' -m ' . sh_arg(WHISPER_MODEL) . ' -f ' . sh_arg($wav)
+        . ' -l ' . sh_arg($lang ?: 'auto') . ' -t 4 -ml 1 -sow -np -of ' . sh_arg($out);
+    // Cap waktu bawaan Whisper rata-rata ±0,3 dtk TERLALU CEPAT (tiap kata dimulai tepat di akhir kata sebelumnya, jeda & tarikan napas
+    // ikut "dimakan"), jadi sorotan subtitle mendahului ucapan. DTW (penyelarasan token ke audio) jauh lebih presisi: diuji dengan
+    // rekaman yang waktu katanya diketahui, meleset rata-rata 50–75 ms (bawaan 300–370 ms). DTW butuh flash attention dimatikan.
+    $dtw = whisper_dtw_preset();
+    $code = 1;
+    $tail = [];
+    if ($dtw !== '') {
+        [$code, $tail] = run($base . ' -ojf -nfa -dtw ' . sh_arg($dtw), fn() => null, $cancelFlag, 900);
+    }
+    if ($code !== 0) {
+        [$code, $tail] = run($base . ' -oj', fn() => null, $cancelFlag, 600); // cadangan: cara lama
+    }
     $data = json_decode((string) @file_get_contents("$out.json"), true);
     if ($code !== 0 || !is_array($data)) {
         throw new RuntimeException('Whisper gagal: ' . error_from($tail));
@@ -98,8 +108,16 @@ function whisper_words(string $wav, string $lang, string $tmpDir, string $cancel
         if ($text === '' || preg_match('/^\[.*\]$|^\(.*\)$/u', $text)) {
             continue; // kosong atau tanda seperti [Musik]
         }
-        $words[] = [($seg['offsets']['from'] ?? 0) / 1000, ($seg['offsets']['to'] ?? 0) / 1000, $text];
+        $t = null; // waktu DTW token pertama kata ini
+        foreach ($seg['tokens'] ?? [] as $tok) {
+            if (!str_starts_with((string) ($tok['text'] ?? ''), '[_') && ($tok['t_dtw'] ?? -1) >= 0) {
+                $t = $tok['t_dtw'] / 100;
+                break;
+            }
+        }
+        $words[] = [($seg['offsets']['from'] ?? 0) / 1000, ($seg['offsets']['to'] ?? 0) / 1000, $text, $t];
     }
+    $words = whisper_apply_dtw($words, $wav);
     // Rapikan kata berdurasi nol (sering muncul setelah jeda): mulai = akhir kata sebelumnya
     $n = count($words);
     for ($i = 0; $i < $n; $i++) {
@@ -108,7 +126,215 @@ function whisper_words(string $wav, string $lang, string $tmpDir, string $cancel
             $words[$i][1] = max($words[$i][0] + 0.12, min($next, $words[$i][0] + 0.4));
         }
     }
-    return $words;
+    return whisper_drop_hallucinations($words);
+}
+
+/** Preset DTW whisper.cpp sesuai model yang dipakai; '' = model tidak dikenal (pakai cap waktu bawaan). */
+function whisper_dtw_preset(): string
+{
+    $b = strtolower(basename(WHISPER_MODEL));
+    foreach (['large-v3-turbo' => 'large.v3.turbo', 'large-v3' => 'large.v3', 'large-v2' => 'large.v2', 'large-v1' => 'large.v1',
+        'medium.en' => 'medium.en', 'medium' => 'medium', 'small.en' => 'small.en', 'small' => 'small', 'base.en' => 'base.en', 'base' => 'base',
+        'tiny.en' => 'tiny.en', 'tiny' => 'tiny'] as $k => $v) {
+        if (str_contains($b, "ggml-$k")) {
+            return $v;
+        }
+    }
+    return '';
+}
+
+/** Energi audio (dB) per 10 ms dari WAV PCM 16-bit mono (dibaca bertahap, hemat memori). */
+function wav_energy_db(string $wav): array
+{
+    $fh = @fopen($wav, 'rb');
+    if (!$fh) {
+        return [];
+    }
+    $head = fread($fh, 12);
+    $rate = 16000;
+    $data = false;
+    while (!feof($fh) && strlen($head) === 12) {
+        $ch = fread($fh, 8);
+        if (strlen($ch) < 8) {
+            break;
+        }
+        ['id' => $id, 'n' => $n] = unpack('a4id/Vn', $ch);
+        if ($id === 'fmt ') {
+            $fmt = unpack('vfmt/vch/Vrate', fread($fh, 8));
+            $rate = (int) $fmt['rate'] ?: 16000;
+            if ($fmt['ch'] != 1) {
+                fclose($fh);
+                return [];
+            }
+            fseek($fh, $n - 8, SEEK_CUR);
+        } elseif ($id === 'data') {
+            $data = true;
+            break;
+        } else {
+            fseek($fh, $n + ($n & 1), SEEK_CUR);
+        }
+    }
+    if (!$data) {
+        fclose($fh);
+        return [];
+    }
+    $hop = (int) round($rate / 100);
+    $db = [];
+    while (($buf = fread($fh, $hop * 2 * 1000)) !== '' && $buf !== false) {
+        $s = unpack('s*', $buf);
+        $cnt = count($s);
+        for ($i = 1; $i + $hop - 1 <= $cnt; $i += $hop) {
+            $sum = 0;
+            for ($k = 0; $k < $hop; $k++) {
+                $v = $s[$i + $k];
+                $sum += $v * $v;
+            }
+            $db[] = 20 * log10(sqrt($sum / $hop) / 32768 + 1e-9);
+        }
+    }
+    fclose($fh);
+    return $db;
+}
+
+/**
+ * Waktu DTW selalu sedikit terlambat dari awal kata (±0,15–0,3 dtk, beda per suara). Besarnya dikalibrasi per audio:
+ * kata yang dimulai setelah jeda punya titik awal suara yang jelas dari energi audio → median selisihnya = koreksi untuk semua kata.
+ */
+function whisper_dtw_lag(array $starts, array $db): float
+{
+    if (count($db) < 100 || !$starts) {
+        return 0.22;
+    }
+    $s = $db;
+    sort($s);
+    $floor = $s[(int) (count($s) * 0.1)];
+    $peak = $s[(int) (count($s) * 0.95)];
+    if ($peak - $floor < 12) {
+        return 0.22; // dinamika terlalu kecil (musik / bising): pakai nilai umum
+    }
+    $th = $floor + ($peak - $floor) * 0.25;
+    $lags = [];
+    $low = 0;
+    foreach ($db as $i => $v) {
+        if ($v < $th) {
+            $low++;
+            continue;
+        }
+        if ($low >= 15) { // ≥150 ms hening lalu suara mulai
+            $o = $i / 100;
+            $best = null;
+            foreach ($starts as $t) {
+                $d = $t - $o;
+                if ($d >= -0.1 && $d <= 0.7 && ($best === null || $d < $best)) {
+                    $best = $d;
+                }
+            }
+            if ($best !== null) {
+                $lags[] = $best;
+            }
+        }
+        $low = 0;
+    }
+    if (count($lags) < 3) {
+        return 0.22;
+    }
+    sort($lags);
+    return max(0.08, min(0.4, $lags[intdiv(count($lags), 2)]));
+}
+
+/** Pakai waktu DTW (dikoreksi) sebagai awal kata; akhir kata ikut bergeser, urutan dijaga. Masukan [from, to, teks, dtw|null]. */
+function whisper_apply_dtw(array $words, string $wav): array
+{
+    $starts = array_values(array_filter(array_column($words, 3), fn($t) => $t !== null));
+    if (count($starts) < max(1, count($words) * 0.6)) {
+        return array_map(fn($w) => [$w[0], $w[1], $w[2]], $words); // DTW tidak tersedia: cap waktu bawaan
+    }
+    $db = wav_energy_db($wav);
+    $lag = whisper_dtw_lag($starts, $db);
+    $shift = [];
+    foreach ($words as $w) {
+        if ($w[3] !== null) {
+            $shift[] = max(0, $w[3] - $lag) - $w[0];
+        }
+    }
+    sort($shift);
+    $mid = $shift[intdiv(count($shift), 2)]; // geseran khas (untuk kata tanpa DTW & akhir kata)
+    $out = [];
+    $n = count($words);
+    foreach ($words as $i => $w) {
+        $s = $w[3] !== null ? max(0, $w[3] - $lag) : $w[0] + $mid;
+        if ($out) {
+            $s = max($s, $out[count($out) - 1][0] + 0.04);
+        }
+        $out[] = [round($s, 3), $w[1] + $mid, $w[2]];
+    }
+    // Kata setelah jeda: awalnya dipasang tepat di titik suara mulai (setelah ≥100 ms hening), kalau titik itu ada sedikit sebelum
+    // perkiraan DTW dan sesudah kata sebelumnya mulai — kata pertama setelah jeda paling terasa kalau sorotannya meleset
+    if (count($db) >= 100) {
+        $sorted = $db;
+        sort($sorted);
+        $floor = $sorted[(int) (count($sorted) * 0.1)];
+        $peak = $sorted[(int) (count($sorted) * 0.95)];
+        if ($peak - $floor >= 12) {
+            $th = $floor + ($peak - $floor) * 0.25;
+            $onsets = [];
+            $low = 0;
+            foreach ($db as $i => $v) {
+                if ($v < $th) {
+                    $low++;
+                } else {
+                    if ($low >= 10) {
+                        $onsets[] = $i / 100;
+                    }
+                    $low = 0;
+                }
+            }
+            $k = 0;
+            foreach ($out as $i => $w) {
+                while ($k < count($onsets) && $onsets[$k] < $w[0] - 0.3) {
+                    $k++;
+                }
+                $o = $onsets[$k] ?? null;
+                if ($o !== null && $o <= $w[0] && $o > ($out[$i - 1][0] ?? -1) + 0.08) {
+                    $out[$i][0] = round($o, 3);
+                }
+            }
+        }
+    }
+    // Akhir kata: ikut geseran, minimal 80 ms, tidak melewati awal kata berikutnya
+    for ($i = 0; $i < $n; $i++) {
+        $next = $out[$i + 1][0] ?? INF;
+        $out[$i][1] = round(min($next, max($out[$i][0] + 0.08, $out[$i][1])), 3);
+    }
+    return $out;
+}
+
+/**
+ * Buang teks karangan Whisper di bagian tanpa ucapan (musik, suasana): Whisper sering menulis "Terima kasih telah menonton",
+ * "To be continued…" dsb. yang direntang menutupi puluhan detik. Ciri utamanya: kata-kata yang jauh terlalu panjang.
+ * Frasa (kata bersambung, jeda < 0,6 dtk) dengan rata-rata > 1,5 dtk per kata dibuang.
+ */
+function whisper_drop_hallucinations(array $words): array
+{
+    $out = [];
+    $run = [];
+    $flush = function () use (&$run, &$out) {
+        if ($run) {
+            $avg = (end($run)[1] - $run[0][0]) / count($run);
+            if ($avg <= 1.5) {
+                array_push($out, ...$run);
+            }
+        }
+        $run = [];
+    };
+    foreach ($words as $w) {
+        if ($run && $w[0] - end($run)[1] > 0.6) {
+            $flush();
+        }
+        $run[] = $w;
+    }
+    $flush();
+    return $out;
 }
 
 function ass_time(float $t): string
@@ -467,11 +693,17 @@ function sub_box_tags(int $size): string
     return "\\xbord$x\\ybord$y";
 }
 
-function build_ass_lines(array $lines, array $style, string $layout, array $hook, float $duration, array $texts = []): string
+function build_ass_lines(array $lines, array $style, string $layout, array $hook, float $duration, array $texts = [], ?array $canvas = null): string
 {
     $vertical = $layout !== 'landscape';
     [$w, $h] = $vertical ? [1080, 1920] : [1920, 1080];
     $scale = $vertical ? 1 : 0.72;
+    if ($canvas) {
+        // Project manual: kanvas sesuai rasio (sisi pendek 1080). Ukuran huruf dirancang untuk lebar 1080 (9:16);
+        // kanvas melebar memakai skala lanskap yang sama dengan editor clip. Sama dengan subScale() di project.php.
+        [$w, $h] = [(int) $canvas[0], (int) $canvas[1]];
+        $scale = $w <= $h ? $w / 1080 : 0.72 * $h / 1080;
+    }
     $subSize = (int) round($style['size'] * $scale);
     $subMargin = (int) round($h * (1 - $style['pos']));
     $hookSize = $vertical ? (int) ($hook['size'] ?? 68) : 46;
@@ -591,4 +823,122 @@ function build_ass_lines(array $lines, array $style, string $layout, array $hook
         }
     }
     return $ass;
+}
+
+/**
+ * Rapikan gaya subtitle dari browser (format sama dengan editor clip, lihat save_edit di editor_lib.php).
+ * Dipakai project manual (edit manual).
+ */
+function sub_style_clean($st): array
+{
+    $st = is_array($st) ? $st : [];
+    $num = fn($v, $a, $b) => max($a, min($b, is_numeric($v) ? (float) $v : $a));
+    $hex = fn($v, $d) => preg_match('/^#[0-9A-Fa-f]{6}$/', (string) $v) ? strtoupper($v) : $d;
+    return [
+        'size' => (int) $num($st['size'] ?? 98, 40, 180),
+        'color' => $hex($st['color'] ?? '', '#FFFFFF'),
+        'highlight' => $hex($st['highlight'] ?? '', '#FFD400'),
+        'pos' => round($num($st['pos'] ?? 0.72, 0.1, 0.95), 4),
+        'x' => round($num($st['x'] ?? 0.5, 0.03, 0.97), 4),
+        'bold' => !empty($st['bold']),
+        'weight' => sub_font_weight($st),
+        'italic' => !empty($st['italic']),
+        'underline' => !empty($st['underline']),
+        'spacing' => round($num($st['spacing'] ?? 1, -5, 30), 1),
+        'align' => in_array($st['align'] ?? '', ['left', 'center', 'right'], true) ? $st['align'] : 'center',
+        'opacity' => (int) $num($st['opacity'] ?? 100, 0, 100),
+        'stroke' => $hex($st['stroke'] ?? '', '#000000'),
+        'stroke_w' => round($num($st['stroke_w'] ?? 7, 0, 20), 1),
+        'uppercase' => !empty($st['uppercase']),
+        'font' => sub_font_key($st['font'] ?? null),
+        'chunk' => (int) $num($st['chunk'] ?? 0, 0, 4),
+        'tpl' => preg_match('/^[a-z0-9-]{1,30}$/', (string) ($st['tpl'] ?? '')) ? $st['tpl'] : '',
+    ] + sub_hl_cfg($st);
+}
+
+/**
+ * Kata Whisper → baris subtitle yang enak dibaca (gaya CapCut): putus di akhir kalimat, jeda > 0,5 dtk, maks. $maxWords kata
+ * atau ±24 huruf. Baris yang terlalu singkat tampil (< 0,7 dtk, terasa "terlalu cepat") digabung dengan baris berikutnya
+ * kalau masih satu kalimat & tidak ada jeda. Masukan [[mulai, akhir, teks], …]; keluaran [{s, e, words: [{s, e, w}]}].
+ */
+function sub_words_to_lines(array $words, int $maxWords = 4): array
+{
+    $maxWords = max(1, min(8, $maxWords));
+    $maxChars = 10 + $maxWords * 4;
+    // Tanda "-" dari Whisper = pergantian pembicara: tidak ditampilkan, tapi jadi awal baris baru
+    $clean = [];
+    $turn = false;
+    foreach ($words as $w) {
+        $t = trim((string) $w[2]);
+        if (preg_match('/^[-–—]+$/u', $t)) {
+            $turn = true;
+            continue;
+        }
+        $t = preg_replace('/^[-–—]+\s*/u', '', $t);
+        if ($t === '') {
+            continue;
+        }
+        $clean[] = [$w[0], $w[1], $t, $turn];
+        $turn = false;
+    }
+    $words = $clean;
+    $lines = [];
+    $cur = [];
+    foreach (array_values($words) as $i => $w) {
+        $cur[] = $w;
+        $next = $words[$i + 1] ?? null;
+        $text = implode(' ', array_column($cur, 2));
+        $end = (bool) preg_match('/[.!?…]["”]?$/u', $w[2]);
+        $comma = (bool) preg_match('/[,;:]["”]?$/u', $w[2]);
+        $gap = $next ? $next[0] - $w[1] : 9;
+        if (!$next || $end || $gap > 0.5 || count($cur) >= $maxWords || mb_strlen($text . ' ' . $next[2]) > $maxChars
+            || ($comma && count($cur) >= 2) || $next[3]) {
+            $lines[] = $cur;
+            $cur = [];
+        }
+    }
+    // Gabungkan baris yang tampil terlalu singkat (< 0,7 dtk) dengan baris sebelahnya: masih satu kalimat, pembicara sama,
+    // tanpa jeda, total tidak kepanjangan. Mis. "Jadi segala jenis batuk" + "bisa." → satu baris.
+    $out = [];
+    foreach ($lines as $l) {
+        $prev = $out ? $out[count($out) - 1] : null;
+        if ($prev && !$l[0][3]) {
+            $pl = end($prev);
+            $short = $pl[1] - $prev[0][0] < 0.7 || end($l)[1] - $l[0][0] < 0.7;
+            $joined = implode(' ', array_column(array_merge($prev, $l), 2));
+            if ($short && !preg_match('/[.!?…]["”]?$/u', $pl[2]) && $l[0][0] - $pl[1] < 0.3
+                && count($prev) + count($l) <= $maxWords + 2 && mb_strlen($joined) <= $maxChars + 8) {
+                $out[count($out) - 1] = array_merge($prev, $l);
+                continue;
+            }
+        }
+        $out[] = $l;
+    }
+    return array_map(fn($l) => ['s' => round($l[0][0], 3), 'e' => round(end($l)[1], 3),
+        'words' => array_map(fn($w) => ['s' => round($w[0], 3), 'e' => round($w[1], 3), 'w' => $w[2]], $l)], $out);
+}
+
+/** Baris subtitle (format editor) → potongan ASS [[mulai, akhir, teks], …], dipecah per N kata kalau "kata per tampilan" diatur. */
+function sub_lines_ass(array $lines, int $chunk, float $total): array
+{
+    $out = [];
+    foreach ($lines as $l) {
+        $words = [];
+        foreach ($l['words'] ?? [] as $w) {
+            if ($w['s'] < $total) {
+                $words[] = [(float) $w['s'], min($total, (float) $w['e']), (string) $w['w']];
+            }
+        }
+        if (!$words) {
+            continue;
+        }
+        $parts = $chunk > 0 ? array_chunk($words, $chunk) : [$words];
+        foreach ($parts as $k => $part) {
+            if (isset($parts[$k + 1])) {
+                $part[count($part) - 1][1] = max($part[count($part) - 1][1], $parts[$k + 1][0][0]);
+            }
+            $out[] = $part;
+        }
+    }
+    return $out;
 }

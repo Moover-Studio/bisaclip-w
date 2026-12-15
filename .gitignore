@@ -23,3 +23,8 @@
 
 # Font sistem Windows yang disalin installer (tidak boleh didistribusikan)
 /assets/fonts/ariblk.ttf
+
+# rclone (upload ke Google Drive): tools/rclone.exe dipasang install/setup-windows.ps1
+/tools/rclone
+/tools/rclone.exe
+__pycache__/

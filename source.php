@@ -221,7 +221,7 @@ function run_source_download(string $id, array $job, string $tmpDir, string $can
             : ' --http-chunk-size 10M --retries 5';
         $part = 0;
         $lastWrite = 0;
-        [$code, $tail] = run(sh_arg(YTDLP) . ' --no-playlist --newline --no-warnings --no-mtime --concurrent-fragments 4'
+        [$code, $tail] = run(ytdlp_cmd() . ' --no-playlist --newline --no-warnings --no-mtime --concurrent-fragments 4'
             . ' -f ' . sh_arg('bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b')
             . ' --merge-output-format mp4' . $downloader
             . ' --progress-template ' . sh_arg('download:[prog]%(progress._percent_str)s')

@@ -46,7 +46,7 @@ const fmtTs = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Mat
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + x; };
 const parseTs = v => { const p = String(v).trim().split(':').map(Number); if (!p.length || p.some(isNaN)) return NaN;
   return p.reduce((a, b) => a * 60 + b, 0); };
-const fmtSize = b => !b ? '' : b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(0) + ' MB';
+const fmtSize = b => !b ? '' : b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(0) + ' MB';
 const fmtDate = t => new Date(t * 1000).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 // Format download (dipakai di beranda & room)
@@ -60,7 +60,7 @@ const FORMATS = [
 const qName = h => ({ 4320: '8K', 2160: '4K', 1440: '2K' }[h] || h + 'p');
 
 // Batas waktu per aksi (detik), supaya tampilan tidak berputar tanpa akhir
-const API_TIMEOUT = { info: 90, preview: 150, captions_en: 180, room_cleanup: 120, room_slim: 300, storage_slim_all: 1800, storage_purge_renders: 300, storage_info: 60, campaign_plan: 300, campaign_get: 60, brand_suggest: 130, hook_voice: 90, sfx_generate: 150, tts_script: 60 };
+const API_TIMEOUT = { info: 90, preview: 150, captions_en: 180, room_cleanup: 120, room_slim: 300, storage_slim_all: 1800, storage_purge_renders: 300, storage_info: 60, campaign_plan: 300, campaign_get: 60, brand_suggest: 130, hook_voice: 90, sfx_generate: 150, tts_script: 60, archive: 90, archive_stats: 120, archive_media: 90, narasi_ideas: 100, bahan_search: 240, narasi_titles: 180, clipmatch_drive: 60, own_post_ai: 150 };
 
 async function api(action, body, query = '') {
   const ctrl = new AbortController();
@@ -73,9 +73,8 @@ async function api(action, body, query = '') {
       ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
     });
   } catch (err) {
-    throw new Error(err.name === 'AbortError'
-      ? `Server tidak merespons dalam ${limit} detik. Periksa koneksi internet lalu coba lagi.`
-      : 'Tidak bisa terhubung ke server. Pastikan Apache XAMPP menyala.');
+    if (err.name === 'AbortError') { netAlert(); throw new Error(NET_MSG); }
+    throw new Error('Tidak bisa terhubung ke aplikasi. Pastikan XAMPP (Apache) menyala, lalu muat ulang halaman.');
   } finally {
     clearTimeout(timer);
   }
@@ -84,10 +83,21 @@ async function api(action, body, query = '') {
   try { data = JSON.parse(raw); } catch {
     // Bukan JSON (mis. error PHP berbentuk HTML): tampilkan potongan teksnya supaya penyebabnya kelihatan
     const txt = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
-    data = { error: `Respons server tidak valid (HTTP ${res.status})${txt ? ': ' + txt : '.'}` };
+    data = { error: `Terjadi kesalahan di aplikasi (HTTP ${res.status})${txt ? ': ' + txt : '.'}` };
   }
-  if (!res.ok || data.error) throw new Error(data.error || 'Terjadi kesalahan.');
+  if (data.net) netAlert();
+  if (!res.ok || data.error) throw Object.assign(new Error(data.error || 'Terjadi kesalahan.'), { data });
   return data;
+}
+
+/* ---------- Error karena internet (sinyal lemah / terputus): satu dialog sederhana, bukan pesan teknis ---------- */
+const NET_MSG = 'Koneksi internet bermasalah (sinyal lemah atau terputus). Cek koneksi Wi-Fi kamu, lalu coba lagi.';
+let netAlertOpen = false;
+function netAlert() {
+  if (netAlertOpen) return;
+  netAlertOpen = true;
+  bcDialog({ title: 'Koneksi internet bermasalah', text: 'Sinyal internet lemah atau terputus. Cek koneksi Wi-Fi kamu, lalu coba lagi.',
+    ok: 'Oke', cancel: null }).finally(() => { netAlertOpen = false; });
 }
 
 let toastTimer;
@@ -112,7 +122,7 @@ function jobRow(j) {
   const r = j.result || {};
   let meta;
   if (j.status === 'done') {
-    meta = `<span class="ok">Selesai</span>` + [r.resolution, r.fps ? Math.round(r.fps) + 'fps' : '',
+    meta = `<span class="ok">Selesai</span>` + [r.count, r.resolution, r.fps ? Math.round(r.fps) + 'fps' : '',
       j.mode === 'clip' && r.duration ? r.duration.toFixed(1) + 's' : '', fmtSize(j.size)]
       .filter(Boolean).map(x => `<span>· ${esc(x)}</span>`).join('')
       + (j.music_lib ? `<span class="ok">· ${ic('music')} Di library musik</span>` : '');
@@ -156,7 +166,7 @@ function bindJobActions(container, onChange) {
       if (job === 'cancel') await api('cancel', { id });
       if (job === 'retry') await api('retry', { id });
       if (job === 'delete') {
-        if (done && !confirm('Hapus file ini dari disk?')) return;
+        if (done && !await bcConfirm({ title: 'Hapus file ini?', text: 'File hasil ini dihapus dari disk.' })) return;
         await api('delete', { id, delete_file: !!done });
       }
       onChange();
@@ -302,3 +312,92 @@ function openNewProject() {
   requestAnimationFrame(() => m.classList.add('show'));
   setTimeout(() => m.querySelector('#np-name').focus(), 60);
 }
+
+/* ---------- Dialog konfirmasi & input bergaya BisaClip (pengganti confirm() / prompt() bawaan browser) ----------
+   await bcConfirm({ title, text, ok, danger })  → true / false
+   await bcPrompt({ title, text, value, placeholder, ok }) → string / null (batal) */
+function bcDialog({ title = 'Yakin?', text = '', ok = 'Lanjut', cancel = 'Batal', danger = false, input = null }) {
+  return new Promise(resolve => {
+    const m = document.createElement('div');
+    m.className = 'np-modal bc-dlg';
+    m.innerHTML = `<form class="np-card" role="${danger ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="bc-t" autocomplete="off">
+      <div class="bc-top">${danger ? `<span class="bc-ico">${ic('trash')}</span>` : ''}
+        <div class="bc-txt"><h3 id="bc-t">${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}</div></div>
+      ${input ? `<input class="input bc-in" maxlength="${input.max || 100}" placeholder="${esc(input.placeholder || '')}" value="${esc(input.value || '')}">` : ''}
+      <div class="np-foot bc-foot">${cancel ? `<button type="button" class="btn ghost" data-bc="no">${esc(cancel)}</button>` : ''}
+        <button type="submit" class="btn ${danger ? 'del' : 'primary'}">${danger ? ic('trash') + ' ' : ''}${esc(ok)}</button></div>
+    </form>`;
+    const prev = document.activeElement;
+    const inp = m.querySelector('.bc-in');
+    let done = false;
+    const close = val => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('keydown', onKey, true);
+      m.classList.remove('show');
+      setTimeout(() => m.remove(), 200);
+      prev?.focus?.({ preventScroll: true });
+      resolve(val);
+    };
+    // Selama dialog terbuka, tombol keyboard tidak diteruskan ke halaman (shortcut editor, Esc modal di belakangnya).
+    // Aksi bawaan (mengetik, Enter, Tab) tetap jalan karena hanya propagasinya yang dihentikan.
+    const onKey = e => {
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') { e.preventDefault(); close(input ? null : false); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-bc="no"]')) close(input ? null : false); });
+    m.querySelector('form').addEventListener('submit', e => {
+      e.preventDefault();
+      if (!input) return close(true);
+      const v = inp.value.trim();
+      if (!v) return inp.focus();
+      close(v);
+    });
+    document.body.appendChild(m);
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => { if (inp) { inp.focus(); inp.select(); } else m.querySelector(danger && cancel ? '[data-bc="no"]' : '[type=submit]').focus(); }, 40);
+  });
+}
+const bcConfirm = o => bcDialog({ ok: 'Hapus', danger: true, ...o });
+const bcPrompt = o => bcDialog({ ok: 'Simpan', ...o, input: { value: o.value, placeholder: o.placeholder, max: o.max } });
+
+/* Tombol hapus di pojok kartu daftar. Kartunya <a>, jadi klik tombol tidak boleh ikut membuka kartu. */
+const cardDelBtn = (id, label = 'Hapus') => `<button type="button" class="card-del" data-card-del="${esc(id)}" title="${esc(label)}" aria-label="${esc(label)}">${ic('trash')}</button>`;
+function onCardDelete(container, fn) {
+  container.addEventListener('click', e => {
+    const b = e.target.closest('[data-card-del]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    fn(b.dataset.cardDel, b.closest('.has-del'), b);
+  });
+}
+
+/* Unggah video per potongan 8 MB ke url (field: chunk, idx, total, size, name, uid + fields tambahan).
+   Batas upload PHP tidak berlaku; server menggabungkan potongan (lihat mt_receive di media_tool_lib.php). */
+async function uploadChunked(url, file, fields = {}, onPct) {
+  const CH = 8 * 1024 * 1024, total = Math.max(1, Math.ceil(file.size / CH));
+  let uid = '', d = null;
+  for (let i = 0; i < total; i++) {
+    const fd = new FormData();
+    Object.entries({ ...fields, idx: i, total, size: file.size, name: file.name }).forEach(([k, v]) => fd.append(k, v));
+    if (uid) fd.append('uid', uid);
+    fd.append('chunk', file.slice(i * CH, (i + 1) * CH), 'chunk');
+    const res = await fetch(url, { method: 'POST', body: fd });
+    d = await res.json().catch(() => ({ error: 'Respons server tidak valid.' }));
+    if (!res.ok || d.error) throw new Error(d.error || 'Unggah gagal.');
+    uid = d.uid || uid;
+    onPct?.((i + 1) / total * 100);
+  }
+  return d;
+}
+
+/* Ikon platform sosial (garis tipis, monokrom) */
+const PF_PATH = {
+  tiktok: '<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.6 2.3 4.4 5 4.6"/>',
+  youtube: '<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9.5 5 2.5-5 2.5z"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6" fill="currentColor"/>',
+  facebook: '<path d="M15 3h-2.5A3.5 3.5 0 0 0 9 6.5V10H6.5v3.5H9V21h3.5v-7.5H15l.5-3.5h-3V7a1 1 0 0 1 1-1H15z"/>',
+};
+const pfIcon = ty => `<svg class="pfi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PF_PATH[ty] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;

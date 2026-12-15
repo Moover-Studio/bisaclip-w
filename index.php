@@ -25,7 +25,17 @@ ensure_dirs();
   @media (prefers-reduced-motion: reduce) { .grad-flow { animation: none; } }
   @media (max-width: 640px) { .home-hero { padding: 24px 0 22px; } .home-title { font-size: 24px; } .home-desc { font-size: 13.5px; } }
   /* Jarak antarbagian Beranda supaya lega (navbar tidak diubah) */
-  .acts3 + .camp-cta { margin-top: 16px; }
+  .acts3 + .camp-cta, .tools + .camp-cta { margin-top: 16px; }
+  /* Brand kit & panduan: berdampingan, bertumpuk di layar sempit */
+  .cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+  .cta-row .camp-cta { margin: 0; }
+  .cta-row .camp-cta.wide { grid-column: 1 / -1; }
+  .bq { display: grid; gap: 8px; margin: -4px 0 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid rgba(91, 155, 255, .35); }
+  .bq > b { font-size: 13px; }
+  .bq > small { font-size: 12px; color: var(--text-2); }
+  .bq .bq-list { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .bq .bq-list img { flex: none; width: 64px; height: 36px; object-fit: cover; border-radius: 6px; }
+  @media (max-width: 640px) { .cta-row { grid-template-columns: 1fr; } }
   .home-banner { display: block; width: 100%; height: auto; aspect-ratio: 24 / 5; margin: 32px 0 0; border-radius: 16px; object-fit: cover; }
   .search { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 4px; }
   .search .input { border: 0; background: transparent; font-size: 15px; padding: 9px 12px; }
@@ -46,6 +56,20 @@ ensure_dirs();
   .dl-panel .label { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; }
   .dl-row + .dl-row { margin-top: 16px; }
   .dl-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+  /* Postingan foto: pilih foto yang diunduh */
+  .dl-panel .label.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .dl-panel .label .link { font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; background: none; border: 0; color: var(--accent-fg); cursor: pointer; padding: 0; }
+  .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; max-height: 300px; overflow: auto; }
+  .mtile { position: relative; aspect-ratio: 3/4; border-radius: 9px; overflow: hidden; border: 2px solid transparent; background: var(--surface); cursor: pointer; padding: 0; }
+  .mtile img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .45; transition: opacity .12s; }
+  .mtile.on { border-color: var(--accent); }
+  .mtile.on img { opacity: 1; }
+  .mtile .n { position: absolute; top: 5px; left: 5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; font-size: 11px; font-weight: 600;
+    display: grid; place-items: center; background: rgba(0, 0, 0, .6); color: #fff; }
+  .mtile.on .n { background: var(--accent); }
+  .mtile .vid { position: absolute; bottom: 5px; right: 5px; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; background: rgba(0, 0, 0, .65); color: #fff; }
+  .audio-opt { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .audio-opt input { accent-color: var(--accent); }
 
   /* Section bawah */
   .section { margin-top: 52px; }
@@ -165,6 +189,71 @@ ensure_dirs();
   .tgl[aria-pressed="true"] i { transform: translateX(14px); }
   /* Bagian pengaturan di kolom kanan (kolom kanan di-scroll, panel ringkasan video di kiri tetap) */
   .m-group { margin-bottom: 18px; }
+  /* Clip dari timestamp: user menentukan sendiri menit awal & akhir tiap clip */
+  .ts-h { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 18px; padding: 12px 14px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .ts-h.on { border-color: rgba(61, 139, 255, .45); background: rgba(30, 112, 240, .08); }
+  .ts-ht { min-width: 0; }
+  .ts-ht b { display: block; font-size: 13.5px; }
+  .ts-ht small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .ts-h.on + .ts-box { margin-top: -10px; }
+  .ts-box { margin: 0 0 18px; }
+  #clip-modal [hidden] { display: none !important; }
+  .ts-box[hidden] { display: none; }
+  .ts-rows { display: grid; gap: 8px; }
+  .ts-row { display: grid; grid-template-columns: 52px 86px 10px 86px minmax(0, 1fr) 30px; align-items: center; gap: 6px; padding: 8px 8px 8px 12px;
+    border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+  .ts-row.bad { border-color: rgba(255, 107, 107, .45); }
+  .ts-row .no { font-size: 12px; font-weight: 700; color: var(--text-2); }
+  .ts-row .sep { text-align: center; color: var(--muted); }
+  .ts-row .input { height: 34px; padding: 0 9px; font-size: 13px; border-radius: 8px; font-variant-numeric: tabular-nums; text-align: center; min-width: 0; }
+  .ts-row .ts-note { text-align: left; }
+  .ts-row .x { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; }
+  .ts-row .x .i { width: 14px; height: 14px; }
+  .ts-row .msg { grid-column: 2 / -1; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: -2px; }
+  .ts-row.bad .msg { color: var(--err); }
+  .ts-acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .ts-tabs { display: flex; margin-bottom: 12px; }
+  .ts-tabs button { flex: 1; padding: 6px 12px; }
+  /* Cari dari file clip: posisi clip client dicari di video lewat suaranya */
+  .cm { display: grid; gap: 8px; margin-bottom: 12px; }
+  .cm-drop { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px dashed var(--border-2, var(--border)); border-radius: 12px;
+    background: var(--surface-2); cursor: pointer; transition: border-color .15s, background .15s; }
+  .cm-drop:hover, .cm-drop.over { border-color: rgba(61, 139, 255, .6); background: rgba(30, 112, 240, .08); }
+  .cm-drop input { display: none; }
+  .cm-drop > .i { width: 22px; height: 22px; flex: none; color: var(--accent-fg, #3d8bff); }
+  .cm-drop b { display: block; font-size: 13px; }
+  .cm-drop small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .cm-drive { display: flex; gap: 8px; }
+  .cm-drive .input { flex: 1; min-width: 0; height: 34px; font-size: 13px; }
+  .cm-list { display: grid; gap: 6px; }
+  .cm-list:empty { display: none; }
+  .cm-f { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 28px; align-items: center; gap: 8px; padding: 7px 8px 7px 10px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 12.5px; }
+  .cm-f .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); justify-self: center; }
+  .cm-f.busy .dot { background: #3d8bff; animation: cmPulse 1s ease-in-out infinite; }
+  .cm-f.done .dot { background: var(--ok, #2fbf71); }
+  .cm-f.err .dot { background: var(--err, #ff6b6b); }
+  .cm-f .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cm-f .st { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cm-f.done .st { color: var(--text-2, var(--text)); }
+  .cm-f.err .st { color: var(--err, #ff6b6b); white-space: normal; text-align: right; max-width: 260px; }
+  .cm-f .x { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+  .cm-f .x .i { width: 13px; height: 13px; }
+  .cm-sum { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px;
+    background: rgba(47, 191, 113, .08); border: 1px solid rgba(47, 191, 113, .3); font-size: 12.5px; }
+  .cm-sum span { display: flex; align-items: center; gap: 6px; }
+  .cm-sum .i { width: 14px; height: 14px; color: var(--ok, #2fbf71); }
+  .cm-hint { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+  @keyframes cmPulse { 50% { opacity: .35; } }
+  .ts-paste { margin-top: 10px; }
+  .ts-paste textarea { width: 100%; min-height: 96px; padding: 9px 12px; font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; border-radius: 9px; }
+  .ts-pacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  @media (max-width: 560px) {
+    .ts-row { grid-template-columns: 40px minmax(0, 1fr) 10px minmax(0, 1fr) 30px; }
+    .ts-row .ts-note { grid-column: 2 / 5; grid-row: 2; }
+    .ts-row .msg { grid-row: 3; grid-column: 2 / -1; }
+  }
   .m-group .styles, .m-group .capstyles, .m-group .concepts, .m-group .langs { margin-bottom: 0; }
   .m-group .concept-note { margin: 8px 0 0; }
   .m-group .custom { margin-top: 8px; }
@@ -264,10 +353,10 @@ ensure_dirs();
   .style-opt .lay.game i:last-child { flex: 3; }
   .style-opt.on .lay i { background: #86B6FF; opacity: .8; }
   .top-links { margin-left: auto; display: flex; gap: 4px; }
-  /* Tiga aksi utama beranda: tenang dengan aksen biru brand.
+  /* Aksi utama beranda: tenang dengan aksen biru brand.
      Hover premium: semua perubahan memudar perlahan (kurva ease-out panjang), sorotan biru mengikuti kursor,
      kotak ikon terisi gradasi biru secara halus, kartu terangkat sedikit. */
-  .acts3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; --ease: cubic-bezier(.22, 1, .36, 1); }
+  .acts3 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; --ease: cubic-bezier(.22, 1, .36, 1); }
   .act3 { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 28px;
     padding: 18px 18px 16px; border: 1px solid rgba(255, 255, 255, .08); border-radius: 16px; cursor: pointer; overflow: hidden;
     font: inherit; color: var(--text); text-decoration: none; text-align: left;
@@ -304,10 +393,28 @@ ensure_dirs();
   .act3:hover .go { opacity: 1; transform: none; }
   @media (prefers-reduced-motion: reduce) { .act3, .act3 *, .act3::before, .act3::after { transition: none !important; } .act3:hover { transform: none; } }
   @media (max-width: 760px) {
-    .acts3 { gap: 8px; }
+    .acts3 { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .act3 { gap: 18px; padding: 14px 12px; border-radius: 14px; }
     .act3 b { font-size: 13.5px; } .act3 .go { display: none; }
   }
+  /* More tools: alat pendukung (download, upscale), kartu ringkas di bawah aksi editing */
+  .home-label { display: flex; align-items: center; gap: 10px; margin: 22px 2px 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted); }
+  .home-label::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; --ease: cubic-bezier(.22, 1, .36, 1); }
+  .tool { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 12px; border: 1px solid rgba(255, 255, 255, .07); border-radius: 13px;
+    background: var(--surface); color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+    transition: border-color .4s var(--ease), background .4s var(--ease), transform .4s var(--ease); }
+  .tool:hover { border-color: rgba(61, 139, 255, .38); background: linear-gradient(180deg, rgba(30, 112, 240, .07), transparent), var(--surface); transform: translateY(-1px); }
+  .tool:focus-visible { outline: none; border-color: rgba(61, 139, 255, .7); }
+  .tool .ic { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; color: #6FA8FF;
+    background: rgba(30, 112, 240, .10); border: 1px solid rgba(61, 139, 255, .2); }
+  .tool .ic .i { width: 15px; height: 15px; }
+  .tool .tx { display: grid; gap: 1px; min-width: 0; }
+  .tool b { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+  .tool small { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+  @media (max-width: 760px) { .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+  @media (prefers-reduced-motion: reduce) { .tool { transition: none; } .tool:hover { transform: none; } }
   .url-card { max-width: 640px; }
   .url-card .search { padding: 4px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
   .url-card .video { margin-top: 14px; box-shadow: none; }
@@ -390,6 +497,7 @@ ensure_dirs();
     <a class="brand" href="index.php"><img src="assets/logo-96.png" alt=""><span><b>Bisa</b>Clip</span></a>
     <div class="top-links">
       <a class="btn sm ghost" href="calendar.php" title="Kalender upload"><?= icon('calendar') ?> <span>Kalender upload</span></a>
+      <a class="btn sm ghost" href="arsip" title="Arsip semua video yang sudah diunggah + statistik views, like, retensi"><?= icon('chart') ?> <span>Arsip &amp; Performa</span></a>
       <div class="set-dd" id="set-dd">
         <button class="btn sm ghost" type="button" id="set-btn" title="Pengaturan" aria-haspopup="menu" aria-expanded="false"><?= icon('settings') ?> <span>Pengaturan</span></button>
         <div class="set-menu card" id="set-menu" role="menu" hidden>
@@ -406,15 +514,41 @@ ensure_dirs();
     <p class="home-desc">Clip video YouTube dengan AI, edit footage sendiri, dan pakai preset instan atau buat preset sendiri.</p>
   </section>
 
-  <!-- Tiga aksi utama -->
+  <!-- Editing: aksi utama -->
   <div class="acts3">
-    <button class="act3" type="button" data-open="clip"><span class="ic"><?= icon('scissors') ?></span><b>Buat clip</b><span class="go"><?= icon('arrow-right') ?></span></button>
+    <button class="act3" type="button" data-open="clip"><span class="ic"><?= icon('scissors') ?></span><b>Clip YouTube</b><span class="go"><?= icon('arrow-right') ?></span></button>
+    <a class="act3" href="film.php"><span class="ic"><?= icon('film') ?></span><b>Clip film</b><span class="go"><?= icon('arrow-right') ?></span></a>
+    <a class="act3" href="article.php"><span class="ic"><?= icon('book-open') ?></span><b>Clip artikel</b><span class="go"><?= icon('arrow-right') ?></span></a>
+    <a class="act3" href="narasi"><span class="ic"><?= icon('mic') ?></span><b>Clip narasi</b><span class="go"><?= icon('arrow-right') ?></span></a>
     <a class="act3" href="project.php"><span class="ic"><?= icon('layers') ?></span><b>Edit manual</b><span class="go"><?= icon('arrow-right') ?></span></a>
-    <button class="act3" type="button" data-open="download"><span class="ic"><?= icon('download') ?></span><b>Unduh asset</b><span class="go"><?= icon('arrow-right') ?></span></button>
   </div>
-  <a class="camp-cta" href="panduan.php"><span class="ic"><?= icon('book-open') ?></span>
-    <span><b>Baru pakai BisaClip?</b><small>Lihat cara kerja, fitur, dan tips supaya clip kamu bagus</small></span>
+  <!-- More tools: alat pendukung -->
+  <div class="home-label">More tools</div>
+  <div class="tools">
+    <button class="tool" type="button" data-open="download" data-site="youtube"><span class="ic"><?= icon('download') ?></span><span class="tx"><b>YouTube</b><small>Download postingan</small></span></button>
+    <button class="tool" type="button" data-open="download" data-site="tiktok"><span class="ic"><?= icon('download') ?></span><span class="tx"><b>TikTok</b><small>Download postingan</small></span></button>
+    <button class="tool" type="button" data-open="download" data-site="instagram"><span class="ic"><?= icon('download') ?></span><span class="tx"><b>Instagram</b><small>Download postingan</small></span></button>
+    <a class="tool" href="upscale.php"><span class="ic"><?= icon('maximize') ?></span><span class="tx"><b>Upscale</b><small>Gambar & video</small></span></a>
+    <a class="tool" href="compress.php"><span class="ic"><?= icon('minimize') ?></span><span class="tx"><b>Compress</b><small>Gambar & video</small></span></a>
+    <a class="tool" href="convert.php"><span class="ic"><?= icon('refresh') ?></span><span class="tx"><b>Convert</b><small>Ubah format gambar</small></span></a>
+  </div>
+  <div class="cta-row">
+  <a class="camp-cta wide" href="bahan"><span class="ic"><?= icon('search') ?></span>
+    <span><b>Cari bahan clip</b><small>AI mencarikan video YouTube yang cocok untuk gaya akunmu</small></span>
     <?= icon('arrow-right') ?></a>
+  <a class="camp-cta" href="brandkit.php"><span class="ic"><?= icon('gfx') ?></span>
+    <span><b>Brand kit preset</b><small>Preset editor & logo brand</small></span>
+    <?= icon('arrow-right') ?></a>
+  <a class="camp-cta" href="akun.php"><span class="ic"><?= icon('user') ?></span>
+    <span><b>Akun</b><small>Clip per akun Repliz & status jadwal</small></span>
+    <?= icon('arrow-right') ?></a>
+  <a class="camp-cta" href="modal.php"><span class="ic"><?= icon('chart') ?></span>
+    <span><b>Modal & produksi</b><small>Clip per hari, modal per clip & kirim ke Drive</small></span>
+    <?= icon('arrow-right') ?></a>
+  <a class="camp-cta" href="panduan.php"><span class="ic"><?= icon('book-open') ?></span>
+    <span><b>Baru pakai BisaClip?</b><small>Panduan & tips singkat</small></span>
+    <?= icon('arrow-right') ?></a>
+  </div>
   <img class="home-banner" src="assets/banner-home.jpg?v=<?= filemtime(__DIR__ . '/assets/banner-home.jpg') ?>" width="1920" height="400"
     alt="Selamat datang di BisaClip — nge-clip tidak pernah semudah ini">
 
@@ -447,9 +581,14 @@ ensure_dirs();
         <div class="label">Kualitas</div>
         <div class="chips" id="qualities"></div>
       </div>
-      <div class="dl-row">
+      <div class="dl-row" id="format-row">
         <div class="label">Format</div>
         <div class="formats" id="formats"></div>
+      </div>
+      <div class="dl-row" id="media-row" hidden>
+        <div class="label row"><span id="media-count"></span><button type="button" class="link" id="media-all"></button></div>
+        <div class="media-grid" id="media-grid"></div>
+        <label class="audio-opt" id="audio-opt" hidden><input type="checkbox" id="audio-on" checked> <span id="audio-name">Sertakan musik slideshow (MP3)</span></label>
       </div>
       <div class="dl-foot"><button class="btn primary" id="start"><?= icon('download') ?> Mulai Download</button></div>
     </div>
@@ -517,20 +656,50 @@ ensure_dirs();
       <div class="grow"><h3 id="m-title">Atur clip</h3></div>
       <button class="btn sm ghost" id="m-close" title="Tutup (Esc)"><?= icon('x') ?></button>
     </div>
-    <section class="m-group"><div class="m-label"><span>Konsep clip</span></div>
+    <div class="bq" id="bq" hidden></div>
+    <div class="ts-h">
+      <div class="ts-ht"><b>Clip dari timestamp</b><small>Sudah punya daftar menitnya? Clip dipotong persis di situ, AI tinggal menulis judul, hook, & caption.</small></div>
+      <button type="button" class="tgl" id="ts-on" aria-pressed="false" aria-label="Aktifkan clip dari timestamp"><i></i></button></div>
+    <div class="ts-box" id="ts" hidden>
+      <div class="seg ts-tabs" role="tablist">
+        <button type="button" role="tab" data-ts-tab="type" class="on">Ketik timestamp</button>
+        <button type="button" role="tab" data-ts-tab="find">Cari dari file clip</button>
+      </div>
+      <div class="cm" id="cm" hidden>
+        <label class="cm-drop" id="cm-drop">
+          <input type="file" id="cm-file" multiple accept="video/*,audio/*,.mkv,.mov">
+          <?= icon('upload') ?><span><b>Pilih atau seret file clip ke sini</b><small>Clip mentah yang dipotong dari video ini (MP4, MOV, MP3, dll). Bisa banyak sekaligus.</small></span>
+        </label>
+        <div class="cm-drive"><input class="input" id="cm-link" autocomplete="off" placeholder="Atau tempel link Google Drive (file / folder)">
+          <button type="button" class="btn sm" id="cm-link-go">Tambah</button></div>
+        <div class="cm-list" id="cm-list"></div>
+        <p class="cm-hint">BisaClip mencari posisi tiap clip di video ini lewat suaranya, lalu menit awal–akhirnya masuk ke daftar di bawah. Link Drive harus diset "Siapa saja yang memiliki link".</p>
+      </div>
+      <div class="ts-rows" id="ts-rows"></div>
+      <div class="ts-acts" id="ts-acts">
+        <button type="button" class="btn sm" id="ts-add"><?= icon('plus') ?> Tambah clip</button>
+        <button type="button" class="lnk-btn" id="ts-paste-open"><?= icon('paste') ?> Tempel daftar timestamp</button>
+      </div>
+      <div class="ts-paste" id="ts-paste-box" hidden>
+        <textarea class="input" id="ts-paste" rows="4" placeholder="Satu clip per baris, mis.&#10;02:15 - 03:40 Cerita awal karier&#10;12:05 - 13:00&#10;1:02:30 - 1:04:10 Tips manajemen waktu"></textarea>
+        <div class="ts-pacts"><button type="button" class="btn sm ghost" id="ts-paste-x">Batal</button>
+          <button type="button" class="btn sm primary" id="ts-paste-go">Masukkan ke daftar</button></div>
+      </div>
+    </div>
+    <section class="m-group"><div class="m-label"><span id="concept-label">Konsep clip</span></div>
       <div class="concepts" id="concepts"></div>
       <input class="input concept-note" id="concept-note" maxlength="200" autocomplete="off" placeholder="Konteks tambahan (opsional)"></section>
     <section class="m-group"><div class="m-label"><span>Gaya caption</span></div>
       <div class="capstyles" id="capstyles"></div></section>
     <section class="m-group"><div class="m-label"><span>Bahasa</span><span id="lang-hint"></span></div>
       <div class="presets langs" id="langs"></div></section>
-    <section class="m-group"><div class="m-label"><span>Durasi tiap clip</span></div>
+    <section class="m-group" id="g-dur"><div class="m-label"><span>Durasi tiap clip</span></div>
       <div class="presets" id="presets"></div>
       <div class="custom" id="custom" hidden>
         <input class="input" type="number" id="c-min" min="10" max="170" step="5"> –
         <input class="input" type="number" id="c-max" min="20" max="180" step="5"> detik
       </div></section>
-    <div class="m-row"><span class="m-rl">Jumlah clip <small id="count-hint"></small></span>
+    <div class="m-row" id="g-cnt"><span class="m-rl">Jumlah clip <small id="count-hint"></small></span>
       <div class="counter">
         <span class="muted" id="cnt-auto"></span>
         <button class="btn" id="cnt-dec" aria-label="Kurangi">−</button>
@@ -538,7 +707,7 @@ ensure_dirs();
         <button class="btn" id="cnt-inc" aria-label="Tambah">+</button>
       </div>
     </div>
-    <div class="m-row brand-h"><span class="m-rl">Campaign brand</span>
+    <div class="m-row brand-h" id="g-brand"><span class="m-rl">Campaign brand</span>
       <button type="button" class="tgl" id="br-on" aria-pressed="false" aria-label="Aktifkan clip campaign brand"><i></i></button></div>
     <div class="brand-box" id="brand" hidden>
       <div class="bf">
@@ -585,20 +754,31 @@ let video = null, height = 0, mode = 'edit_h264', polling = null;
 let tab = ['downloads', 'projects'].includes(store.get('tab')) ? store.get('tab') : 'studio';
 
 /* ---------- Modal link YouTube: mode "clip" (lanjut atur clip) atau "download" ---------- */
-let urlMode = 'clip';
-function openUrl(mode) {
+// Download: situs sumber (judul, contoh link, cek domain link yang ditempel)
+const DL_SITES = {
+  youtube: { name: 'YouTube', ph: 'https://youtube.com/watch?v=…', re: /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/ },
+  tiktok: { name: 'TikTok', ph: 'https://www.tiktok.com/@akun/video/… atau /photo/…', re: /(^|\.)tiktok\.com$/ },
+  instagram: { name: 'Instagram', ph: 'https://www.instagram.com/reel/… atau /p/…', re: /(^|\.)instagram\.com$/ },
+};
+let urlMode = 'clip', urlSite = 'youtube';
+let bahanQueue = null; // video pilihan dari halaman Cari bahan (pengaturan clip dipakai untuk semuanya)
+function openUrl(mode, site = 'youtube') {
+  bahanQueue = null;
   urlMode = mode;
-  $('um-title').textContent = mode === 'clip' ? 'Buat clip dari YouTube' : 'Download dari YouTube';
+  urlSite = DL_SITES[site] ? site : 'youtube';
+  const S = DL_SITES[urlSite];
+  $('url').placeholder = S.ph;
+  $('um-title').textContent = mode === 'clip' ? 'Buat clip dari YouTube' : `Download dari ${S.name}`;
   $('um-sub').textContent = mode === 'clip' ? 'Tempel link video, lalu klik Proses. Berikutnya kamu bisa mengatur jenis & jumlah clip.'
-    : 'Tempel link video, lalu pilih kualitas & format.';
-  $('check').innerHTML = `${ic(mode === 'clip' ? 'scissors' : 'search')} ${mode === 'clip' ? 'Proses' : 'Cek video'}`;
+    : `Tempel link video atau postingan foto ${S.name}, lalu pilih yang mau diunduh.`;
+  $('check').innerHTML = `${ic(mode === 'clip' ? 'scissors' : 'search')} ${mode === 'clip' ? 'Proses' : 'Cek link'}`;
   $('video').hidden = true;
   $('msg').textContent = '';
   $('url-modal').hidden = false;
   setTimeout(() => $('url').focus(), 30);
 }
 const closeUrl = () => { $('url-modal').hidden = true; };
-document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openUrl(b.dataset.open));
+document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openUrl(b.dataset.open, b.dataset.site));
 $('um-close').onclick = closeUrl;
 $('url-modal').addEventListener('click', e => { if (e.target === $('url-modal')) closeUrl(); });
 document.addEventListener('keydown', e => {
@@ -622,28 +802,63 @@ $('form').onsubmit = async e => {
   e.preventDefault();
   const url = $('url').value.trim();
   if (!url) return;
+  // Download: link harus dari situs yang dipilih (clip selalu YouTube, dicek server)
+  if (urlMode === 'download') {
+    let host = '';
+    try { host = new URL(url).hostname.toLowerCase(); } catch {}
+    if (host && !DL_SITES[urlSite].re.test(host)) {
+      $('msg').className = 'search-msg err-text';
+      $('msg').textContent = `Ini bukan link ${DL_SITES[urlSite].name}. Tempel link video atau postingan ${DL_SITES[urlSite].name}.`;
+      return;
+    }
+  }
   $('check').disabled = true;
   $('msg').className = 'search-msg muted';
-  $('msg').innerHTML = '<span class="spin"></span> Membaca info video…';
+  $('msg').innerHTML = `<span class="spin"></span> ${urlMode === 'clip' ? 'Membaca info video…' : 'Membaca info postingan…'}`;
   $('video').hidden = true;
   try {
     video = await api('info', { url });
+    if (urlMode === 'clip' && video.kind === 'images') throw new Error('Ini postingan foto, bukan video. Postingan foto bisa diunduh lewat menu Download.');
     $('msg').textContent = '';
     $('url').value = ''; // kembali ke kondisi awal, siap untuk link berikutnya
     // Buat clip: langsung ke pengaturan clip; Download: tampilkan pilihan kualitas & format
     if (urlMode === 'clip') { closeUrl(); openModal(); } else showVideo();
   } catch (err) {
     $('msg').className = 'search-msg err-text';
-    $('msg').textContent = err.message;
+    // Instagram: banyak post hanya bisa diambil saat login (yt-dlp minta cookies)
+    $('msg').textContent = urlSite === 'instagram' && urlMode === 'download' && /cookies|login|empty media/i.test(err.message)
+      ? 'Postingan Instagram ini tidak bisa diambil tanpa login (akun private, dibatasi umur/wilayah, atau Instagram sedang membatasi akses). Tunggu beberapa menit lalu coba lagi, atau coba postingan publik lain.'
+      : err.message;
   } finally {
     syncCheck();
   }
 };
 
+// Gambar dari CDN TikTok / Instagram ditampilkan lewat server (CDN menolak ditampilkan langsung di halaman lain)
+const imgSrc = u => !u ? '' : /(cdninstagram|fbcdn|tiktokcdn|ibyteimg)/.test(u) ? 'api.php?action=img_proxy&u=' + encodeURIComponent(u) : u;
+let mediaPick = new Set();
+
 function showVideo() {
-  $('v-thumb').src = video.thumbnail;
+  $('v-thumb').src = imgSrc(video.thumbnail);
   $('v-title').textContent = video.title;
   $('v-title').title = video.title;
+  const isImg = video.kind === 'images';
+  $('media-row').hidden = !isImg;
+  $('format-row').hidden = isImg;
+  if (isImg) {
+    const nImg = video.media.filter(m => m.type === 'image').length, nVid = video.media.length - nImg;
+    $('v-meta').textContent = [video.uploader, [nImg ? nImg + ' foto' : '', nVid ? nVid + ' video' : ''].filter(Boolean).join(' + ')].filter(Boolean).join(' · ');
+    mediaPick = new Set(video.media.map((_, i) => i));
+    $('audio-opt').hidden = !video.audio;
+    $('audio-on').checked = true;
+    $('audio-name').textContent = 'Sertakan musik slideshow' + (video.audio_title ? ` (${video.audio_title})` : '');
+    $('video').hidden = false;
+    $('video').querySelector('.choices').hidden = true;
+    $('dl-panel').hidden = false;
+    $('quality-row').hidden = true;
+    renderMedia();
+    return;
+  }
   const best = video.qualities[0];
   $('v-meta').textContent = [video.uploader, video.duration ? fmtDur(video.duration) : '',
     best ? 'maks ' + qName(best.height) + (best.fps > 30 ? best.fps : '') : ''].filter(Boolean).join(' · ');
@@ -664,6 +879,27 @@ $('go-download').onclick = () => {
   if (open) { renderQualities(); renderFormats(); }
 };
 
+function renderMedia() {
+  const n = mediaPick.size, all = n === video.media.length;
+  $('media-count').textContent = `${n} dari ${video.media.length} dipilih`;
+  $('media-all').textContent = all ? 'Kosongkan' : 'Pilih semua';
+  $('media-grid').innerHTML = video.media.map((m, i) => `<button type="button" class="mtile ${mediaPick.has(i) ? 'on' : ''}" data-i="${i}" title="${m.w ? m.w + '×' + m.h : ''}">
+    <img src="${esc(imgSrc(m.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="n">${i + 1}</span>${m.type === 'video' ? '<span class="vid">Video</span>' : ''}</button>`).join('');
+  $('start').innerHTML = `${ic('download')} ${n ? `Download ${n} ${video.media.every(m => m.type === 'image') ? 'foto' : 'file'}` : 'Pilih foto dulu'}`;
+  $('start').disabled = !n;
+}
+$('media-grid').onclick = e => {
+  const t = e.target.closest('[data-i]');
+  if (!t) return;
+  const i = +t.dataset.i;
+  mediaPick.has(i) ? mediaPick.delete(i) : mediaPick.add(i);
+  renderMedia();
+};
+$('media-all').onclick = () => {
+  mediaPick = mediaPick.size === video.media.length ? new Set() : new Set(video.media.map((_, i) => i));
+  renderMedia();
+};
+
 function renderQualities() {
   const chips = [{ h: 0, label: 'Terbaik', sub: '' }].concat(video.qualities.map(q => ({
     h: q.height, label: qName(q.height) + (q.fps > 30 ? q.fps : ''), sub: q.size ? '~' + fmtSize(q.size) : '',
@@ -676,17 +912,30 @@ $('qualities').onclick = e => {
   if (b) { height = +b.dataset.h; renderQualities(); }
 };
 
+// Download video: format biasa + "Thumbnail" (gambar cover video resolusi tertinggi)
+const dlFormats = () => FORMATS.concat(video?.thumb_hd ? [{ id: 'thumb', name: 'Thumbnail', desc: 'Gambar cover video, resolusi tertinggi (JPG)' }] : []);
 function renderFormats() {
-  $('formats').innerHTML = FORMATS.map(f => `<label class="format ${f.id === mode ? 'on' : ''}">
+  if (mode === 'thumb' && !video?.thumb_hd) mode = 'edit_h264';
+  $('start').innerHTML = `${ic('download')} Mulai Download`;
+  $('start').disabled = false;
+  $('formats').innerHTML = dlFormats().map(f => `<label class="format ${f.id === mode ? 'on' : ''}">
     <input type="radio" name="fmt" value="${f.id}" ${f.id === mode ? 'checked' : ''}>
     <div><b>${esc(f.name)}</b><span>${esc(f.desc)}</span></div></label>`).join('');
-  $('quality-row').hidden = mode.startsWith('audio');
+  $('quality-row').hidden = mode.startsWith('audio') || mode === 'thumb';
 }
 $('formats').onchange = e => { mode = e.target.value; renderFormats(); };
 
 $('start').onclick = async () => {
   $('start').disabled = true;
   try {
+    if (video.kind === 'images') {
+      await api('start', { url: video.url, mode: 'images', media_src: 'post', title: video.title, thumbnail: imgSrc(video.thumbnail),
+        media: [...mediaPick].sort((a, b) => a - b).map(i => ({ ...video.media[i], i })),
+        audio: video.audio && $('audio-on').checked ? video.audio : '' });
+    } else if (mode === 'thumb') {
+      await api('start', { url: video.url, mode: 'images', media_src: 'thumb', title: video.title + ' (thumbnail)', thumbnail: video.thumbnail,
+        media: [{ type: 'image', url: video.thumb_hd, i: 0 }] });
+    } else
     await api('start', { url: video.url, mode, height: mode.startsWith('audio') ? 0 : height,
       title: video.title, thumbnail: video.thumbnail });
     $('video').hidden = true;
@@ -762,7 +1011,286 @@ function renderModal() {
   $('estimate').innerHTML = `<div class="big">Hingga <em>${clipCfg.count} clip</em> × ${clipCfg.min}–${clipCfg.max} detik</div>`;
   $('m-start').disabled = !(clipCfg.min >= 10 && clipCfg.max <= 180 && clipCfg.max - clipCfg.min >= 10);
   if (brandCfg.enabled) renderBrand(); // batas porsi clip brand mengikuti jumlah clip maksimal
+  renderTs();
 }
+
+/* ---------- Clip dari timestamp: potongan ditentukan user, AI hanya menulis judul/hook/caption ---------- */
+const TS_MAX = 75;
+const tsCfg = { on: store.get('clip-ts') === '1', rows: [], tab: store.get('clip-ts-tab') === 'find' ? 'find' : 'type' };
+// "1:02:30", "02:15", "2.15" (titik sebagai pemisah menit), atau detik saja "135"
+function tsParse(v) {
+  v = String(v || '').trim().replace(/[.,](?=\d{2}(?:\D|$))/g, ':').replace(',', '.');
+  if (!v || !/^\d+(?::\d{1,2}){0,2}(?:\.\d+)?$/.test(v)) return NaN;
+  const p = v.split(':').map(Number);
+  if (p.slice(1).some(x => x >= 60)) return NaN;
+  return p.reduce((a, b) => a * 60 + b, 0);
+}
+const tsFmt = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+function tsCheck(r) {
+  const a = tsParse(r.s), b = tsParse(r.e), dur = video?.duration || 0;
+  if (r.s.trim() === '' && r.e.trim() === '') return { ok: false, msg: 'Isi menit awal & akhir', empty: true };
+  // Baru satu kolom yang diisi: belum dianggap salah
+  if (r.s.trim() === '' || r.e.trim() === '') return { ok: false, msg: r.s.trim() === '' ? 'Isi waktu awal' : 'Isi waktu akhir', pending: true };
+  if (isNaN(a)) return { ok: false, msg: 'Format waktu awal salah (contoh 02:15)' };
+  if (isNaN(b)) return { ok: false, msg: 'Format waktu akhir salah (contoh 03:40)' };
+  if (b <= a) return { ok: false, msg: 'Waktu akhir harus setelah waktu awal' };
+  if (dur && a >= dur) return { ok: false, msg: `Melebihi durasi video (${tsFmt(dur)})` };
+  if (dur && b > dur + 1) return { ok: false, msg: `Waktu akhir melebihi durasi video (${tsFmt(dur)})` };
+  if (b - a < 3) return { ok: false, msg: 'Minimal 3 detik' };
+  if (b - a > 180) return { ok: false, msg: `Durasi ${tsFmt(b - a)}, maksimal 3 menit per clip` };
+  return { ok: true, a, b: dur ? Math.min(b, dur) : b, msg: `Durasi ${tsFmt(b - a)}` };
+}
+function renderTs() {
+  $('ts-on').setAttribute('aria-pressed', tsCfg.on);
+  document.querySelector('.ts-h').classList.toggle('on', tsCfg.on);
+  $('ts').hidden = !tsCfg.on;
+  // Mode timestamp: AI tidak mencari momen, jadi konsep, durasi, jumlah, & brand tidak dipakai
+  $('concepts').hidden = $('g-dur').hidden = $('g-cnt').hidden = $('g-brand').hidden = tsCfg.on;
+  $('brand').hidden = tsCfg.on || !brandCfg.enabled;
+  $('concept-label').textContent = tsCfg.on ? 'Konteks tambahan untuk AI' : 'Konsep clip';
+  if (!tsCfg.on) return;
+  const find = tsCfg.tab === 'find';
+  document.querySelectorAll('[data-ts-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tsTab === tsCfg.tab); b.setAttribute('aria-selected', b.dataset.tsTab === tsCfg.tab); });
+  $('cm').hidden = !find;
+  $('ts-acts').hidden = find;
+  if (find) $('ts-paste-box').hidden = true;
+  // Tab file clip: daftar hanya berisi hasil pencarian (tanpa baris kosong)
+  if (find) tsCfg.rows = tsCfg.rows.filter(r => r.s.trim() || r.e.trim() || r.note.trim());
+  else if (!tsCfg.rows.length) tsCfg.rows.push({ s: '', e: '', note: '' });
+  if (find) cmRender();
+  setHTML($('ts-rows'), tsCfg.rows.map((r, i) => `<div class="ts-row" data-ts="${i}">
+      <span class="no">Clip ${i + 1}</span>
+      <input class="input" data-k="s" value="${esc(r.s)}" placeholder="00:00" inputmode="numeric" aria-label="Clip ${i + 1} mulai">
+      <span class="sep">–</span>
+      <input class="input" data-k="e" value="${esc(r.e)}" placeholder="00:00" inputmode="numeric" aria-label="Clip ${i + 1} selesai">
+      <input class="input ts-note" data-k="note" value="${esc(r.note)}" maxlength="200" placeholder="Topik / catatan (opsional)" aria-label="Clip ${i + 1} catatan">
+      <button type="button" class="btn sm ghost danger x" data-ts-del="${i}" title="Hapus clip ${i + 1}" aria-label="Hapus clip ${i + 1}" ${tsCfg.rows.length < 2 && tsCfg.tab !== 'find' ? 'disabled' : ''}>${ic('x')}</button>
+      <span class="msg"></span></div>`).join(''));
+  $('ts-add').disabled = tsCfg.rows.length >= TS_MAX;
+  tsValidate();
+}
+// Cek tiap baris tanpa render ulang (fokus & kursor di input tetap)
+// Baris yang kolom waktunya sudah ditinggalkan (blur) setelah diisi
+const tsDone = new WeakSet();
+let tsForce = false;   // setelah klik Mulai dengan isian belum benar: semua baris bermasalah ditandai
+function tsValidate() {
+  if (!tsCfg.on) return;
+  let ok = 0, total = 0, bad = 0;
+  tsCfg.rows.forEach((r, i) => {
+    const c = tsCheck(r), row = $('ts-rows').querySelector(`[data-ts="${i}"]`);
+    if (c.ok) { ok++; total += c.b - c.a; } else bad++;
+    if (!row) return;
+    // Merah hanya setelah kolom waktu baris ini selesai diisi (ditinggalkan), bukan selagi mengetik / baru ditambah
+    const show = c.ok || (!c.empty && (tsForce || (!c.pending && tsDone.has(r))));
+    row.classList.toggle('bad', !c.ok && show);
+    row.querySelector('.msg').textContent = show ? c.msg : '';
+  });
+  $('estimate').innerHTML = `<div class="big"><em>${ok} clip</em> dari timestamp${total ? ` · total ${tsFmt(total)}` : ''}</div>`;
+  $('m-start').disabled = !ok || bad > 0;
+}
+$('ts-on').onclick = () => {
+  tsCfg.on = !tsCfg.on;
+  store.set('clip-ts', tsCfg.on ? '1' : '0');
+  renderModal();
+  if (tsCfg.on) setTimeout(() => $('ts-rows').querySelector('.ts-row:last-child [data-k="s"]')?.focus(), 30);
+};
+$('ts-rows').addEventListener('input', e => {
+  const row = e.target.closest('[data-ts]'), k = e.target.dataset.k;
+  if (!row || !k) return;
+  // Kolom waktu: cukup ketik angkanya, titik dua dipasang otomatis (215 → 2:15, 0215 → 02:15, 13045 → 1:30:45)
+  const el = e.target;
+  if ((k === "s" || k === "e") && /^[\d:]*$/.test(el.value)) {
+    const pos = el.selectionStart ?? el.value.length, atEnd = pos === el.value.length;
+    const before = el.value.slice(0, pos).replace(/\D/g, "").length;
+    const d = el.value.replace(/\D/g, "").slice(0, 6);
+    const v = d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`;
+    if (v !== el.value) {
+      el.value = v;
+      // Kursor tetap setelah angka yang sama
+      let p = v.length;
+      if (!atEnd) { let n = 0; p = 0; while (p < v.length && n < before) { if (/\d/.test(v[p])) n++; p++; } }
+      el.setSelectionRange(p, p);
+    }
+  }
+  tsCfg.rows[+row.dataset.ts][k] = el.value;
+  if (k === 's' || k === 'e') tsDone.delete(tsCfg.rows[+row.dataset.ts]);
+  tsValidate();
+});
+$('ts-rows').addEventListener('focusout', e => {
+  const row = e.target.closest('[data-ts]'), k = e.target.dataset.k;
+  if (!row || (k !== 's' && k !== 'e')) return;
+  const r = tsCfg.rows[+row.dataset.ts];
+  if (r && r.s.trim() && r.e.trim()) { tsDone.add(r); tsValidate(); }
+});
+$('ts-rows').addEventListener('click', e => {
+  const b = e.target.closest('[data-ts-del]');
+  if (!b) return;
+  tsCfg.rows.splice(+b.dataset.tsDel, 1);
+  renderTs();
+});
+// Enter di kolom waktu akhir: pindah ke baris berikutnya / tambah baris baru
+$('ts-rows').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.dataset.k) return;
+  e.preventDefault();
+  const i = +e.target.closest('[data-ts]').dataset.ts, order = ['s', 'e', 'note'], k = order.indexOf(e.target.dataset.k);
+  if (k < 2) return $('ts-rows').querySelector(`[data-ts="${i}"] [data-k="${order[k + 1]}"]`).focus();
+  if (i === tsCfg.rows.length - 1) $('ts-add').click();
+  else $('ts-rows').querySelector(`[data-ts="${i + 1}"] [data-k="s"]`).focus();
+});
+$('ts-add').onclick = () => {
+  if (tsCfg.rows.length >= TS_MAX) return;
+  // Waktu awal clip baru otomatis = waktu akhir clip sebelumnya (diubah kalau perlu)
+  const prev = tsCfg.rows[tsCfg.rows.length - 1], c = prev && tsCheck(prev);
+  tsCfg.rows.push({ s: c?.ok ? prev.e.trim() : '', e: '', note: '' });
+  renderTs();
+  $('ts-rows').querySelector(`.ts-row:last-child [data-k="${c?.ok ? 'e' : 's'}"]`).focus();
+};
+$('ts-paste-open').onclick = () => { $('ts-paste-box').hidden = !$('ts-paste-box').hidden; if (!$('ts-paste-box').hidden) $('ts-paste').focus(); };
+$('ts-paste-x').onclick = () => { $('ts-paste-box').hidden = true; };
+$('ts-paste-go').onclick = () => {
+  const TS = /\d{1,2}(?:[:.]\d{2}){1,2}/g, rows = [];
+  for (const line of $('ts-paste').value.split('\n')) {
+    const t = line.match(TS);
+    if (!t || t.length < 2) continue;
+    const note = line.replace(TS, ' ').replace(/^\s*(?:clip\s*)?\d+\s*[.)\]:-]?\s*/i, '').replace(/^(?:[\s\-–—:|>~]|(?:to|sampai|s\/d)(?=\s|$))+|[\s\-–—:|]+$/gi, '').replace(/\s{2,}/g, ' ').trim();
+    rows.push({ s: t[0].replace('.', ':'), e: t[1].replace('.', ':'), note });
+  }
+  if (!rows.length) return toast('Tidak ada timestamp terbaca. Contoh: 02:15 - 03:40');
+  // Baris kosong di daftar diganti; sisanya ditambahkan di bawahnya
+  tsCfg.rows = [...tsCfg.rows.filter(r => r.s.trim() || r.e.trim()), ...rows].slice(0, TS_MAX);
+  $('ts-paste').value = '';
+  $('ts-paste-box').hidden = true;
+  renderTs();
+  toast(`${rows.length} clip dimasukkan`);
+};
+
+/* ---------- Cari dari file clip: posisi clip mentah client dicari di video ini lewat suaranya ---------- */
+// Sesi di server (storage/clipmatch/<sid>), satu per halaman. Hasil tiap file masuk ke daftar timestamp (baris ber-cm = fid).
+const cm = { sid: [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''),
+  files: [], up: [], url: '', timer: null, placed: new Set() };
+const CM_BUSY = ['queued', 'downloading', 'matching'];
+// Detik → "12:04.6" (awal dibulatkan ke bawah, akhir ke atas, per 0,1 dtk)
+const cmFmt = (t, up) => { t = (up ? Math.ceil(t * 10) : Math.floor(t * 10)) / 10;
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = (t % 60).toFixed(1).padStart(4, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`; };
+const cmName = n => n.replace(/\.(mp4|mov|m4v|mkv|webm|avi|mp3|m4a|wav|aac)$/i, '').replace(/^\s*\d+\s*[.)\-_]\s*/, '').trim();
+function cmStatus(f) {
+  if (f.status === 'uploading' || f.status === 'ready') return 'Menunggu…';
+  if (f.status === 'queued') return 'Antre';
+  if (f.status === 'downloading') return 'Mengunduh dari Drive…';
+  if (f.status === 'matching') return 'Mencari posisinya…';
+  if (f.status === 'nomatch') return 'Tidak ditemukan di video ini';
+  if (f.status === 'error') return f.error || 'Gagal';
+  return f.ranges.map(r => `${tsFmt(r.src[0])}–${tsFmt(r.src[1])}`).join(', ');
+}
+function cmRender() {
+  const up = cm.up.map(u => `<div class="cm-f busy"><span class="dot"></span><span class="nm">${esc(u.name)}</span><span class="st">Mengunggah ${Math.round(u.pct)}%</span><span></span></div>`);
+  const busyMsg = cm.files.some(f => CM_BUSY.includes(f.status)) && !cm.files.some(f => ['downloading', 'matching'].includes(f.status)) && cm.stage ? cm.stage : '';
+  // Semua selesai & cukup banyak: daftar file diringkas jadi satu baris (hasilnya sudah ada di daftar timestamp di bawah)
+  const bad = cm.files.filter(f => ['nomatch', 'error'].includes(f.status)), idle = !up.length && !cm.files.some(f => f.status !== 'done' && !bad.includes(f));
+  let list = cm.files;
+  if (idle && cm.files.length > 3 && !cm.open) {
+    list = bad;
+    up.push(`<div class="cm-sum"><span>${ic('check')} ${cm.files.length - bad.length} dari ${cm.files.length} file clip ketemu posisinya</span>
+      <button type="button" class="lnk-btn" data-cm-open>Lihat file</button></div>`);
+  } else if (idle && cm.files.length > 3) {
+    up.push(`<div class="cm-sum"><span>${cm.files.length} file clip</span><button type="button" class="lnk-btn" data-cm-open>Ringkas</button></div>`);
+  }
+  setHTML($('cm-list'), up.join('') + list.map(f => {
+    const cls = f.status === 'done' ? 'done' : ['nomatch', 'error'].includes(f.status) ? 'err' : 'busy';
+    return `<div class="cm-f ${cls}" title="${esc(f.name)}"><span class="dot"></span><span class="nm">${esc(f.name)}</span>
+      <span class="st">${esc(f.status === 'queued' && busyMsg && f === cm.files.find(x => x.status === 'queued') ? busyMsg : cmStatus(f))}</span>
+      <button type="button" class="btn sm ghost x" data-cm-del="${f.fid}" title="Hapus" aria-label="Hapus ${esc(f.name)}">${ic('x')}</button></div>`;
+  }).join(''));
+}
+// Hasil yang selesai → baris timestamp (sekali per file; hapus file = barisnya ikut dihapus)
+function cmPlace() {
+  let added = 0;
+  for (const f of cm.files) {
+    if (f.status !== 'done' || cm.placed.has(f.fid)) continue;
+    cm.placed.add(f.fid);
+    const rs = f.ranges.filter(r => r.src[1] - r.src[0] >= 3), base = cmName(f.name);
+    rs.forEach((r, i) => tsCfg.rows.push({ s: cmFmt(r.src[0]), e: cmFmt(r.src[1], true), note: base + (rs.length > 1 ? ` (bagian ${i + 1})` : ''), cm: f.fid }));
+    added += rs.length;
+  }
+  if (!added) return;
+  // Baris kosong dibuang; urut sesuai urutan file
+  const order = new Map(cm.files.map((f, i) => [f.fid, i]));
+  tsCfg.rows = tsCfg.rows.filter(r => r.s.trim() || r.e.trim() || r.note.trim())
+    .sort((a, b) => (a.cm ? order.get(a.cm) ?? 1e9 : -1) - (b.cm ? order.get(b.cm) ?? 1e9 : -1)).slice(0, TS_MAX);
+  renderTs();
+}
+function cmApply(d) {
+  cm.files = d.files || [];
+  cm.stage = d.stage || '';
+  cmPlace();
+  if (tsCfg.on && tsCfg.tab === 'find') cmRender();
+  clearTimeout(cm.timer);
+  if (cm.files.some(f => CM_BUSY.includes(f.status))) cm.timer = setTimeout(cmPoll, 2000);
+}
+async function cmPoll() {
+  try { cmApply(await api('clipmatch_status', null, '&sid=' + cm.sid)); }
+  catch { cm.timer = setTimeout(cmPoll, 4000); }
+}
+async function cmStart() {
+  if (!video?.url) return;
+  cm.url = video.url;
+  try { cmApply(await api('clipmatch_start', { sid: cm.sid, url: video.url })); } catch (e) { toast(e.message); }
+}
+async function cmUpload(list) {
+  const files = [...list].filter(f => /^(video|audio)\//.test(f.type) || /\.(mp4|mov|m4v|mkv|webm|avi|mp3|m4a|wav|aac)$/i.test(f.name));
+  if (!files.length) return toast('Pilih file video atau audio.');
+  const ups = files.map(f => ({ name: f.name, pct: 0 }));
+  cm.up.push(...ups);
+  cmRender();
+  // Diunggah bergantian (2 sekaligus); tiap file yang selesai langsung dicari
+  const queue = files.map((f, i) => [f, ups[i]]);
+  await Promise.all([0, 1].map(async () => {
+    for (let it; (it = queue.shift());) {
+      const [f, u] = it;
+      try { await uploadChunked('api.php?action=clipmatch_upload', f, { sid: cm.sid }, p => { u.pct = p; cmRender(); }); }
+      catch (e) { toast(`${f.name}: ${e.message}`); }
+      cm.up.splice(cm.up.indexOf(u), 1);
+      await cmStart();
+    }
+  }));
+}
+document.querySelectorAll('[data-ts-tab]').forEach(b => b.onclick = () => {
+  tsCfg.tab = b.dataset.tsTab;
+  store.set('clip-ts-tab', tsCfg.tab);
+  renderTs();
+});
+$('cm-file').onchange = e => { cmUpload(e.target.files); e.target.value = ''; };
+const cmDrop = $('cm-drop');
+cmDrop.addEventListener('dragover', e => { e.preventDefault(); cmDrop.classList.add('over'); });
+cmDrop.addEventListener('dragleave', () => cmDrop.classList.remove('over'));
+cmDrop.addEventListener('drop', e => { e.preventDefault(); cmDrop.classList.remove('over'); cmUpload(e.dataTransfer.files); });
+$('cm-link-go').onclick = async () => {
+  const link = $('cm-link').value.trim();
+  if (!link) return $('cm-link').focus();
+  const b = $('cm-link-go');
+  b.disabled = true; b.textContent = 'Membaca…';
+  try {
+    const d = await api('clipmatch_drive', { sid: cm.sid, link });
+    $('cm-link').value = '';
+    cmApply(d);
+    toast(d.added ? `${d.added} file dari Google Drive ditambahkan` : 'File itu sudah ada di daftar');
+    await cmStart();
+  } catch (e) { toast(e.message); }
+  finally { b.disabled = false; b.textContent = 'Tambah'; }
+};
+$('cm-link').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('cm-link-go').click(); } });
+$('cm-list').addEventListener('click', async e => {
+  if (e.target.closest('[data-cm-open]')) { cm.open = !cm.open; return cmRender(); }
+  const b = e.target.closest('[data-cm-del]');
+  if (!b) return;
+  const fid = b.dataset.cmDel;
+  tsCfg.rows = tsCfg.rows.filter(r => r.cm !== fid);
+  cm.placed.delete(fid);
+  try { cmApply(await api('clipmatch_remove', { sid: cm.sid, fid })); } catch (err) { toast(err.message); }
+  renderTs();
+});
 
 // Panel kiri: ringkasan video yang akan di-clip
 function renderSide() {
@@ -794,8 +1322,19 @@ async function openModal() {
     Object.assign(clipCfg, { min: PRESETS[clipCfg.preset].min, max: PRESETS[clipCfg.preset].max });
   }
   $('c-min').value = clipCfg.min; $('c-max').value = clipCfg.max;
+  // File clip yang sudah ditambahkan untuk video lain: hasil lama dibuang, posisinya dicari ulang di video ini
+  if (cm.files.length && cm.url && cm.url !== video.url) {
+    tsCfg.rows = tsCfg.rows.filter(r => !r.cm);
+    cm.placed.clear();
+    cmStart();
+  }
   renderModal();
   loadBrands();
+  const q = bahanQueue || [];
+  $('bq').hidden = q.length < 2;
+  if (q.length > 1) $('bq').innerHTML = `<b>${q.length} video dari Cari bahan</b><small>Pengaturan di bawah dipakai untuk semua video. Tiap video jadi room sendiri.</small>
+    <div class="bq-list">${q.map(v => `<img src="${esc(v.thumbnail)}" alt="" title="${esc(v.title)}">`).join('')}</div>`;
+  $('m-start').innerHTML = `${ic('scissors')} ${q.length > 1 ? `Mulai buat clip (${q.length} video)` : 'Mulai buat clip'}`;
   $('clip-modal').hidden = false;
   $('m-start').focus();
 }
@@ -960,13 +1499,20 @@ $('br-save').onclick = async () => {
 };
 
 $('m-start').onclick = async () => {
-  if (brandCfg.enabled && !brandCfg.name.trim()) { toast('Isi nama brand, atau matikan clip campaign brand.'); return $('br-name').focus(); }
+  const manual = tsCfg.on ? tsCfg.rows.map(r => ({ ...tsCheck(r), note: r.note.trim() })) : [];
+  if (tsCfg.on && (!manual.length || manual.some(c => !c.ok))) { tsForce = true; toast('Periksa lagi timestamp clip yang ditandai merah.'); return tsValidate(); }
+  if (!tsCfg.on && brandCfg.enabled && !brandCfg.name.trim()) { toast('Isi nama brand, atau matikan clip campaign brand.'); return $('br-name').focus(); }
+  const batch = bahanQueue && bahanQueue.length > 1 ? bahanQueue : null;
+  if (batch && tsCfg.on) { toast('Clip dari timestamp hanya untuk 1 video. Matikan dulu, atau pilih 1 video saja.'); return; }
   $('m-start').disabled = true;
+  if (batch) return startBatch(batch);
   try {
+    if (bahanQueue) api('bahan_used', { vids: bahanQueue.map(v => v.id) }).catch(() => {});
     const { id } = await api('analyze', { url: video.url, title: video.title, thumbnail: video.thumbnail,
       clip_min: clipCfg.min, clip_max: clipCfg.max, max_clips: clipCfg.count, style: clipCfg.style, out_lang: clipCfg.lang,
-      concepts: conceptPick(clipCfg.style), concept_note: $('concept-note').value.trim(), caption_style: capStylePick(),
-      brand: brandCfg.enabled ? { ...brandCfg, name: brandCfg.name.trim() } : null });
+      concepts: tsCfg.on ? [] : conceptPick(clipCfg.style), concept_note: $('concept-note').value.trim(), caption_style: capStylePick(),
+      brand: !tsCfg.on && brandCfg.enabled ? { ...brandCfg, name: brandCfg.name.trim() } : null,
+      manual_clips: manual.map(c => ({ start: c.a, end: c.b, note: c.note })) });
     $('m-start').disabled = false;
     closeModal();
     openFlow(id);
@@ -976,6 +1522,27 @@ $('m-start').onclick = async () => {
     $('m-start').disabled = false;
   }
 };
+
+// Beberapa video dari Cari bahan: pengaturan yang sama, satu room per video
+async function startBatch(list) {
+  const base = { clip_min: clipCfg.min, clip_max: clipCfg.max, max_clips: clipCfg.count, style: clipCfg.style, out_lang: clipCfg.lang,
+    concepts: conceptPick(clipCfg.style), concept_note: $('concept-note').value.trim(), caption_style: capStylePick(),
+    brand: brandCfg.enabled ? { ...brandCfg, name: brandCfg.name.trim() } : null, manual_clips: [] };
+  const ids = [], failed = [];
+  for (const [i, v] of list.entries()) {
+    $('m-start').innerHTML = `<span class="spin"></span> Memulai ${i + 1}/${list.length}…`;
+    try { ids.push((await api('analyze', { ...base, url: v.url, title: v.title, thumbnail: v.thumbnail })).id); }
+    catch (err) { failed.push(`${v.title.slice(0, 40)}: ${err.message}`); }
+  }
+  api('bahan_used', { vids: list.map(v => v.id) }).catch(() => {});
+  $('m-start').disabled = false;
+  if (!ids.length) { toast(failed[0] || 'Gagal memulai'); return openModal(); }
+  bahanQueue = null;
+  closeModal();
+  loadJobs();
+  toast(failed.length ? `${ids.length} video diproses, ${failed.length} gagal: ${failed[0]}` : `${ids.length} video sedang diproses`);
+  openFlow(ids[0]);
+}
 
 /* ---------- Timeline proses buat clip (setelah "Mulai buat clip") ---------- */
 let flowId = null, flowPoll = null;
@@ -1000,7 +1567,7 @@ async function pollFlow() {
   const A = d.analysis || {}, S = d.source, P = d.project, steps = [];
   const st = (title, state, sub = '', progress = null) => steps.push({ title, state, sub, progress });
   st('Membaca video', 'done', video?.duration ? fmtDur(video.duration) : '');
-  if (A.status === 'done') st('Menganalisa dengan AI', A.clip_count ? 'done' : 'error', A.clip_count ? `${A.clip_count} momen terbaik ditemukan` : 'AI tidak menemukan momen yang cocok');
+  if (A.status === 'done') st('Menganalisa dengan AI', A.clip_count ? 'done' : 'error', A.clip_count ? (A.manual_clips?.length ? `${A.clip_count} clip dari timestamp, judul & caption ditulis AI` : `${A.clip_count} momen terbaik ditemukan`) : 'AI tidak menemukan momen yang cocok');
   else if (FL_ACTIVE.includes(A.status)) st('Menganalisa dengan AI', 'active', A.stage || 'Menunggu…', A.progress || 0);
   else st('Menganalisa dengan AI', 'error', A.error || 'Analisa gagal');
   if (S?.status === 'done') st('Mengunduh video sumber', 'done', S.size ? fmtSize(S.size) : '');
@@ -1029,10 +1596,17 @@ async function loadProjects() {
     <button type="button" class="card room new-proj" data-newproj style="text-align:left;font:inherit;color:inherit;cursor:pointer;padding:0">
       <div class="room-thumb" style="display:grid;place-items:center;color:var(--muted)">${ic('plus').replace('class="i"', 'class="i" style="width:30px;height:30px"')}</div>
       <div class="room-body"><div class="room-title">Project baru</div><div class="room-meta"><span>Edit manual dari footage sendiri</span></div></div></button>
-    ${d.projects.map(p => `<a class="card room" href="project.php?id=${p.id}">
-      <div class="room-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : ''}<span class="pill">${ic('film')} ${p.clips} potongan</span></div>
+    ${d.projects.map(p => `<a class="card room has-del" href="project.php?id=${p.id}" data-pname="${esc(p.name)}">
+      ${cardDelBtn(p.id, 'Hapus project')}<div class="room-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : ''}<span class="pill">${ic('film')} ${p.clips} potongan</span></div>
       <div class="room-body"><div class="room-title">${esc(p.name)}</div><div class="room-meta"><span>${p.ratio} · ${fmtDur(p.duration)}${p.renders ? ` · ${p.renders} render` : ''}</span></div></div></a>`).join('')}</div>`);
 }
+
+onCardDelete($('p-projects'), async (id, card) => {
+  if (!await bcConfirm({ title: `Hapus "${card.dataset.pname}"?`, text: 'Footage, timeline, dan editan project ini dihapus permanen. Hasil render yang sudah ada tetap di folder downloads.' })) return;
+  card.style.opacity = '.5';
+  try { await api('mproj_delete', { id }); toast('Project dihapus'); loadProjects(); }
+  catch (e) { card.style.opacity = ''; toast(e.message); }
+});
 
 /* ---------- Tab Room & Unduhan ---------- */
 
@@ -1215,6 +1789,21 @@ $('p-studio').addEventListener('click', e => {
 });
 loadJobs();
 loadProjects();
+// Datang dari Cari bahan ("Lanjut clip"): baca video pertama lalu langsung buka modal atur clip
+(async () => {
+  if (!new URLSearchParams(location.search).has('bahan')) return;
+  history.replaceState(null, '', location.pathname);
+  let q = [];
+  try { q = JSON.parse(sessionStorage.getItem('bahan-queue') || '[]'); } catch {}
+  sessionStorage.removeItem('bahan-queue');
+  if (!q.length) return;
+  toast(q.length > 1 ? `Membaca ${q.length} video…` : 'Membaca info video…');
+  try {
+    video = await api('info', { url: q[0].url });
+    bahanQueue = q;
+    openModal();
+  } catch (err) { toast(err.message); }
+})();
 // Sorotan hover mengikuti kursor (posisi relatif kartu sebagai variabel CSS --mx / --my)
 document.querySelectorAll('.act3, .camp-cta').forEach(el => el.addEventListener('pointermove', e => {
   const r = el.getBoundingClientRect();

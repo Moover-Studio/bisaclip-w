@@ -21,6 +21,11 @@ if (!valid_job_id($id) || !($job = read_job($id))) {
 $tmpDir = TMP_DIR . '/' . $id;
 $cancelFlag = JOBS_DIR . "/$id.cancel";
 
+// Konteks biaya Gemini untuk job ini (modal per link podcast & per clip). Job analisa = id analisanya sendiri.
+usage_ctx(['flow' => (string) ($job['kind'] ?? '') ?: (string) ($job['mode'] ?? 'job'), 'job' => $id,
+    'analysis' => ($job['kind'] ?? '') === 'analyze' ? $id : (string) ($job['analysis_id'] ?? ''),
+    'project' => (string) ($job['project_id'] ?? ''), 'item' => (string) ($job['item_id'] ?? '')]);
+
 class Cancelled extends Exception {}
 
 /**
@@ -129,7 +134,7 @@ function error_from(array $tail): string
 {
     foreach (array_reverse($tail) as $line) {
         if (stripos($line, 'ERROR') !== false) {
-            return trim(preg_replace('/^.*ERROR:\s*/', '', $line));
+            return ytdlp_error(trim(preg_replace('/^.*ERROR:\s*/', '', $line)));
         }
     }
     return trim((string) end($tail)) ?: 'Terjadi kesalahan tidak diketahui.';
@@ -277,7 +282,7 @@ function acquire_prepare_slot(string $id, string $cancelFlag)
 }
 
 // Project manual (beranda → Buat project): siapkan media & render timeline
-if (in_array($job['kind'] ?? '', ['mproj_media', 'mproj_render'], true)) {
+if (in_array($job['kind'] ?? '', ['mproj_media', 'mproj_render', 'mproj_sub'], true)) {
     require_once __DIR__ . '/editor_lib.php';
     require_once __DIR__ . '/clip.php';
     require_once __DIR__ . '/mproject_lib.php';
@@ -286,6 +291,8 @@ if (in_array($job['kind'] ?? '', ['mproj_media', 'mproj_render'], true)) {
         mkdir($tmpDir, 0777, true);
         if ($job['kind'] === 'mproj_media') {
             run_mproj_media($id, $job, $tmpDir, $cancelFlag);
+        } elseif ($job['kind'] === 'mproj_sub') {
+            run_mproj_sub($id, $job, $tmpDir, $cancelFlag);
         } else {
             // Render = encode berat: antre bersama render clip
             $lock = fopen(STORAGE_DIR . '/render.lock', 'c');
@@ -325,10 +332,13 @@ if (in_array($job['kind'] ?? '', ['mproj_media', 'mproj_render'], true)) {
 }
 
 // Campaign dari footage lokal: analisa adegan tiap bahan & rakit susunan clip
-if (in_array($job['kind'] ?? '', ['campaign_file', 'campaign_build', 'campaign_plan'], true)) {
+if (in_array($job['kind'] ?? '', ['campaign_file', 'campaign_build', 'campaign_plan', 'film_build', 'article_fetch', 'article_build', 'narasi_build'], true)) {
     require_once __DIR__ . '/editor_lib.php';
     require_once __DIR__ . '/source.php';
     require_once __DIR__ . '/campaign_lib.php';
+    require_once __DIR__ . '/film_lib.php';
+    require_once __DIR__ . '/article_lib.php';
+    require_once __DIR__ . '/narasi_lib.php';
     try {
         rrmdir($tmpDir);
         mkdir($tmpDir, 0777, true);
@@ -336,6 +346,11 @@ if (in_array($job['kind'] ?? '', ['campaign_file', 'campaign_build', 'campaign_p
             run_campaign_file($id, $job, $tmpDir, $cancelFlag);
         } elseif ($job['kind'] === 'campaign_plan') {
             run_campaign_plan($id, $job, $tmpDir, $cancelFlag);
+        } elseif ($job['kind'] === 'article_fetch') {
+            run_article_fetch($id, $job, $tmpDir, $cancelFlag);
+        } elseif ($job['kind'] === 'narasi_build') {
+            // Clip narasi: sebagian besar waktu untuk mencari, menonton & mengunduh footage (bukan encode berat) → tidak menahan antrean render
+            run_narasi_build($id, $job, $tmpDir, $cancelFlag);
         } else {
             // Merakit = encode berat: antre bersama render clip
             $lock = fopen(STORAGE_DIR . '/render.lock', 'c');
@@ -348,7 +363,12 @@ if (in_array($job['kind'] ?? '', ['campaign_file', 'campaign_build', 'campaign_p
                 sleep(1);
             }
             try {
-                run_campaign_build($id, $job, $tmpDir, $cancelFlag);
+                match ($job['kind']) {
+                    'film_build' => run_film_build($id, $job, $tmpDir, $cancelFlag),
+                    'article_build' => run_article_build($id, $job, $tmpDir, $cancelFlag),
+                    'narasi_build' => run_narasi_build($id, $job, $tmpDir, $cancelFlag),
+                    default => run_campaign_build($id, $job, $tmpDir, $cancelFlag),
+                };
             } finally {
                 flock($lock, LOCK_UN);
                 fclose($lock);
@@ -357,7 +377,13 @@ if (in_array($job['kind'] ?? '', ['campaign_file', 'campaign_build', 'campaign_p
     } catch (Cancelled $e) {
         update_job($id, ['status' => 'cancelled', 'stage' => 'Dibatalkan']);
     } catch (Throwable $e) {
-        update_job($id, ['status' => 'error', 'stage' => 'Gagal', 'error' => $e->getMessage()]);
+        if ($job['kind'] === 'narasi_build' && ($job['phase'] ?? '') === 'render' && nar_review_get($id)) {
+            // Gagal saat merakit: hasil cek footage masih ada → kembali ke layar Cek footage supaya bisa dicoba lagi
+            // (tanpa mengulang riset, naskah, suara & pencarian footage dari awal)
+            update_job($id, ['status' => 'review', 'phase' => '', 'stage' => 'Menunggu kamu mengecek footage', 'progress' => 90, 'render_error' => $e->getMessage()]);
+        } else {
+            update_job($id, ['status' => 'error', 'stage' => 'Gagal', 'error' => $e->getMessage()]);
+        }
         if ($job['kind'] === 'campaign_file') {
             update_cfile($job['campaign_id'], $job['file_id'], ['status' => 'error', 'error' => $e->getMessage(), 'stage' => '']);
         } elseif ($job['kind'] === 'campaign_plan') {
@@ -375,7 +401,7 @@ if (in_array($job['kind'] ?? '', ['campaign_file', 'campaign_build', 'campaign_p
 }
 
 // Job analisa AI dan potong clip ditangani file terpisah
-if (in_array($job['kind'] ?? '', ['analyze', 'analyze_more', 'source'], true) || in_array($job['mode'] ?? '', ['clip', 'prepare'], true)) {
+if (in_array($job['kind'] ?? '', ['analyze', 'analyze_more', 'source'], true) || in_array($job['mode'] ?? '', ['clip', 'prepare', 'resub'], true)) {
     require_once __DIR__ . '/analyzer.php';
     require_once __DIR__ . '/clip.php';
     require_once __DIR__ . '/source.php';
@@ -386,6 +412,17 @@ if (in_array($job['kind'] ?? '', ['analyze', 'analyze_more', 'source'], true) ||
             run_analysis($id, $job, $tmpDir, $cancelFlag);
         } elseif (($job['kind'] ?? '') === 'source') {
             run_source_download($id, $job, $tmpDir, $cancelFlag);
+        } elseif (($job['mode'] ?? '') === 'resub') {
+            // Buat ulang subtitle satu clip (ringan: hanya Whisper), memakai jalur persiapan editor
+            $lock = acquire_prepare_slot($id, $cancelFlag);
+            try {
+                resub_edit($id, $job, $cancelFlag);
+                update_job($id, ['status' => 'done', 'stage' => 'Selesai', 'progress' => 100]);
+            } finally {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+                @unlink(JOBS_DIR . "/$id.slot");
+            }
         } elseif (($job['mode'] ?? '') === 'prepare') {
             // Persiapan editor punya jalur sendiri (2 slot), terpisah dari antrean render
             $lock = acquire_prepare_slot($id, $cancelFlag);
@@ -428,6 +465,23 @@ if (in_array($job['kind'] ?? '', ['analyze', 'analyze_more', 'source'], true) ||
     exit;
 }
 
+// Postingan foto (TikTok / Instagram / YouTube) & thumbnail: jalur sendiri tanpa yt-dlp / ffmpeg
+if (($job['mode'] ?? '') === 'images') {
+    require_once __DIR__ . '/image_dl_lib.php';
+    try {
+        run_image_download($id, $job, $tmpDir, $cancelFlag);
+    } catch (Cancelled $e) {
+        rrmdir($tmpDir);
+        update_job($id, ['status' => 'cancelled', 'stage' => 'Dibatalkan', 'speed' => '', 'eta' => '']);
+    } catch (Throwable $e) {
+        rrmdir($tmpDir);
+        update_job($id, ['status' => 'error', 'stage' => 'Gagal', 'error' => $e->getMessage(), 'speed' => '', 'eta' => '']);
+    } finally {
+        @unlink($cancelFlag);
+    }
+    exit;
+}
+
 try {
     $mode = $job['mode'];
     $height = (int) $job['height'];
@@ -437,7 +491,7 @@ try {
 
     // ---------- 1. Unduh ----------
     $args = [
-        sh_arg(YTDLP),
+        ytdlp_cmd(),
         '--no-playlist', '--newline', '--no-warnings', '--no-mtime',
         '--concurrent-fragments', '4',
         // Unduh per potongan 10 MB + coba ulang: YouTube lebih jarang menolak (403) permintaan kecil
@@ -502,9 +556,9 @@ try {
     }
     $blocked = (bool) preg_match('/HTTP Error (403|429|5\d\d)|unable to download video data|Got error|timed out|Connection reset/i', $error);
     if (!$blocked || $attempt >= 3) {
-        throw new RuntimeException($blocked
+        throw new RuntimeException(is_net_error($error) ? NET_ERROR_MSG : ($blocked
             ? 'YouTube menolak unduhan (' . (preg_match('/HTTP Error \d+/', $error, $m) ? $m[0] : 'koneksi terputus') . ') setelah 3 kali percobaan. Tunggu beberapa menit lalu klik Coba lagi.'
-            : $error);
+            : $error));
     }
     foreach (glob($tmpDir . '/source.*') as $f) {
         @unlink($f); // sisa unduhan setengah jadi dibuang, mulai bersih dengan link baru

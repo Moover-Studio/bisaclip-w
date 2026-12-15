@@ -5,7 +5,13 @@ require_local();
 ensure_dirs();
 require_once __DIR__ . '/subtitles.php';
 require_once __DIR__ . '/editor_lib.php'; // TRANSITION_PRESETS
+require_once __DIR__ . '/mproject_lib.php'; // MPROJ_RATIOS (kanvas subtitle)
+require_once __DIR__ . '/brandkit_lib.php';
 $pid = (string) ($_GET['id'] ?? '');
+$fonts = [];
+foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
+    $fonts[] = ['k' => $k, 'label' => $label, 'cat' => $cat, 'family' => sub_font_family($k), 'w' => sub_font_weights($k), 'wf' => 'ClipW ' . $label];
+}
 ?>
 <!doctype html>
 <html lang="id">
@@ -72,7 +78,7 @@ $pid = (string) ($_GET['id'] ?? '');
   .pane-b { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 12px 12px; }
   /* Rail ikon menu kiri */
   .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
-  .rail button { width: 48px; padding: 7px 0 5px; display: grid; justify-items: center; gap: 3px; border: 0; border-radius: 11px; background: none; color: var(--muted); font: inherit; font-size: 10px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+  .rail button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; gap: 0; border: 0; border-radius: 11px; background: none; color: var(--muted); font: inherit; font-size: 10px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
   .rail button .i { width: 20px; height: 20px; }
   .rail button:hover { color: var(--text); background: var(--surface-2); }
   .rail button.on { color: #8fb8ff; background: var(--accent-soft); }
@@ -121,8 +127,12 @@ $pid = (string) ($_GET['id'] ?? '');
   .trt.on { border-color: var(--accent); background: var(--accent-soft); color: #fff; }
   .row-acts { display: flex; gap: 6px; margin-top: 10px; } .row-acts .btn { flex: 1; justify-content: center; }
   /* Musik */
-  .mlist { display: grid; gap: 4px; margin-top: 10px; }
-  .ml { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 6px; border-radius: 9px; transition: background .15s; }
+  .mu-q { padding: 0 12px 8px; }
+  .mu-q input { width: 100%; height: 32px; padding: 0 10px 0 30px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); font: inherit; font-size: 12.5px; outline: none;
+    background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%238a93a6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5l3 3'/%3E%3C/svg%3E") no-repeat 10px center; }
+  .mu-q input:focus { border-color: var(--accent); }
+  .mlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 10px; }   /* lebar tetap: nama panjang dipotong, tombol + selalu terlihat */
+  .ml { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 5px 5px 6px; border-radius: 9px; transition: background .15s; }
   .ml:hover { background: var(--surface-2); }
   .ml .tx { flex: 1; min-width: 0; } .ml b { display: block; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ml small { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -134,6 +144,23 @@ $pid = (string) ($_GET['id'] ?? '');
   .ps .ch .i { width: 12px; height: 12px; }
   .ps-new { display: flex; gap: 6px; margin-bottom: 4px; } .ps-new .input { flex: 1; min-width: 0; height: 34px; font-size: 12.5px; }
   .ps-new[hidden] { display: none; }
+  /* Preset editor clip (brand kit): subtitle, grafik, musik & logo tim */
+  .kp-h { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 2px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .kp-h a { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--accent-fg); text-decoration: none; }
+  .kp { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; padding: 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); margin-top: 7px; }
+  .kp-pv { position: relative; width: 46px; aspect-ratio: 9 / 16; border-radius: 6px; overflow: hidden; background: #000; }
+  .kp-pv img { position: absolute; transform: translate(-50%, -50%); }
+  .kp-pv .sb { position: absolute; left: 0; right: 0; transform: translateY(-50%); text-align: center; font-size: 6px; font-weight: 900; }
+  .kp b { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kp .ch { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .kp .ch span { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; font-size: 10px; color: var(--text-2); background: var(--surface-3); }
+  .kp .ch i { width: 7px; height: 7px; border-radius: 50%; }
+  .kp-acts { display: flex; gap: 6px; margin-top: 7px; }
+  .kp-acts .btn { height: 28px; font-size: 12px; }
+  .kp-lg { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 11.5px; color: var(--text-2); cursor: pointer; }
+  .kp-lg img { width: 22px; height: 22px; object-fit: contain; border-radius: 4px; background: var(--surface-3); }
+  .kp-lg span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kp-lg input { accent-color: var(--accent); }
   .nil { display: grid; justify-items: center; gap: 6px; padding: 26px 10px; text-align: center; color: var(--muted); font-size: 12px; }
   .nil .i { width: 26px; height: 26px; opacity: .6; }
   /* Preview */
@@ -159,6 +186,37 @@ $pid = (string) ($_GET['id'] ?? '');
   .pvz .lv { min-width: 44px; height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
   .pvz .lv:hover { background: var(--surface-2); color: var(--text); }
   .screen canvas { display: block; width: 100%; height: 100%; border-radius: 10px; }
+  /* Subtitle otomatis di preview: sama dengan ASS saat render (lihat drawSub) */
+  .screen .sub { position: absolute; left: 0; right: 0; text-align: center; line-height: 1.12; padding: 0 var(--pad, 0px); z-index: 3;
+    paint-order: stroke fill; letter-spacing: calc(1px * var(--k)); text-shadow: 0 calc(5px * var(--k)) calc(2px * var(--k)) rgba(0, 0, 0, .55);
+    word-wrap: break-word; pointer-events: none; }
+  .screen .sub.click { pointer-events: auto; cursor: pointer; }
+  .screen .sub i { font-style: inherit; font-size: 1.1em; line-height: 0; }
+  .screen .sub .sbox { display: inline-block; max-width: 100%; }
+  .screen .sub.on .sbox { outline: 1.5px dashed rgba(61, 139, 255, .9); outline-offset: 4px; border-radius: 4px; }
+  /* Menu Subtitle (panel kiri) */
+  .sb-gen { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .sb-gen b { font-size: 13px; } .sb-gen p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+  .sb-gen .lbl { margin: 2px 0 0; }
+  .sb-gen .btn { justify-content: center; }
+  .sb-prog { display: grid; gap: 6px; font-size: 12px; color: var(--text-2); }
+  .sb-prog .bar { height: 5px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+  .sb-prog .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+  .sb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; }
+  .sb-tpls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sb-tpl { display: grid; gap: 4px; padding: 8px 6px 6px; border: 1px solid var(--border); border-radius: 10px; background: #15171c; color: var(--text-2);
+    font: inherit; font-size: 10.5px; cursor: pointer; text-align: center; transition: border-color .15s; }
+  .sb-tpl:hover { border-color: var(--border-strong); } .sb-tpl.on { border-color: var(--accent); color: var(--text); }
+  .sb-tpl .pv { height: 26px; display: grid; place-items: center; overflow: hidden; white-space: nowrap; }
+  .sb-tpl .pv i { font-style: normal; }
+  .sb-lines { display: grid; gap: 4px; }
+  .sb-ln { display: grid; grid-template-columns: 50px 1fr; align-items: center; gap: 6px; padding: 3px 4px 3px 6px; border-radius: 8px; border: 1px solid transparent; }
+  .sb-ln.on { border-color: rgba(61, 139, 255, .6); background: rgba(30, 112, 240, .1); }
+  .sb-ln .tt { font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font-variant-numeric: tabular-nums; }
+  .sb-ln .tt:hover { color: var(--accent-fg); }
+  .sb-ln input { min-width: 0; height: 28px; padding: 0 8px; font-size: 12.5px; border-radius: 7px; }
+  .it.sub { background: rgba(255, 196, 0, .16); border-color: rgba(255, 196, 0, .45); color: #ffe08a; }
+  .it.sub.on { background: rgba(255, 196, 0, .3); border-color: #ffc400; }
   /* Kotak transform: geser = pindah, sudut = ubah ukuran */
   .tbox { position: absolute; z-index: 3; border: 1.5px solid #5B9BFF; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); cursor: move; touch-action: none; }
   .tbox[hidden] { display: none; }
@@ -385,6 +443,7 @@ $pid = (string) ($_GET['id'] ?? '');
 </div>
 
 <script src="assets/common.js?v=<?= filemtime(__DIR__ . '/assets/common.js') ?>"></script>
+<?= brandkit_script() ?>
 <script src="assets/gfx.js?v=<?= filemtime(__DIR__ . '/assets/gfx.js') ?>"></script>
 <script>
 const PID = <?= json_encode($pid) ?>;
@@ -394,6 +453,27 @@ const HGI = 'assets/hgi.svg?v=<?= filemtime(__DIR__ . '/assets/hgi.svg') ?>';
 const hi = n => `<svg class="i" aria-hidden="true"><use href="${HGI}#h-${n}"/></svg>`;
 const CHUNK = 8 * 1024 * 1024;
 const RATIO_WH = { '9:16': [9, 16], '16:9': [16, 9], '1:1': [1, 1], '4:5': [4, 5], '3:4': [3, 4] };
+// Kanvas desain subtitle per rasio (sama dengan MPROJ_RATIOS di mproject_lib.php)
+const RATIO_PX = <?= json_encode(MPROJ_RATIOS) ?>;
+const FONTS = <?= json_encode($fonts, JSON_UNESCAPED_UNICODE) ?>;
+// Template subtitle (sama dengan editor clip)
+const SUB_TPL = {
+  'viral-kuning': { n: 'Viral Kuning', s: { font: 'arial-black', size: 98, color: '#FFFFFF', highlight: '#FFD400', stroke: '#000000', stroke_w: 7, uppercase: true, hl: true, hl_style: 'color', hl_pop: true } },
+  'hormozi-box': { n: 'Hormozi Box', s: { font: 'montserrat', weight: 900, size: 92, color: '#FFFFFF', highlight: '#39E75F', hl_tc: '#0B0B0B', stroke: '#000000', stroke_w: 6, uppercase: true, chunk: 3, hl: true, hl_style: 'box', hl_pop: true } },
+  'neon-pop': { n: 'Neon Pop', s: { font: 'anton', size: 104, color: '#FFFFFF', highlight: '#00E5FF', stroke: '#000000', stroke_w: 7, uppercase: true, spacing: 2, hl: true, fx: 'word', wanim: 'pop', smooth: true } },
+  'hype-gaming': { n: 'Hype Gaming', s: { font: 'bangers', size: 110, color: '#FFFFFF', highlight: '#A3FF12', stroke: '#000000', stroke_w: 8, uppercase: true, spacing: 2, hl: true, fx: 'word', wanim: 'glow' } },
+  'merah-membara': { n: 'Merah Membara', s: { font: 'poppins', weight: 900, size: 90, color: '#FFFFFF', highlight: '#FF3B3B', hl_tc: '#FFFFFF', stroke: '#000000', stroke_w: 6, uppercase: true, chunk: 2, hl: true, hl_style: 'box', hl_pop: true } },
+  'minimal-clean': { n: 'Minimal Clean', s: { font: 'inter', weight: 600, size: 80, color: '#FFFFFF', highlight: '#FFFFFF', stroke: '#000000', stroke_w: 4, hl: false, blur: true, smooth: true } },
+  'cinematic': { n: 'Cinematic', s: { font: 'instrument-serif', size: 104, color: '#FFFFFF', highlight: '#E8C27A', stroke: '#000000', stroke_w: 3, hl: true, hl_pop: false, fx: 'word', wanim: 'fade', blur: true, smooth: true } },
+  'golden-quote': { n: 'Golden Quote', s: { font: 'playfair-display', weight: 800, size: 88, italic: true, color: '#FFFFFF', highlight: '#F5C451', stroke: '#000000', stroke_w: 4, hl: true, hl_pop: true } },
+  'soft-aesthetic': { n: 'Soft Aesthetic', s: { font: 'caveat', weight: 700, size: 108, color: '#FFFFFF', highlight: '#FFB8CF', stroke: '#3A1F2B', stroke_w: 4, hl: true, hl_pop: false, fx: 'word', wanim: 'fade', blur: true, smooth: true } },
+  'diary-notes': { n: 'Diary Notes', s: { font: 'permanent-marker', size: 88, color: '#FFFFFF', highlight: '#FFF176', hl_tc: '#1A1A1A', stroke: '#000000', stroke_w: 5, chunk: 2, hl: true, hl_style: 'box', hl_pop: false } },
+  'romantis': { n: 'Romantis', s: { font: 'dancing-script', weight: 700, size: 100, color: '#FFFFFF', highlight: '#FF8FB1', stroke: '#2B0F1A', stroke_w: 4, hl: true, hl_pop: true, blur: true, smooth: true } },
+  'mesin-ketik': { n: 'Mesin Ketik', s: { font: 'roboto-slab', weight: 700, size: 84, color: '#FFFFFF', highlight: '#7DD3FC', stroke: '#000000', stroke_w: 5, hl: true, hl_pop: false, fx: 'type' } },
+};
+const SUB_TPL_BASE = { weight: 0, bold: false, italic: false, underline: false, spacing: 1, opacity: 100, uppercase: false, chunk: 0,
+  hl: true, hl_style: 'color', hl_font: '', hl_tc: '#111111', hl_pop: true, fx: 'none', wanim: 'fade', blur: false, smooth: false };
+const subDefaultStyle = () => ({ ...SUB_TPL_BASE, ...SUB_TPL['viral-kuning'].s, size: 90, pos: 0.74, x: 0.5, align: 'center', tpl: 'viral-kuning' });
 const fmtT = s => { s = Math.max(0, +s || 0); const m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
 const rid = () => Math.random().toString(36).slice(2, 10);
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -406,11 +486,17 @@ async function listView() {
   $('app').innerHTML = `<header class="topbar">${back}<a class="brand" href="index.php"><img src="assets/logo-96.png" alt=""><span><b>Bisa</b>Clip</span></a></header>
     <div class="card head"><div class="head-row"><h1>Edit manual</h1>
       <button class="btn primary" id="new">${hi('add')} Project baru</button></div></div>
-    ${d.projects.length ? `<div class="plist">${d.projects.map(p => `<a class="card pcard" href="project.php?id=${p.id}">
-        <div class="th" style="${p.thumb ? `background-image:url('${esc(p.thumb)}')` : ''}">${p.thumb ? '' : hi('video')}</div>
+    ${d.projects.length ? `<div class="plist">${d.projects.map(p => `<a class="card pcard has-del" href="project.php?id=${p.id}" data-pname="${esc(p.name)}">
+        ${cardDelBtn(p.id, 'Hapus project')}<div class="th" style="${p.thumb ? `background-image:url('${esc(p.thumb)}')` : ''}">${p.thumb ? '' : hi('video')}</div>
         <div class="bd"><b>${esc(p.name)}</b><small>${p.ratio} · ${p.clips} potongan · ${fmtT(p.duration)}${p.renders ? ` · ${p.renders} render` : ''}</small></div></a>`).join('')}</div>`
       : `<div class="card" style="margin-top:16px"><div class="nil">${hi('folder')}<b>Belum ada project</b></div></div>`}`;
   $('new').onclick = openNewProject;
+  onCardDelete($('app').querySelector('.plist') || document.createElement('div'), async (id, card) => {
+    if (!await bcConfirm({ title: `Hapus "${card.dataset.pname}"?`, text: 'Footage, timeline, dan editan project ini dihapus permanen. Hasil render yang sudah ada tetap di folder downloads.' })) return;
+    card.style.opacity = '.5';
+    try { await api('mproj_delete', { id }); toast('Project dihapus'); listView(); }
+    catch (e) { card.style.opacity = ''; toast(e.message); }
+  });
 }
 
 /* ==================== Editor manual ==================== */
@@ -419,6 +505,7 @@ let P = null, info = null, sel = null, pps = 40, zoom = 1, T = 0, playing = fals
 let lp = 'media', trPreset = 'fade', musicLib = [], presets = [], stopAt = null;
 // range = rentang putar (in/out); pvZoom = zoom preview (1 = pas); ptab = tab panel kanan
 let range = null, pvZoom = 1, ptab = 'props', unsaved = false, saveVer = 0;
+let subJob = null, subCfg = { lang: 'auto', per: 4 }; // job subtitle otomatis yang terakhir diketahui
 // "m:ss.s" atau detik → detik
 const parseT = v => { v = String(v).trim().replace(',', '.'); if (v.includes(':')) { const [m, x] = v.split(':'); return (+m || 0) * 60 + (+x || 0); } return +v; };
 const cv = () => $('cv');
@@ -426,12 +513,12 @@ const media = mid => P.media[mid];
 const clipLen = c => Math.max(0.05, c.out - c.in);
 const total = () => P.timeline.reduce((a, c) => a + clipLen(c), 0);
 const startOf = i => P.timeline.slice(0, i).reduce((a, c) => a + clipLen(c), 0);
-const selItem = () => !sel ? null : sel.t === 'ov' ? P.overlays.find(o => o.oid === sel.id) : sel.t === 'mu' ? P.music.find(m => m.id === sel.id)
+const selItem = () => !sel ? null : sel.t === 'sub' ? P.subs.lines[sel.id] || null : sel.t === 'ov' ? P.overlays.find(o => o.oid === sel.id) : sel.t === 'mu' ? P.music.find(m => m.id === sel.id)
   : sel.t === 'pip' ? P.pips.find(q => q.id === sel.id) : P.timeline.find(c => c.cid === sel.id);
 // Track timeline: gfx (teks & grafik), pip (overlay media), video (footage utama), music
-const TRACKS = [['gfx', 'gfx', 'Teks & grafik', ['hide', 'lock']], ['pip', 'pip', 'Overlay media', ['hide', 'lock', 'mute']],
+const TRACKS = [['sub', 'caption', 'Subtitle', ['hide', 'lock']], ['gfx', 'gfx', 'Teks & grafik', ['hide', 'lock']], ['pip', 'pip', 'Overlay media', ['hide', 'lock', 'mute']],
   ['video', 'video', 'Video utama', ['hide', 'lock', 'mute']], ['music', 'music', 'Musik', ['lock', 'mute']]];
-const TK_OF = { ov: 'gfx', pip: 'pip', clip: 'video', tr: 'video', mu: 'music' };
+const TK_OF = { sub: 'sub', ov: 'gfx', pip: 'pip', clip: 'video', tr: 'video', mu: 'music' };
 const trk = k => P.tracks[k];
 const locked = t => !!trk(TK_OF[t])?.lock;
 const isSel = (t, id) => !!sel && sel.t === t && sel.id === id;
@@ -451,7 +538,7 @@ function select(s) {
 
 /* ---------- Simpan & riwayat (undo / redo) ---------- */
 const ovData = o => ({ oid: o.oid, gfx: o.gfx, file: o.file, s: o.s, e: o.e, x: o.x, y: o.y, w: o.w, opacity: o.opacity ?? 100, anim: o.anim || null });
-const snap = () => JSON.stringify({ timeline: P.timeline, overlays: P.overlays.map(ovData), music: P.music, pips: P.pips, tracks: P.tracks, fit: P.fit, ratio: P.ratio });
+const snap = () => JSON.stringify({ timeline: P.timeline, overlays: P.overlays.map(ovData), music: P.music, pips: P.pips, tracks: P.tracks, fit: P.fit, ratio: P.ratio, subs: P.subs });
 const hist = { u: [], r: [], last: null };
 let recT = null;
 function record() {
@@ -474,8 +561,10 @@ function undo(redo) {
   const ratioChanged = d.ratio !== P.ratio;
   Object.assign(P, d);
   P.overlays.forEach(o => { if (!o.file) scheduleGfx(o, true); });
+  normSubs();
   if (sel && !selItem() && sel.t !== 'tr') sel = null;
   if (ratioChanged) sizeScreen();
+  renderSubPane();
   updHist(); renderTimeline(); renderProps(); seek(Math.min(T, total()));
   clearTimeout(saveT); saveT = setTimeout(doSave, 300);
 }
@@ -483,7 +572,9 @@ async function doSave() {
   const ver = saveVer;
   setSt('busy');
   try {
-    const d = await api('mproj_save', { id: PID, name: P.name, ratio: P.ratio, fit: P.fit, timeline: P.timeline, overlays: P.overlays.filter(o => o.file).map(ovData), music: P.music, pips: P.pips, tracks: P.tracks });
+    // Selama subtitle otomatis dibuat, baris subtitle tidak dikirim (hasil job di server jangan tertimpa)
+    const d = await api('mproj_save', { id: PID, name: P.name, ratio: P.ratio, fit: P.fit, timeline: P.timeline, overlays: P.overlays.filter(o => o.file).map(ovData), music: P.music, pips: P.pips, tracks: P.tracks,
+      ...(subBusy() ? {} : { subs: P.subs }) });
     // Media yang sedang diproses worker bisa berubah: ambil data media terbaru, susunan tetap milik editor
     P.media = d.project.media;
     if (ver === saveVer) unsaved = false;
@@ -519,18 +610,23 @@ async function load(first) {
     P = d.project;
     P.overlays = P.overlays || [];
     P.music = P.music || [];
+    // Musik tidak boleh lebih panjang dari file-nya (sisa lagu dari off)
+    for (const m of P.music) if (m.dur > 0) m.e = r3(Math.max(m.s + 0.2, Math.min(m.e, m.s + m.dur - (m.off || 0))));
     P.pips = P.pips || [];
     P.tracks = Object.fromEntries(TRACKS.map(([k]) => [k, { hide: false, lock: false, mute: false, ...(P.tracks?.[k] || {}) }]));
+    normSubs();
+    subJob = d.sub;
     build();
     hist.last = snap();
   } else { P.media = d.project.media; P.renders = d.project.renders; P.render_job = d.project.render_job; if (!P.ratio_set && d.project.ratio !== P.ratio) { P.ratio = d.project.ratio; sizeScreen(); } }
-  renderMedia(); renderProps(); paintRender();
+  if (!first) subJobUpdate(d);
+  renderMedia(); renderProps(); paintRender(); renderSubPane();
   clearTimeout(poll);
-  const busy = Object.values(P.media).some(m => ['uploading', 'processing', 'queued'].includes(m.status)) || ['queued', 'converting'].includes(info.render?.status);
+  const busy = Object.values(P.media).some(m => ['uploading', 'processing', 'queued'].includes(m.status)) || ['queued', 'converting'].includes(info.render?.status) || subBusy();
   if (busy || Object.keys(uploads).length) poll = setTimeout(() => load(), 1500);
 }
 
-const MENUS = [['media', 'Media', 'media'], ['text', 'Teks', 'text'], ['gfx', 'Grafik', 'gfx'], ['music', 'Musik', 'music'], ['tr', 'Transisi', 'transition'], ['preset', 'Preset', 'preset']];
+const MENUS = [['media', 'Media', 'media'], ['sub', 'Subtitle', 'caption'], ['text', 'Teks', 'text'], ['gfx', 'Grafik', 'gfx'], ['music', 'Musik', 'music'], ['tr', 'Transisi', 'transition'], ['preset', 'Preset', 'preset']];
 function build() {
   document.body.classList.add('ed-mode');
   $('app').innerHTML = `
@@ -543,15 +639,18 @@ function build() {
       <button class="btn primary" id="btn-render">${hi('render')} Render</button>
     </div>
     <div class="ed">
-      <nav class="card rail" id="rail">${MENUS.map(([k, t, i]) => `<button data-lp="${k}" title="${t}">${hi(i)}${t}<span class="cnt" id="cnt-${k}"></span></button>`).join('')}</nav>
+      <nav class="card rail" id="rail">${MENUS.map(([k, t, i]) => `<button data-lp="${k}" title="${t}" aria-label="${t}">${hi(i)}<span class="cnt" id="cnt-${k}"></span></button>`).join('')}</nav>
       <section class="card pane lp">
         <div class="lp-pane" id="lp-media"><div class="pane-h"><span class="t">Media</span><span class="muted" id="m-count" style="font-weight:500;font-size:11.5px"></span></div>
           <div class="pane-b"><label class="drop" id="drop">${hi('upload')}Unggah<input type="file" id="file-in" accept="video/*,image/*,.mkv" multiple hidden></label>
             <div class="media" id="media"></div></div></div>
+        <div class="lp-pane" id="lp-sub" hidden><div class="pane-h"><span class="t">Subtitle</span><span class="muted" id="sb-count" style="font-weight:500;font-size:11.5px"></span></div>
+          <div class="pane-b" id="sb-pane"></div></div>
         <div class="lp-pane" id="lp-text" hidden><div class="pane-h"><span class="t">Teks</span></div><div class="pane-b"><div class="gl one" id="g-text"></div></div></div>
         <div class="lp-pane" id="lp-gfx" hidden><div class="pane-h"><span class="t">Grafik</span></div><div class="pane-b" id="g-gfx"></div></div>
         <div class="lp-pane" id="lp-music" hidden><div class="pane-h"><span class="t">Musik</span>
             <label class="ib sm" title="Unggah musik" aria-label="Unggah musik">${hi('upload')}<input type="file" id="mu-in" accept="audio/*" hidden></label></div>
+          <div class="mu-q"><input type="search" id="mu-q" placeholder="Cari musik…" aria-label="Cari musik" autocomplete="off"></div>
           <div class="pane-b"><div class="mlist" id="mlist" style="margin-top:0"></div></div></div>
         <div class="lp-pane" id="lp-tr" hidden><div class="pane-h"><span class="t">Transisi</span></div>
           <div class="pane-b"><div class="trg" id="tr-grid"></div>
@@ -560,10 +659,11 @@ function build() {
         <div class="lp-pane" id="lp-preset" hidden><div class="pane-h"><span class="t">Preset</span>
             <button class="ib sm" id="ps-add" title="Simpan gaya project ini sebagai preset" aria-label="Simpan preset">${hi('add')}</button></div>
           <div class="pane-b"><form class="ps-new" id="ps-form" hidden><input class="input" id="ps-name" maxlength="60" placeholder="Nama preset" autocomplete="off">
-            <button class="btn sm primary" title="Simpan">${hi('check')}</button></form><div id="ps-list"></div></div></div>
+            <button class="btn sm primary" title="Simpan">${hi('check')}</button></form><div id="ps-list"></div>
+            <div id="kp-list"></div></div></div>
       </section>
       <section class="card stage" id="stage">
-        <div class="screen-wrap" id="screen-wrap"><div class="screen" id="screen"><canvas id="cv"></canvas><div class="safe" id="safe"></div>
+        <div class="screen-wrap" id="screen-wrap"><div class="screen" id="screen"><canvas id="cv"></canvas><div class="sub" id="sub" hidden></div><div class="safe" id="safe"></div>
           <i class="tguide v" id="gv" hidden></i><i class="tguide h" id="gh" hidden></i><i class="tguide gl" id="g-l" hidden></i><i class="tguide gr" id="g-r" hidden></i><i class="tguide gt" id="g-t" hidden></i><i class="tguide gb" id="g-b" hidden></i>
           <div class="tbox" id="tbox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><span class="tsize" id="tsize"></span></div>
           <div class="ftool" id="ftool" hidden><button data-fa="edit" title="Edit teks (Enter / klik dua kali)">${hi('edit')}Edit</button><button class="del" data-fa="del" title="Hapus (Delete)">${hi('delete')}Hapus</button></div>
@@ -886,7 +986,7 @@ function draw() {
   const g = c.getContext('2d'), W = c.width, H = c.height;
   $('empty-s').hidden = P.timeline.length > 0;
   if (!P.timeline.length) $('pv-load').hidden = true;
-  if (!P.timeline.length) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); updateTime(); boxShow(); return; }
+  if (!P.timeline.length) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); drawSub(); updateTime(); boxShow(); return; }
   const at = clipAt(T), tr = transAt(T), src0 = srcOf(at.i);
   $('pv-load').hidden = trk('video').hide || src0.tagName !== 'VIDEO' || src0.readyState >= 2;
   if (trk('video').hide) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }
@@ -912,6 +1012,7 @@ function draw() {
     const cx = r.x + r.w / 2 + A.dx * k, cy = r.y + r.h / 2 + A.dy * k, w = r.w * A.s, h = r.h * A.s;
     g.save(); g.globalAlpha = A.a * (o.opacity ?? 100) / 100; g.drawImage(im, cx - w / 2, cy - h / 2, w, h); g.restore();
   }
+  drawSub();
   updateTime();
   boxShow();
 }
@@ -1088,7 +1189,7 @@ const gfxThumbs = {};
 async function ensureGfxThumbs() {
   for (const [k, t] of Object.entries(GFX)) {
     if (gfxThumbs[k]) continue;
-    gfxThumbs[k] = (await gfxCanvas({ type: k, ...t, fill: false }, 0.4)).toDataURL('image/png');
+    gfxThumbs[k] = (await gfxCanvas({ type: k, ...t, fill: false, thumb: true }, 0.4)).toDataURL('image/png');
     document.querySelectorAll(`[data-gthumb="${k}"]`).forEach(el => { el.innerHTML = `<img src="${gfxThumbs[k]}" alt="">`; });
   }
 }
@@ -1096,9 +1197,11 @@ const gthumb = k => `<span data-gthumb="${k}">${gfxThumbs[k] ? `<img src="${gfxT
 function renderLeft() {
   const tile = ([k, t]) => `<button class="gt" data-gfx-add="${k}" title="${esc(t.cat)} · ${esc(t.name)}">${gthumb(k)}</button>`;
   $('g-text').innerHTML = Object.entries(GFX).filter(([, t]) => t.cat === 'Teks hook').map(tile).join('');
-  const cats = [...new Set(Object.values(GFX).map(g => g.cat))].filter(c => c !== 'Teks hook');
+  const shown = Object.entries(GFX).filter(([, t]) => !t.hidden);
+  const cats = [...new Set([...shown.filter(([, g]) => g.kitCat).map(([, g]) => g.cat), ...shown.map(([, g]) => g.cat)])].filter(c => c !== 'Teks hook');
   $('g-gfx').innerHTML = cats.map(c => `<div class="sec">${esc(c)}</div><div class="gl${c === 'Banner judul' || c === 'Kartu kutipan' ? ' one' : ''}">`
-    + Object.entries(GFX).filter(([, t]) => t.cat === c).map(tile).join('') + '</div>').join('');
+    + shown.filter(([, t]) => t.cat === c).map(tile).join('') + '</div>').join('')
+;
   renderTrGrid();
   markGfxTiles();
   ensureGfxThumbs();
@@ -1115,9 +1218,13 @@ async function loadMusic() {
   renderMusic();
 }
 let prevAud = null, prevFile = '';
+// Cari musik: cocok ke semua kata (tanpa beda huruf besar / kecil)
+const muMatch = m => { const q = ($('mu-q')?.value || '').toLowerCase().trim(); return !q || q.split(/\s+/).every(w => m.name.toLowerCase().includes(w)); };
 function renderMusic() {
-  $('mlist').innerHTML = musicLib.length ? musicLib.map(m => `<div class="ml"><button class="ib sm${prevFile === m.file ? ' on' : ''}" data-mprev="${m.file}" title="Dengarkan">${hi(prevFile === m.file ? 'pause' : 'play')}</button>
-      <div class="tx"><b title="${esc(m.name)}">${esc(m.name)}</b><small>${fmtT(m.dur)}</small></div>
+  const list = musicLib.filter(muMatch);
+  if (musicLib.length && !list.length) { $('mlist').innerHTML = `<div class="nil">Tidak ada musik "${esc($('mu-q').value.trim())}"</div>`; return; }
+  $('mlist').innerHTML = musicLib.length ? list.map(m => `<div class="ml"><button class="ib sm${prevFile === m.file ? ' on' : ''}" data-mprev="${m.file}" title="Dengarkan">${hi(prevFile === m.file ? 'pause' : 'play')}</button>
+      <div class="tx"><b title="${esc(m.name)}">${esc(m.name.length > 38 ? m.name.slice(0, 36).trim() + '…' : m.name)}</b><small>${fmtT(m.dur)}</small></div>
       <button class="ib sm" data-madd="${m.file}" title="Tambah ke timeline">${hi('add')}</button></div>`).join('')
     : `<label class="nil" style="cursor:pointer">${hi('music')}Unggah musik<input type="file" accept="audio/*" data-mu-up hidden></label>`;
 }
@@ -1150,11 +1257,12 @@ function switchGfx(o, type) {
   const keepText = g.text && g.text !== old.text, keepLabel = g.label && g.label !== old.label;
   o.gfx = { ...g, type, c1: t.c1, c2: t.c2, c3: t.c3, c4: t.c4 || '', c5: t.c5 || '',
     text: keepText ? g.text : t.text, label: t.noLabel ? '' : keepLabel ? g.label : t.label, ext: 0 };
-  if (!!old.full !== !!t.full) { Object.assign(o, defaultBox(t)); o.gfx.fill = !!t.full; }
+  if (!!old.full !== !!t.full || old.kit || t.kit) { Object.assign(o, defaultBox(t)); o.gfx.fill = !!t.full; }
   scheduleGfx(o, true);
 }
 function defaultBox(pre) {
   const [rw, rh] = RATIO_WH[P.ratio] || [9, 16], a = rw / rh;
+  if (pre.kit) return { ...pre.kit.place };   // template tim: posisi & ukuran dari Brand kit
   return { x: 0.5, y: pre.full ? 0.82 : 0.28, w: pre.full ? 1 : a > 1.2 ? 0.48 : a > 0.9 ? 0.7 : 0.84 };
 }
 function markGfxTiles() {
@@ -1220,6 +1328,100 @@ function previewTransition(cid) {
 async function loadPresets() {
   try { presets = (await api('mproj_presets')).presets; } catch { presets = []; }
   renderPresets();
+  try { kitPresets = (await api('presets')).presets || []; } catch { kitPresets = []; }
+  renderKitPresets();
+}
+
+/* ---------- Preset editor clip (brand kit) di editor manual: gaya subtitle, template grafik, musik & logo tim ---------- */
+let kitPresets = [];
+const kpSpanFull = (m, S) => !S.trim || (m.s <= S.trim[0] + 0.3 && m.e >= S.trim[1] - 0.3);
+function kpPreview(S) {
+  const imgs = (S.media || []).filter(m => m.file).map(m => `<img src="previews/overlays/${esc(m.file)}" alt="" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%">`).join('');
+  const st = S.style || {};
+  return `<div class="kp-pv">${imgs}${S.subtitles !== false && S.style ? `<span class="sb" style="top:${(st.pos ?? 0.71) * 100}%;color:${esc(st.color || '#fff')}">AB<span style="color:${esc(st.highlight || '#FFD400')}">CD</span></span>` : ''}</div>`;
+}
+function kpChips(p) {
+  const S = p.edit || {}, out = [];
+  if (S.subtitles !== false && S.style) out.push(`<span><i style="background:${esc(S.style.color)}"></i><i style="background:${esc(S.style.highlight)}"></i>Subtitle</span>`);
+  (S.media || []).filter(m => m.gfx).forEach(m => out.push(`<span><i style="background:${esc(m.gfx.c1 === '#FFFFFF' ? m.gfx.c2 : m.gfx.c1)}"></i>${esc(GFX[m.gfx.type]?.name || 'Grafik')}</span>`));
+  if (S.music?.length) out.push(`<span>♪ ${esc((S.music[0].name || 'Musik').slice(0, 18))}</span>`);
+  if (p.logos?.length) out.push(`<span>${p.logos.length} logo</span>`);
+  return out.join('');
+}
+const kpLogoOn = l => P.pips.some(q => media(q.mid)?.src === l.file);
+function renderKitPresets() {
+  const el = $('kp-list');
+  if (!el) return;
+  el.innerHTML = kitPresets.length ? `<div class="kp-h"><span>Preset editor clip</span><a href="brandkit.php" target="_blank">Brand kit ↗</a></div>`
+    + kitPresets.map(p => `<div class="kp" data-kp="${p.id}">${kpPreview(p.edit || {})}<div style="min-width:0"><b title="${esc(p.name)}">${esc(p.name)}</b>
+        <div class="ch">${kpChips(p)}</div>
+        <div class="kp-acts"><button type="button" class="btn sm primary" data-kp-use title="Pasang subtitle, grafik & musik preset ini ke project">Pakai</button></div>
+        ${(p.logos || []).map(l => `<label class="kp-lg"><img src="previews/overlays/${esc(l.file)}" alt=""><span>${esc(l.name)}</span><input type="checkbox" data-kp-logo="${esc(l.id)}" ${kpLogoOn(l) ? 'checked' : ''} title="Pasang logo sepanjang video"></label>`).join('')}
+      </div></div>`).join('') : '';
+}
+function applyKitPreset(p) {
+  const S = p.edit || {}, tot = total();
+  if (!P.timeline.length) return toast('Tambahkan footage ke timeline dulu.');
+  pause();
+  const done = [];
+  // Subtitle: gaya preset (subtitle yang sudah dibuat langsung ikut berubah)
+  if (S.subtitles !== false && S.style) { P.subs.style = { ...P.subs.style, ...S.style }; done.push('subtitle'); }
+  // Grafik & gambar: template grafik menggantikan grafik yang ada (seperti preset biasa); yang sepanjang clip dipasang sepanjang video
+  const ov = (S.media || []).filter(m => m.gfx && m.file);
+  if (ov.length) {
+    if (ov.some(m => GFX[m.gfx.type]?.cat !== 'Teks hook')) P.overlays = P.overlays.filter(o => isHook(o));
+    const t0 = S.trim?.[0] ?? 0;
+    for (const m of ov) {
+      const full = kpSpanFull(m, S), s = full ? 0 : clamp(m.s - t0, 0, Math.max(0, tot - 0.5)), e = full ? tot : clamp(m.e - t0, s + 0.5, tot);
+      P.overlays.push({ oid: rid(), gfx: { ...m.gfx }, file: m.file, x: m.x, y: m.y, w: m.w, opacity: m.opacity ?? 100, anim: m.anim || null, s: r3(s), e: r3(e) });
+    }
+    P.overlays.slice(-ov.length).forEach(o => scheduleGfx(o));   // gambar ulang grafik sesuai rasio project
+    done.push('grafik');
+  }
+  // Musik: sepanjang video (lagu yang sama tidak ditambah dua kali)
+  for (const m of S.music || []) {
+    if (P.music.some(x => x.file === m.file)) continue;
+    const off = m.off || 0;
+    P.music.push({ id: rid(), file: m.file, name: m.name, dur: m.dur, off, vol: m.vol ?? 40, fin: m.fin ?? 0, fout: m.fout ?? 1.5, s: 0, e: r3(Math.min(tot, (m.dur || tot) - off)) });
+    done.push('musik');
+  }
+  save(); renderTimeline(); renderProps(); renderSubPane(); seek(T);
+  toast(done.length ? `Preset "${p.name}" dipakai: ${[...new Set(done)].join(', ')}` : 'Preset ini tidak berisi subtitle, grafik, atau musik.');
+}
+// Logo: posisi & ukuran dari Brand kit (sama dengan presetLogoPlace() editor clip), disesuaikan rasio kanvas project
+function kpLogoPlace(l) {
+  const [W, H] = RATIO_PX[P.ratio] || [1080, 1920];
+  const w = l.w || 0.22, hf = w * W / (l.ar || 1) / H, mx = 0.05, my = 0.035;
+  const x = l.pos?.[1] === 'l' ? mx + w / 2 : l.pos?.[1] === 'c' ? 0.5 : 1 - mx - w / 2;
+  const y = l.pos?.[0] === 'b' ? 1 - my - hf / 2 : my + hf / 2;
+  return { x: r3(x), y: r3(y), w };
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-kp-use]');
+  if (!b) return;
+  const p = kitPresets.find(x => x.id === b.closest('[data-kp]').dataset.kp);
+  if (p) applyKitPreset(p);
+});
+document.addEventListener('change', e => {
+  const t = e.target.closest('[data-kp-logo]');
+  if (!t) return;
+  const p = kitPresets.find(x => x.id === t.closest('[data-kp]').dataset.kp), l = p?.logos?.find(x => x.id === t.dataset.kpLogo);
+  if (l) toggleKitLogo(p, l, t.checked);
+});
+async function toggleKitLogo(p, l, on) {
+  if (!P.timeline.length) { toast('Tambahkan footage ke timeline dulu.'); return renderKitPresets(); }
+  if (trk('pip').lock) { toast('Track overlay media sedang dikunci.'); return renderKitPresets(); }
+  if (!on) {
+    P.pips = P.pips.filter(q => media(q.mid)?.src !== l.file);
+    save(); renderTimeline(); renderProps(); draw(); return toast(`${l.name} dilepas`);
+  }
+  try {
+    const d = await api('mproj_media_logo', { id: PID, file: l.file, name: l.name });
+    P.media = d.project.media;
+    P.pips.push({ id: rid(), mid: d.mid, s: 0, e: r3(total()), in: 0, ...kpLogoPlace(l), vol: 100 });
+    save(); renderTimeline(); renderProps(); renderMedia(); load();
+    toast(`${l.name} dipasang sepanjang video`);
+  } catch (err) { toast(err.message); renderKitPresets(); }
 }
 function presetData() {
   const tot = total(), full = x => x.s < 0.05 && x.e > tot - 0.1;
@@ -1333,7 +1535,7 @@ function renderTimeline() {
   }
   const [oRow, oN] = packRows(P.overlays), [qRow, qN] = packRows(P.pips), [mRow, mN] = packRows(P.music);
   const rowsH = n => n * (LANE + GAP) - GAP;
-  const ovTop = 26, pipTop = ovTop + rowsH(oN) + 6, vTop = pipTop + rowsH(qN) + 8, muTop = vTop + VH + 8, H = muTop + rowsH(mN) + 4;
+  const subTop = 26, ovTop = subTop + LANE + 6, pipTop = ovTop + rowsH(oN) + 6, vTop = pipTop + rowsH(qN) + 8, muTop = vTop + VH + 8, H = muTop + rowsH(mN) + 4;
   lay = { vTop, ovTop, pipTop, muTop, qN };
   const vl = trk('video').lock;
   let acc = 0, clips = '', zones = '', jns = '';
@@ -1349,7 +1551,7 @@ function renderTimeline() {
     }
     acc += L;
   });
-  const idOf = (k, it) => k === 'ov' ? it.oid : it.id;
+  const idOf = (k, it) => k === 'ov' ? it.oid : k === 'sub' ? P.subs.lines.indexOf(it) : it.id;
   const item = (k, it, top, icon, label, bg = '') => {
     const t = trk(TK_OF[k]);
     return `<div class="it ${k}${isSel(k, idOf(k, it)) ? ' on' : ''}${t.lock ? ' lk' : ''}${t.hide || (k === 'mu' && t.mute) ? ' hid' : ''}" data-${k}="${idOf(k, it)}"
@@ -1358,7 +1560,8 @@ function renderTimeline() {
   const ovs = P.overlays.map(o => item('ov', o, ovTop + oRow.get(o) * (LANE + GAP), GFX[o.gfx.type]?.cat === 'Teks hook' ? 'text' : 'gfx', o.gfx.text || GFX[o.gfx.type]?.name || '')).join('');
   const pips = P.pips.map(q => { const m = media(q.mid); return item('pip', q, pipTop + qRow.get(q) * (LANE + GAP), m?.kind === 'image' ? 'image' : 'video', m?.name || '', m?.thumb); }).join('');
   const mus = P.music.map(m => item('mu', m, muTop + mRow.get(m) * (LANE + GAP), 'music', m.name)).join('');
-  const lanes = [['gfx', ovTop, rowsH(oN)], ['pip', pipTop, rowsH(qN)], ['music', muTop, rowsH(mN)]]
+  const subs = P.subs.on ? P.subs.lines.map(l => item('sub', l, subTop, 'caption', l.words.map(w => w.w).join(' '))).join('') : '';
+  const lanes = [['sub', subTop, LANE], ['gfx', ovTop, rowsH(oN)], ['pip', pipTop, rowsH(qN)], ['music', muTop, rowsH(mN)]]
     .map(([k, top, h]) => `<div class="lane" data-lane="${k}" style="top:${top}px;height:${h}px;width:${width}px"></div>`).join('');
   const tw = P.timeline.length ? Math.max(vw, dur * pps + 60) : 0;
   Object.assign($('tl').style, { width: width + 'px', height: H + 'px' });
@@ -1366,10 +1569,10 @@ function renderTimeline() {
     <div class="prdim" style="left:0;width:${range.s * pps}px"></div><div class="prdim" style="left:${range.e * pps}px;right:0"></div>` : '';
   $('tl').innerHTML = `<div class="ruler" id="ruler">${ruler}</div>${pr}${lanes}
     <div class="track${P.timeline.length ? '' : ' empty'}${trk('video').hide ? ' hid' : ''}" id="track" style="top:${vTop}px;width:${tw ? tw + 'px' : '100%'}">${P.timeline.length ? clips : hi('video') + 'Seret footage ke sini'}</div>
-    ${zones}${jns}${ovs}${pips}${mus}
+    ${zones}${jns}${subs}${ovs}${pips}${mus}
     <div class="phead" id="phead" style="left:${T * pps}px"><i class="ph-knob" title="Seret untuk memindah playhead"></i></div>`;
   // Kepala track: ikon jenis track + sembunyikan / kunci / bisukan
-  const tops = { gfx: [ovTop, rowsH(oN)], pip: [pipTop, rowsH(qN)], video: [vTop, VH], music: [muTop, rowsH(mN)] };
+  const tops = { sub: [subTop, LANE], gfx: [ovTop, rowsH(oN)], pip: [pipTop, rowsH(qN)], video: [vTop, VH], music: [muTop, rowsH(mN)] };
   const FL = { hide: ['eye', 'eyeoff', 'Sembunyikan', 'Tampilkan'], lock: ['unlock', 'lock', 'Kunci', 'Buka kunci'], mute: ['volume', 'mute', 'Bisukan', 'Bunyikan'] };
   $('tl-heads').style.height = H + 'px';
   $('tl-heads').innerHTML = TRACKS.map(([k, icon, name, flags]) => `<div class="thd" style="top:${tops[k][0]}px;height:${tops[k][1]}px" title="${name}">${hi(icon)}
@@ -1377,13 +1580,14 @@ function renderTimeline() {
   $('tl-info').textContent = P.timeline.length ? `${P.timeline.length} potongan · ${fmtT(dur)}` : '';
   const it = selItem();
   $('b-del').disabled = !it;
-  $('b-dup').disabled = !it || sel.t === 'tr';
+  $('b-dup').disabled = !it || sel.t === 'tr' || sel.t === 'sub';
   $('b-range').disabled = !range;
   $('tl-hint').hidden = !!sel || !P.timeline.length;
   // Jumlah item di tiap menu kiri
-  const cnt = { media: Object.keys(P.media).length, text: P.overlays.filter(isHook).length, gfx: P.overlays.filter(o => !isHook(o)).length,
+  const cnt = { sub: P.subs.on ? P.subs.lines.length : 0, media: Object.keys(P.media).length, text: P.overlays.filter(isHook).length, gfx: P.overlays.filter(o => !isHook(o)).length,
     music: P.music.length, tr: P.timeline.filter(c => c.tin).length, preset: presets.length };
   for (const [k, n] of Object.entries(cnt)) { const el = $('cnt-' + k); if (el) el.textContent = n || ''; }
+  document.querySelector('#sb-pane [data-sba="gen"]')?.toggleAttribute('disabled', !P.timeline.length); // tombol Buat subtitle ikut isi timeline
   updateTime();
   paintFilm();
 }
@@ -1480,6 +1684,264 @@ function showPipMark(t) {
   Object.assign(m.style, { left: t * pps + 'px', top: lay.pipTop - 2 + 'px', height: lay.qN * (LANE + GAP) - GAP + 4 + 'px' });
 }
 
+/* ---------- Subtitle otomatis (seperti auto caption CapCut) ----------
+   Suara timeline ditranskrip Whisper per kata di komputer ini (api mproj_sub). Baris & kata disimpan di P.subs dengan waktu timeline;
+   preview di bawah sama dengan ASS saat render (build_ass_lines di subtitles.php). */
+const subActive = j => !!j && ['queued', 'converting'].includes(j.status);
+const subBusy = () => subActive(subJob);
+function normSubs() {
+  const s = P.subs || {};
+  P.subs = { on: !!s.on, lang: s.lang || 'auto', per: s.per || 4, style: { ...subDefaultStyle(), ...(s.style || {}) }, lines: Array.isArray(s.lines) ? s.lines : [] };
+  subCfg = { lang: P.subs.lang, per: P.subs.per };
+}
+function subJobUpdate(d) {
+  const prev = subJob;
+  subJob = d.sub;
+  if (!subActive(prev) || !subJob || subJob.id !== prev.id || subActive(subJob)) return;
+  if (subJob.status === 'done') {
+    const style = P.subs.style;
+    P.subs = d.project.subs;
+    normSubs();
+    if (!d.project.subs?.style) P.subs.style = style;
+    sel = null;
+    record(); renderTimeline(); renderProps(); draw();
+    toast(`${P.subs.lines.length} baris subtitle dibuat`);
+    clearTimeout(saveT); saveT = setTimeout(doSave, 300); // gaya yang sudah dipilih ikut tersimpan
+  } else if (subJob.status === 'error') toast(subJob.error || 'Subtitle gagal dibuat.');
+}
+// Skala teks: piksel layar per satuan ASS (kanvas rasio, sisi pendek 1080) × skala huruf (sama dengan build_ass_lines)
+function subGeom() {
+  const [PX, PY] = RATIO_PX[P.ratio] || [1080, 1920], w = $('screen')?.clientWidth || 0, u = w / PX;
+  return { PX, PY, u, k: u * (PX <= PY ? PX / 1080 : 0.72 * PY / 1080) };
+}
+const rgba = (hex, op = 100) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${op / 100})`; };
+const fontFamily = k => `"${(FONTS.find(f => f.k === k) || FONTS[0]).family}", "Arial Black", sans-serif`;
+const fontWeightOf = c => (FONTS.find(f => f.k === (c.font || 'arial-black'))?.w || []).includes(c.weight) ? c.weight : 0;
+function applySubFont(el, c) {
+  const w = fontWeightOf(c);
+  el.style.fontFamily = w ? `"${FONTS.find(f => f.k === c.font).wf}", ${fontFamily(c.font)}` : fontFamily(c.font);
+  el.style.fontWeight = w || (c.bold ? '700' : '400');
+  el.style.fontStyle = c.italic ? 'italic' : 'normal';
+  el.style.textDecoration = c.underline ? 'underline' : 'none';
+}
+const SUB_BLUR = 6, SUB_BLUR_MS = 220, SMOOTH_K = 1.8, SMOOTH_ACC = 0.5;
+const tProg = (p, a, b, sm) => { const k = sm ? SMOOTH_K : 1, q = Math.max(0, Math.min(1, (p * 1000 - a * k) / ((b - a) * k))); return sm ? q ** SMOOTH_ACC : q; };
+const blurDone = sm => SUB_BLUR_MS * (sm ? SMOOTH_K : 1) / 1000;
+const SUB_BOX_PAD = size => [Math.round(size * 0.16), Math.round(size * 0.02)];
+const lerp = (a, b, p) => a + (b - a) * Math.max(0, Math.min(1, p));
+const mixHex = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(lerp(parseInt(a.substr(i, 2), 16), parseInt(b.substr(i, 2), 16), p)).toString(16).padStart(2, '0')).join('');
+const subWord = w => { w = w.replace(/[.,;:…]+["”]?$/u, ''); return P.subs.style.uppercase ? w.toUpperCase() : w; };
+// Sama dengan subFxHtml() editor clip: kata aktif disorot (warna / kotak), efek ketik & kata per kata
+function subFxHtml(words, active, nextS, st, k) {
+  const hideRest = st.fx !== 'none', sm = st.smooth, box = st.hl && st.hl_style === 'box', S = st.hl && st.hl_pop ? 1.1 : 1;
+  return words.map((w, j) => {
+    const txt = subWord(w.w);
+    if (j > active && hideRest) return `<span style="opacity:0">${esc(txt)}</span>`;
+    if (j !== active || (!st.hl && st.fx === 'none')) return esc(txt);
+    const css = [`font-size:${S}em`], p = T - w.s, edgeC = box ? st.hl_tc : st.stroke, edgeW = box ? 0 : st.stroke_w;
+    if (st.hl) { css.push(`color:${rgba(box ? st.hl_tc : st.highlight, st.opacity)}`); if (st.hl_font) css.push(`font-family:${fontFamily(st.hl_font)}`); }
+    if (box) {
+      const [px, py] = SUB_BOX_PAD(st.size);
+      css.push(`background:${st.highlight}`, `padding:${py * k}px ${px * k}px`, 'text-shadow:none', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+    }
+    let stroke = box ? [0, edgeC] : null, block = false;
+    if (st.fx === 'word') {
+      css.push(`opacity:${tProg(p, 0, st.wanim === 'fade' ? 160 : 90, sm)}`);
+      if (st.wanim === 'pop') { block = true; css.push(`transform:scaleY(${p * 1000 < 90 * (sm ? SMOOTH_K : 1) ? lerp(0.4, 1.15, tProg(p, 0, 90, sm)) : lerp(1.15, 1, tProg(p, 90, 170, sm))})`); }
+      if (st.wanim === 'glow' && !box) stroke = [lerp(18, edgeW, tProg(p, 0, 260, sm)), mixHex('#FFFFFF', edgeC, tProg(p, 0, 260, sm))];
+    }
+    if (st.blur && st.fx !== 'none' && p < blurDone(sm)) { block = true; css.push(`filter:blur(${lerp(SUB_BLUR, 0, tProg(p, 0, SUB_BLUR_MS, sm)) * k}px)`); }
+    if (stroke) css.push(`-webkit-text-stroke:${stroke[0] * 2 * k}px ${stroke[1]}`);
+    if (block) css.push('display:inline-block;line-height:1;transform-origin:50% 85%');
+    if (st.fx === 'type') {
+      const e = j === words.length - 1 && nextS != null ? Math.max(w.e, nextS) : w.e, ch = Array.from(txt);
+      const vis = ch.filter((_, q) => p >= q / ch.length * Math.max(0, e - w.s)).length;
+      return `<i style='${css.join(';')}'>${esc(ch.slice(0, vis).join(''))}<span style="opacity:0">${esc(ch.slice(vis).join(''))}</span></i>`;
+    }
+    return `<i style='${css.join(';')}'>${esc(txt)}</i>`;
+  }).join(' ');
+}
+// Akhir tampil baris (sama dengan build_ass_lines: jeda < 0,35 dtk ditahan sampai baris berikutnya, +0,15 dtk)
+function subLineEnd(i) {
+  const L = P.subs.lines, l = L[i], ns = L[i + 1] ? L[i + 1].s : Infinity;
+  let end = l.e;
+  if (ns - end < 0.35) end = ns;
+  return Math.min(end + 0.15, ns, total());
+}
+function subActiveLine() {
+  const L = P.subs.lines;
+  for (let i = 0; i < L.length; i++) { if (T >= L[i].s && T < subLineEnd(i)) return i; if (L[i].s > T) break; }
+  return -1;
+}
+function drawSub() {
+  const el = $('sub');
+  if (!el) return;
+  const st = P.subs.style, i = P.subs.on && !trk('sub').hide ? subActiveLine() : -1;
+  if (i < 0) { el.hidden = true; return; }
+  const l = P.subs.lines[i], G = subGeom();
+  let active = 0;
+  l.words.forEach((w, j) => { if (w.s <= T) active = j; });
+  // Kata per tampilan: hanya potongan N kata yang berisi kata aktif (sama dengan render)
+  const n = st.chunk || 0, c0 = n ? Math.floor(active / n) * n : 0, shown = n ? l.words.slice(c0, c0 + n) : l.words;
+  active -= c0;
+  el.innerHTML = '<span class="sbox">' + subFxHtml(shown, active, n && c0 + n < l.words.length ? l.words[c0 + n].s : null, st, G.k) + '</span>';
+  const pb = T - shown[0].s;
+  el.firstChild.style.filter = st.blur && pb >= 0 && pb < blurDone(st.smooth) ? `blur(${lerp(SUB_BLUR, 0, tProg(pb, 0, SUB_BLUR_MS, st.smooth)) * G.k}px)` : '';
+  applySubFont(el, st);
+  Object.assign(el.style, { color: rgba(st.color, st.opacity), fontSize: st.size * G.k + 'px', letterSpacing: (st.spacing ?? 1) * G.k + 'px',
+    webkitTextStroke: st.stroke_w > 0 ? `${st.stroke_w * 2 * G.k}px ${st.stroke}` : '0', bottom: (1 - st.pos) * 100 + '%',
+    transform: `translateX(${(st.x - 0.5) * G.PX * G.u}px)` });
+  el.style.setProperty('--k', G.k);
+  el.style.setProperty('--pad', 70 * G.u + 'px');
+  el.classList.toggle('click', !playing && !trk('sub').lock);
+  el.classList.toggle('on', isSel('sub', i));
+  el.dataset.i = i;
+  el.hidden = false;
+}
+// Contoh mini tiap template (font, warna, garis tepi & cara sorot kata aktif)
+function subTplDemo(t) {
+  const s = { ...SUB_TPL_BASE, ...t.s }, f = FONTS.find(x => x.k === s.font);
+  const fam = w => w && f?.w.includes(w) ? `"${f.wf}", ${fontFamily(s.font)}` : fontFamily(s.font), cap = w => s.uppercase ? w.toUpperCase() : w;
+  const base = `font-family:${fam(s.weight)};font-weight:${s.weight || 400};${s.italic ? 'font-style:italic;' : ''}color:${s.color};-webkit-text-stroke:${Math.min(3, s.stroke_w * .35)}px ${s.stroke};paint-order:stroke fill;font-size:${Math.round(s.size * .14)}px`;
+  const hl = !s.hl ? '' : s.hl_style === 'box' ? `background:${s.highlight};color:${s.hl_tc};-webkit-text-stroke:0;padding:0 3px;border-radius:2px;` : `color:${s.highlight};`;
+  return `<span style='${base}'>${cap('kata')} <i style='${hl}${s.hl && s.hl_pop ? 'font-size:1.1em;' : ''}'>${cap('viral')}</i></span>`;
+}
+const subTplOn = k => P.subs.style.tpl === k && Object.entries(SUB_TPL[k].s).every(([f, v]) => k === 'viral-kuning' && f === 'size' ? true : P.subs.style[f] === v);
+function renderSubPane() {
+  const pane = $('sb-pane');
+  if (!pane || !P) return;
+  const S = P.subs, L = S.lines, busy = subBusy();
+  $('sb-count').textContent = S.on && L.length ? `${L.length} baris` : '';
+  const gen = (again) => `<div class="sb-gen">
+      <div><b>${again ? 'Buat ulang subtitle' : 'Subtitle otomatis'}</b><p>${again ? 'Baris & teks yang sudah diedit akan diganti. Gaya tetap.' : 'Ucapan di footage timeline diubah jadi subtitle per kata, pas dengan waktu bicaranya. Diproses di komputer ini, gratis.'}</p></div>
+      <div class="lbl">Bahasa ucapan</div>
+      <div class="seg">${[['auto', 'Otomatis'], ['id', 'Indonesia'], ['en', 'English']].map(([v, t]) => `<button data-sbl="${v}" class="${subCfg.lang === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="lbl">Kata per baris (maks.)</div>
+      <div class="seg c4">${[2, 3, 4, 5].map(v => `<button data-sbp="${v}" class="${subCfg.per === v ? 'on' : ''}">${v} kata</button>`).join('')}</div>
+      <button class="btn primary" data-sba="gen" ${P.timeline.length ? '' : 'disabled'}>${hi('sparkles')} ${again ? 'Buat ulang' : 'Buat subtitle'}</button></div>`;
+  if (busy) {
+    setHTML(pane, `<div class="sb-gen"><div class="sb-prog"><b>${esc(subJob.stage || 'Menunggu…')}</b><div class="bar"><i style="width:${Math.max(3, subJob.progress || 0)}%"></i></div>
+      <span class="muted" style="font-size:11.5px">Video 1 menit biasanya selesai ±30 detik. Editor tetap bisa dipakai.</span></div></div>`);
+    return;
+  }
+  if (!L.length) { setHTML(pane, gen(false)); return; }
+  const st = S.style, cur = sel?.t === 'sub' ? sel.id : subActiveLine();
+  setHTML(pane, `<div class="sb-row"><span>Tampilkan subtitle</span><div class="seg" style="grid-template-columns:1fr 1fr;width:120px">
+      <button data-sba="on" class="${S.on ? 'on' : ''}">Ya</button><button data-sba="off" class="${S.on ? '' : 'on'}">Tidak</button></div></div>
+    <div class="lbl">Template</div>
+    <div class="sb-tpls">${Object.entries(SUB_TPL).map(([k, t]) => `<button class="sb-tpl${subTplOn(k) ? ' on' : ''}" data-sbt="${k}"><span class="pv">${subTplDemo(t)}</span>${esc(t.n)}</button>`).join('')}</div>
+    <div class="lbl">Ukuran & posisi</div>
+    ${rng('sb-size', st.size, 40, 180, 1, '', 'ui-tsize', 'Ukuran huruf').replace('data-k=', 'data-ss=')}
+    ${rng('sb-pos', Math.round(st.pos * 100), 10, 95, 1, '%', 'ui-posy', 'Posisi vertikal (dari atas)').replace('data-k=', 'data-ss=')}
+    <div class="lbl">Warna</div>
+    <div class="row2"><label class="stp" style="gap:6px"><span>Teks</span><input type="color" data-sc="color" value="${st.color.toLowerCase()}"></label>
+      <label class="stp" style="gap:6px"><span>Sorot</span><input type="color" data-sc="highlight" value="${st.highlight.toLowerCase()}"></label></div>
+    <div class="sb-row" style="margin-top:10px"><span>Huruf kapital</span><div class="seg" style="grid-template-columns:1fr 1fr;width:120px">
+      <button data-sbu="1" class="${st.uppercase ? 'on' : ''}">Ya</button><button data-sbu="0" class="${st.uppercase ? '' : 'on'}">Tidak</button></div></div>
+    <div class="lbl" style="justify-content:space-between"><span>Teks subtitle</span><button class="lnk" data-sba="add" title="Tambah baris di playhead" style="font:inherit;font-size:11.5px;font-weight:600;color:var(--accent-fg);background:none;border:0;cursor:pointer">${hi('add')} Baris</button></div>
+    <div class="sb-lines">${L.map((l, i) => `<div class="sb-ln${i === cur ? ' on' : ''}" data-sbi="${i}"><button class="tt" data-sbs="${i}" title="Putar dari sini">${fmtT(l.s)}</button>
+      <input class="input" data-sbx="${i}" value="${esc(l.words.map(w => w.w).join(' '))}" maxlength="200" aria-label="Teks baris ${i + 1}"></div>`).join('')}</div>
+    <div style="margin-top:14px">${gen(true)}</div>`);
+}
+// Teks baris diubah: jumlah kata sama → waktu tiap kata tetap; berbeda → dibagi rata sesuai panjang kata di rentang baris
+function setLineText(l, text) {
+  const ws = String(text).trim().split(/\s+/).filter(Boolean).slice(0, 40);
+  if (!ws.length) return false;
+  if (ws.length === l.words.length) { l.words.forEach((w, i) => { w.w = ws[i]; }); return true; }
+  const tot = ws.reduce((a, w) => a + w.length + 1, 0), dur = Math.max(0.2, l.e - l.s);
+  let t = l.s;
+  l.words = ws.map(w => { const d = dur * (w.length + 1) / tot, x = { s: r3(t), e: r3(t + d), w }; t += d; return x; });
+  return true;
+}
+function subDragWords(d) {
+  const l = d.it, w0 = d.words0;
+  if (d.kind === 'imove') { const dt = l.s - d.s0; l.words = w0.map(w => ({ ...w, s: r3(w.s + dt), e: r3(w.e + dt) })); }
+  else if (d.side === 'l') { l.s = r3(Math.min(l.s, w0[0].e - 0.05)); l.words = w0.map((w, i) => i ? { ...w } : { ...w, s: l.s }); }
+  else { const z = w0.length - 1; l.e = r3(Math.max(l.e, w0[z].s + 0.05)); l.words = w0.map((w, i) => i === z ? { ...w, e: l.e } : { ...w }); }
+}
+function sortSubs(keep) {
+  P.subs.lines.sort((a, b) => a.s - b.s);
+  if (keep && sel?.t === 'sub') sel.id = P.subs.lines.indexOf(keep);
+}
+function subLineProps(l) {
+  const i = P.subs.lines.indexOf(l);
+  $('props-h').innerHTML = head('caption', `Subtitle ${i + 1}`, actBtns(false));
+  const tnum = (k, v, label) => num('x', v, label).replace('data-k="x"', `data-sk="${k}"`);
+  setHTML($('props'), `<div class="lbl">Teks</div>
+    <textarea class="input" data-sk="text" rows="3" maxlength="200" style="width:100%;padding:8px 10px;font:inherit;font-size:13px;resize:vertical">${esc(l.words.map(w => w.w).join(' '))}</textarea>
+    <div class="lbl">Waktu</div><div class="row2">${tnum('s', l.s, 'Mulai')}${tnum('e', l.e, 'Selesai')}</div>
+    <p class="muted" style="font-size:11.5px;margin:10px 0 0">${l.words.length} kata · ${(l.e - l.s).toFixed(1)} dtk. Waktu tiap kata mengikuti ucapan; geser baris di timeline untuk memindah semuanya.</p>
+    <button class="btn sm" data-sba="style" style="margin-top:12px">${hi('caption')} Gaya subtitle</button>`);
+}
+function selectSubLine(i, seekTo = true) {
+  if (locked('sub')) return toast('Track subtitle sedang dikunci.');
+  sel = { t: 'sub', id: i };
+  pause();
+  if (seekTo) seek(P.subs.lines[i].s + 0.01);
+  renderTimeline(); renderProps(); renderSubPane(); draw();
+}
+function applySubTpl(k) {
+  const st = P.subs.style, keep = { pos: st.pos, x: st.x, align: st.align };
+  P.subs.style = { ...st, ...SUB_TPL_BASE, ...SUB_TPL[k].s, ...keep, tpl: k };
+  save(); renderSubPane(); draw();
+}
+async function genSubs(again) {
+  if (again && !await bcConfirm({ title: 'Buat ulang subtitle?', text: 'Baris & teks subtitle yang sudah diedit akan diganti hasil transkrip baru. Gaya subtitle tetap.', ok: 'Buat ulang' })) return;
+  try {
+    P.subs.lang = subCfg.lang; P.subs.per = subCfg.per;
+    await save(true);
+    const d = await api('mproj_sub', { id: PID, lang: subCfg.lang, per: subCfg.per });
+    subJob = { id: d.job, status: 'queued', stage: 'Menunggu…', progress: 0 };
+    renderSubPane();
+    clearTimeout(poll); poll = setTimeout(() => load(), 1200);
+  } catch (err) { toast(err.message); }
+}
+document.addEventListener('click', e => {
+  const pane = e.target.closest('#sb-pane'), sub = e.target.closest('#sub.click'), pb = e.target.closest('#props [data-sba="style"]');
+  if (pb) { showLp('sub'); return; }
+  if (sub) { selectSubLine(+sub.dataset.i, false); return; }
+  if (!pane) return;
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.sbl) { subCfg.lang = b.dataset.sbl; renderSubPane(); }
+  else if (b.dataset.sbp) { subCfg.per = +b.dataset.sbp; renderSubPane(); }
+  else if (b.dataset.sbt) applySubTpl(b.dataset.sbt);
+  else if (b.dataset.sbu) { P.subs.style.uppercase = b.dataset.sbu === '1'; save(); renderSubPane(); draw(); }
+  else if (b.dataset.sbs) selectSubLine(+b.dataset.sbs);
+  else if (b.dataset.sba === 'gen') genSubs(P.subs.lines.length > 0);
+  else if (b.dataset.sba === 'on' || b.dataset.sba === 'off') { P.subs.on = b.dataset.sba === 'on'; save(); renderSubPane(); renderTimeline(); draw(); }
+  else if (b.dataset.sba === 'add') {
+    const s = r3(Math.min(T, Math.max(0, total() - 0.5))), l = { s, e: r3(Math.min(total(), s + 1.5)), words: [{ s, e: r3(Math.min(total(), s + 1.5)), w: 'Teks' }] };
+    P.subs.lines.push(l); P.subs.on = true; sortSubs();
+    save(); selectSubLine(P.subs.lines.indexOf(l), false);
+  }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'mu-q') return renderMusic();
+  if (t.dataset.ss) {
+    const v = +t.value, st = P.subs.style;
+    if (t.dataset.ss === 'sb-size') st.size = v; else st.pos = v / 100;
+    t.style.cssText = pct(v, +t.min, +t.max);
+    const out = t.nextElementSibling; if (out) out.textContent = v + (t.dataset.u || '');
+    save(); draw();
+  } else if (t.dataset.sc) { P.subs.style[t.dataset.sc] = t.value.toUpperCase(); P.subs.style.tpl = ''; save(); draw(); }
+  else if (t.dataset.sk === 'text' && sel?.t === 'sub') { const l = selItem(); if (l && setLineText(l, t.value)) { save(); draw(); renderTimeline(); } }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.sbx != null) {
+    const l = P.subs.lines[+t.dataset.sbx];
+    if (l && setLineText(l, t.value)) { save(); renderTimeline(); draw(); if (sel?.t === 'sub') renderProps(); }
+  } else if ((t.dataset.sk === 's' || t.dataset.sk === 'e') && sel?.t === 'sub') {
+    const l = selItem(), v = parseT(t.value);
+    if (!l || isNaN(v)) return renderProps();
+    if (t.dataset.sk === 's') { const dt = clamp(v, 0, l.e - 0.1) - l.s; l.words.forEach(w => { w.s = r3(w.s + dt); w.e = r3(w.e + dt); }); l.s = r3(l.s + dt); l.e = r3(l.e + dt); }
+    else { const z = l.words[l.words.length - 1]; l.e = r3(Math.max(z.s + 0.05, v)); z.e = l.e; }
+    sortSubs(l); save(); renderTimeline(); renderProps(); renderSubPane(); seek(l.s + 0.01);
+  }
+});
+
 /* ---------- Panel properti (kanan) ---------- */
 const head = (icon, title, acts = '') => `<span class="t">${hi(icon)}<span>${esc(title)}</span></span><span class="acts">${acts}</span>`;
 const actBtns = (dup = true) => (dup ? `<button class="ib sm" data-act="dup" title="Duplikat">${hi('copy')}</button>` : '')
@@ -1498,6 +1960,7 @@ function renderProps() {
   if (ptab === 'layer') return layerProps();
   const it = selItem();
   if (!it || !sel) return projectProps();
+  if (sel.t === 'sub') return subLineProps(it);
   if (sel.t === 'clip') {
     const c = it, m = media(c.mid), img = m.kind === 'image', i = P.timeline.indexOf(c), s = Math.round(effTr(c).s * 100);
     $('props-h').innerHTML = head(img ? 'image' : 'video', `Potongan ${i + 1}`, `<button class="ib sm" data-act="split" title="Potong di playhead (S)">${hi('split')}</button>` + actBtns());
@@ -1523,10 +1986,10 @@ function renderProps() {
     const a = { ...ANIM_NONE, ...(o.anim || {}) };
     const animSec = (ph, title) => `<div class="lbl">${title}</div><div class="anims">${ANIMS.map(([k, n]) => `<button class="${a[ph] === k ? 'on' : ''}" data-anim="${ph}" data-v="${k}">${n}</button>`).join('')}</div>
       ${a[ph] !== 'none' ? rng('d' + ph, (+a['d' + ph]).toFixed(2), 0.1, 1.5, 0.05, 's', 'ui-dur', 'Durasi animasi') : ''}`;
-    setHTML($('props'), `<div class="gpick">${Object.entries(GFX).filter(([, t]) => t.cat === pre.cat).map(([k, t]) => `<button data-gtype="${k}" class="${k === g.type ? 'on' : ''}" title="${esc(t.name)}">${gthumb(k)}<span>${esc(t.name)}</span></button>`).join('')}</div>
-      ${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}Label<span class="cnt">${g.label.length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label)}" maxlength="40" spellcheck="false">
-        ${rng('ls', g.ls ?? 100, 60, 200, 5, '%', 'ui-label', 'Ukuran label')}`}
-      <div class="lbl">${hi('ui-text')}${hook ? 'Teks hook' : 'Judul'}<span class="cnt">${g.text.length}/200</span></div><textarea class="fld" data-g="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
+    setHTML($('props'), `<div class="gpick">${Object.entries(GFX).filter(([k, t]) => t.cat === pre.cat && (!t.hidden || k === g.type)).map(([k, t]) => `<button data-gtype="${k}" class="${k === g.type ? 'on' : ''}" title="${esc(t.name)}">${gthumb(k)}<span>${esc(t.name)}</span></button>`).join('')}</div>
+      ${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}${esc(pre.kit ? pre.labelName : 'Label')}<span class="cnt">${(g.label || '').length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false">
+        ${rng('ls', g.ls ?? 100, 60, 200, 5, '%', 'ui-label', 'Ukuran ' + (pre.kit ? pre.labelName.toLowerCase() : 'label'))}`}
+      <div class="lbl">${hi('ui-text')}${pre.kit ? esc(pre.textName) : hook ? 'Teks hook' : 'Judul'}<span class="cnt">${g.text.length}/200</span></div><textarea class="fld" data-g="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
       ${pre.rich ? '<div class="hint">Apit kata dengan <b>*tanda bintang*</b> untuk warna sorotan, mis. *sahabat sendiri*. Label = baris sumber di bawah.</div>' : ''}
       <div class="trow"><div class="seg c4" style="padding:2px">${[['', 'Rata bawaan', 'reset'], ['left', 'Rata kiri', 'al-left'], ['center', 'Rata tengah', 'al-center'], ['right', 'Rata kanan', 'al-right']].map(([v, t, i]) =>
           `<button data-gal="${v}" class="${(g.ta || '') === v ? 'on' : ''}" title="${t}">${hi(i)}</button>`).join('')}</div>
@@ -1534,7 +1997,7 @@ function renderProps() {
           `<option value="${v}" ${(g.tw || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>${hi('chev')}</label></div>
       ${rng('ts', g.ts ?? 100, 60, 160, 5, '%', 'ui-tsize', 'Ukuran teks')}
       ${rng('lh', g.lh ?? 100, 70, 160, 5, '%', 'ui-lheight', 'Jarak baris')}
-      <div class="lbl">${hi('ui-color')}Warna</div><div class="colrs">${cn[0] ? col('c1', cn[0]) : ''}${cn[1] ? col('c2', cn[1]) : ''}${cn[2] ? col('c3', cn[2]) : ''}${cn[3] && !pre.noLabel ? col('c4', cn[3]) + col('c5', cn[4]) : ''}</div>
+      <div class="lbl">${hi('ui-color')}Warna</div><div class="colrs">${pre.kit ? col('c3', pre.textName) + (pre.noLabel ? '' : col('c5', pre.labelName)) : ''}${pre.kit ? '' : cn[0] ? col('c1', cn[0]) : ''}${cn[1] ? col('c2', cn[1]) : ''}${cn[2] ? col('c3', cn[2]) : ''}${cn[3] && !pre.noLabel ? col('c4', cn[3]) + col('c5', cn[4]) : ''}</div>
       <div class="lbl">Tampil</div><div class="row2">${num('s', o.s, 'Mulai')}${num('e', o.e, 'Selesai')}</div>
       ${pre.full ? `<label class="chk"><input type="checkbox" data-gfill ${g.fill !== false ? 'checked' : ''}> Pita sampai bawah layar</label>`
         : `<div class="lbl">Ukuran</div>${rng('w', Math.round(o.w * 100), 30, 100, 1, '%', 'ui-width', 'Ukuran')}`}
@@ -1656,7 +2119,7 @@ function bindEditor() {
     }
     if (d) {
       const m = media(d.dataset.mdel);
-      if (!confirm(`Hapus "${m.name}"? Potongan dari media ini di timeline ikut dihapus.`)) return;
+      if (!await bcConfirm({ title: `Hapus "${m.name}"?`, text: 'Potongan dari media ini di timeline ikut dihapus.' })) return;
       P = { ...P, ...(await api('mproj_media_delete', { id: PID, mid: m.mid })).project, timeline: P.timeline.filter(c => c.mid !== m.mid), overlays: P.overlays, music: P.music,
         pips: P.pips.filter(q => q.mid !== m.mid), tracks: P.tracks };
       if (P.timeline[0]) P.timeline[0].tin = null;
@@ -1683,8 +2146,8 @@ function bindEditor() {
     if (e.target.closest('#ps-empty')) return $('ps-add').click();
     const ps = e.target.closest('[data-ps]'), p = ps && presets.find(x => x.id === ps.dataset.ps);
     if (p && e.target.closest('[data-ps-del]')) {
-      if (!confirm(`Hapus preset "${p.name}"?`)) return;
-      api('mproj_preset_delete', { id: p.id }).then(d => { presets = d.presets; renderPresets(); }).catch(err => toast(err.message));
+      bcConfirm({ title: `Hapus preset "${p.name}"?` }).then(ok => ok && api('mproj_preset_delete', { id: p.id }).then(d => { presets = d.presets; renderPresets(); }))
+        .catch(err => toast(err.message));
     } else if (p && e.target.closest('[data-ps-use]')) applyPreset(p);
   });
   document.querySelector('.lp').addEventListener('change', e => {
@@ -1772,14 +2235,15 @@ function bindEditor() {
     }
     const iel = e.target.closest('.it');
     if (iel && !iel.classList.contains('lk')) {
-      const k = ['ov', 'pip', 'mu'].find(x => iel.classList.contains(x)), id = iel.dataset[k];
-      const it = k === 'ov' ? P.overlays.find(o => o.oid === id) : k === 'pip' ? P.pips.find(q => q.id === id) : P.music.find(m => m.id === id);
+      const k = ['sub', 'ov', 'pip', 'mu'].find(x => iel.classList.contains(x)), id = k === 'sub' ? +iel.dataset.sub : iel.dataset[k];
+      const it = k === 'sub' ? P.subs.lines[id] : k === 'ov' ? P.overlays.find(o => o.oid === id) : k === 'pip' ? P.pips.find(q => q.id === id) : P.music.find(m => m.id === id);
       const side = e.target.closest('[data-it]')?.dataset.it;
       sel = { t: k, id };
       // Sumber bergeser saat ujung kiri ditarik: musik (off) & overlay video (in)
       const offKey = k === 'mu' ? 'off' : k === 'pip' && media(it.mid)?.kind === 'video' ? 'in' : null;
       const srcLen = k === 'mu' ? it.dur : offKey ? media(it.mid).duration : Infinity;
-      drag = { kind: side ? 'itrim' : 'imove', k, it, side, x0: tlX(e), s0: it.s, e0: it.e, offKey, srcLen, off0: offKey ? it[offKey] || 0 : 0, moved: false };
+      drag = { kind: side ? 'itrim' : 'imove', k, it, side, x0: tlX(e), s0: it.s, e0: it.e, offKey, srcLen, off0: offKey ? it[offKey] || 0 : 0, moved: false,
+        words0: k === 'sub' ? it.words.map(w => ({ ...w })) : null };
       if (k !== 'mu' && !(it.s <= T && T < it.e)) T = it.s + 0.01;
       renderTimeline(); renderProps(); seek(T);
       return;
@@ -1842,6 +2306,7 @@ function bindEditor() {
         const max = drag.offKey ? drag.s0 + drag.srcLen - drag.off0 : Math.max(tot, drag.e0);
         it.e = r3(clamp(snapT(drag.e0 + dx, it), drag.s0 + 0.2, max));
       }
+      if (drag.k === 'sub') subDragWords(drag);
       renderTimeline();
       if (drag.k !== 'mu') { T = drag.side === 'r' ? Math.max(it.s, it.e - 0.05) : it.s; seek(T); }
       return;
@@ -1866,7 +2331,7 @@ function bindEditor() {
     lastEv = null;
     if (!drag) return;
     if (drag.kind === 'trim') save();
-    if ((drag.kind === 'imove' || drag.kind === 'itrim') && drag.moved) { save(); renderProps(); }
+    if ((drag.kind === 'imove' || drag.kind === 'itrim') && drag.moved) { if (drag.k === 'sub') sortSubs(drag.it); save(); renderProps(); renderSubPane(); }
     if (drag.kind === 'move') {
       if (drag.moved) {
         const from = P.timeline.indexOf(drag.c);
@@ -2005,14 +2470,14 @@ function bindEditor() {
     else if (b.dataset.act === 'aplay' && it) playAnim(it, 'in');
     else if (b.dataset.act === 'tall' && it?.tin) { P.timeline.forEach((c, i) => { if (i) c.tin = { ...it.tin }; }); save(); renderTimeline(); draw(); toast('Dipasang di semua sambungan'); }
     else if (b.dataset.rdel) {
-      if (!confirm('Hapus hasil render ini? File-nya ikut dihapus dari folder downloads.')) return;
+      if (!await bcConfirm({ title: 'Hapus hasil render ini?', text: 'File-nya ikut dihapus dari folder downloads.' })) return;
       P.renders = (await api('mproj_render_delete', { id: PID, job: b.dataset.rdel })).project.renders;
       renderProps();
     }
   });
   $('props').addEventListener('input', e => {
     const it = selItem(), k = e.target.dataset.k, out = e.target.nextElementSibling;
-    if (!it) return;
+    if (!it || sel.t === 'sub') return;
     if (e.target.dataset.gc || e.target.dataset.gh) {
       // Warna dari pemilih warna atau kode hex (6 digit); keduanya saling diperbarui
       const ck = e.target.dataset.gc || e.target.dataset.gh, hex = e.target.dataset.gc ? e.target.value : '#' + e.target.value.replace(/^#/, '');
@@ -2073,7 +2538,7 @@ function bindEditor() {
     }
     // Panjang sumber: musik (dur − off), overlay video (durasi − in)
     const pv = sel.t === 'pip' && media(it.mid).kind === 'video', srcMax = () => sel.t === 'mu' ? it.s + it.dur - it.off : pv ? it.s + media(it.mid).duration - it.in : 3600;
-    if (k === 's') { const len = it.e - it.s; it.s = r3(clamp(v, 0, Math.max(0, total() - 0.2))); if (sel.t === 'mu') it.e = r3(Math.max(it.s + 0.2, it.e)); else it.e = r3(Math.min(srcMax(), it.s + len)); }
+    if (k === 's') { const len = it.e - it.s; it.s = r3(clamp(v, 0, Math.max(0, total() - 0.2))); if (sel.t === 'mu') it.e = r3(Math.min(srcMax(), Math.max(it.s + 0.2, it.e))); else it.e = r3(Math.min(srcMax(), it.s + len)); }
     else if (k === 'e') it.e = r3(clamp(v, it.s + 0.2, srcMax()));
     else if (k === 'in' && pv) { it.in = r3(clamp(v, 0, Math.max(0, media(it.mid).duration - 0.2))); it.e = r3(Math.min(it.e, srcMax())); }
     else if (k === 'off') { it.off = r3(clamp(v, 0, Math.max(0, it.dur - 0.5))); it.e = r3(Math.min(it.e, it.s + it.dur - it.off)); }
@@ -2131,16 +2596,16 @@ function bindEditor() {
       t.y = st.y + (e.clientY - tdrag.y0) / H;
       // Magnet (22 px pada layar 1080): tengah layar & tepi area aman — sama dengan editor clip; Alt = tanpa magnet
       if (!e.altKey) {
+        // Kandidat magnet tiap sumbu: tengah layar, tepi area aman, dan tepi layar (sisi objek pas menempel di ujung). Dipilih yang terdekat.
         const [ow, oh] = objSize(it, isOv, st.s, W, H), sx = SNAP, sy = SNAP * W / H;
-        if (Math.abs(t.x - 0.5) < sx) { t.x = 0.5; gv = hit.v = true; }
-        else if (Math.abs(t.x - ow / 2 - SAFE_X) < sx) { t.x = SAFE_X + ow / 2; hit.l = true; }
-        else if (Math.abs(t.x + ow / 2 - (1 - SAFE_X)) < sx) { t.x = 1 - SAFE_X - ow / 2; hit.r = true; }
-        if (Math.abs(t.y - 0.5) < sy) { t.y = 0.5; gh = hit.h = true; }
-        else if (Math.abs(t.y - oh / 2 - SAFE_Y) < sy) { t.y = SAFE_Y + oh / 2; hit.t = true; }
-        else if (Math.abs(t.y + oh / 2 - (1 - SAFE_Y)) < sy) { t.y = 1 - SAFE_Y - oh / 2; hit.b = true; }
+        const pickSnap = (v, half, safe, th) => [[0.5, 'c'], [safe + half, 'sa'], [1 - safe - half, 'sb'], [half, 'ea'], [1 - half, 'eb']]
+          .map(([to, k]) => [to, k, Math.abs(v - to)]).filter(x => x[2] < th).sort((p, q) => p[2] - q[2])[0];
+        const sX = pickSnap(t.x, ow / 2, SAFE_X, sx), sY = pickSnap(t.y, oh / 2, SAFE_Y, sy);
+        if (sX) { t.x = sX[0]; if (sX[1] === 'c') gv = hit.v = true; else hit[sX[1].endsWith('a') ? 'l' : 'r'] = sX[1][0]; }
+        if (sY) { t.y = sY[0]; if (sY[1] === 'c') gh = hit.h = true; else hit[sY[1].endsWith('a') ? 't' : 'b'] = sY[1][0]; }
       }
-      // Titik tengah tidak boleh keluar layar
-      t.x = clamp(t.x, 0, 1); t.y = clamp(t.y, 0, 1);
+      // Objek boleh keluar sebagian dari layar (sampai separuhnya lewat tepi); footage utama bebas
+      if (isOv) { const [ow, oh] = objSize(it, isOv, st.s, W, H); t.x = clamp(t.x, -ow / 2, 1 + ow / 2); t.y = clamp(t.y, -oh / 2, 1 + oh / 2); }
     } else {
       t.s = st.s * Math.hypot(e.clientX - tdrag.cx, e.clientY - tdrag.cy) / tdrag.d0;
       const snaps = isOv ? [1] : [1, coverRatio(media(it.mid), W, H)];
@@ -2148,12 +2613,15 @@ function bindEditor() {
     }
     const R = v => Math.round(v * 1000) / 1000;
     if (isOv && isFullGfx(it)) { it.y = R(clamp(t.y, 0, 1)); gv = false; }
-    else if (isOv) Object.assign(it, { w: R(clamp(t.s, 0.05, 2)), x: R(clamp(t.x, -0.5, 1.5)), y: R(clamp(t.y, -0.5, 1.5)) });
+    else if (isOv) Object.assign(it, { w: R(clamp(t.s, 0.05, 2)), x: R(clamp(t.x, -1, 2)), y: R(clamp(t.y, -1, 2)) });
     else it.tr = { s: R(clamp(t.s, 0.1, 5)), x: R(t.x), y: R(t.y) };
     $('gv').hidden = !gv; $('gh').hidden = !gh;
-    const sb = $('safe');
-    Object.assign($('g-l').style, { left: sb.style.left }); Object.assign($('g-r').style, { left: `calc(100% - ${sb.style.right})` });
-    Object.assign($('g-t').style, { top: sb.style.top }); Object.assign($('g-b').style, { top: `calc(100% - ${sb.style.bottom})` });
+    // Garis bantu: di tepi area aman ('s') atau tepat di tepi layar ('e')
+    const sb = $('safe'), edge = (k, safeCss, scrCss) => hit[k] === 'e' ? scrCss : safeCss;
+    Object.assign($('g-l').style, { left: edge('l', sb.style.left, '0px') });
+    Object.assign($('g-r').style, { left: edge('r', `calc(100% - ${sb.style.right})`, 'calc(100% - 1px)') });
+    Object.assign($('g-t').style, { top: edge('t', sb.style.top, '0px') });
+    Object.assign($('g-b').style, { top: edge('b', `calc(100% - ${sb.style.bottom})`, 'calc(100% - 1px)') });
     $('g-l').hidden = !hit.l; $('g-r').hidden = !hit.r; $('g-t').hidden = !hit.t; $('g-b').hidden = !hit.b;
     draw();
   });
@@ -2318,7 +2786,7 @@ function split() {
 }
 function duplicate() {
   const it = selItem();
-  if (!it || sel.t === 'tr') return;
+  if (!it || sel.t === 'tr' || sel.t === 'sub') return;
   if (sel.t === 'clip') {
     const i = P.timeline.indexOf(it), d = { ...it, cid: rid(), tin: null };
     P.timeline.splice(i + 1, 0, d);
@@ -2345,6 +2813,7 @@ function removeSel() {
   if (locked(sel.t)) return toast('Track ini sedang dikunci.');
   pause();
   if (sel.t === 'tr') { const c = selItem(); if (c) c.tin = null; }
+  else if (sel.t === 'sub') { P.subs.lines.splice(sel.id, 1); renderSubPane(); }
   else if (sel.t === 'ov') P.overlays = P.overlays.filter(o => o.oid !== sel.id);
   else if (sel.t === 'mu') P.music = P.music.filter(m => m.id !== sel.id);
   else if (sel.t === 'pip') P.pips = P.pips.filter(q => q.id !== sel.id);
