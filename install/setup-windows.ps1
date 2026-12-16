@@ -335,6 +335,8 @@ if ($Lib) {
         }
     }
     & $Php "$App\install\merge-library.php" "$Tmp\lib" $App
+    # Tanda library yang sudah dipasang (ukuran + waktu file), supaya Update hanya memasang library yang lebih baru
+    $li = Get-Item $Lib; Set-Content -Path "$App\storage\library.stamp" -Value "$($li.Length)-$($li.LastWriteTimeUtc.Ticks)" -Encoding ASCII
     Ok 'Library terpasang'
 } elseif ($NoLibrary) {
     Ok 'Library tim dilewati (update): musik, SFX & preset di laptop ini tetap'

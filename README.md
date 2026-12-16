@@ -87,7 +87,7 @@ Yang **tidak** disentuh: preset, musik, SFX, API key, room, project, dan hasil r
 
 Hal lain yang perlu diketahui:
 - **Perubahan kode di laptop tidak hilang.** Kalau ada, perubahan itu disimpan dulu (`git stash list`), lalu kode disamakan dengan GitHub.
-- **Library tim terbaru** (musik, SFX, preset baru dari admin): taruh `bisaclip-library.tar.gz` di Downloads, lalu jalankan `"Update BisaClip.bat" -WithLibrary` dari Command Prompt di folder aplikasi. Bisa juga dengan klik **Install BisaClip.bat**.
+- **Library tim terbaru** (musik, SFX, preset baru dari admin): taruh `bisaclip-library.tar.gz` di Downloads, lalu klik **Update BisaClip**. File library yang belum pernah dipasang otomatis ikut dipasang; file yang sama tidak dipasang ulang.
 - **Restart Apache tidak perlu.** Perubahan langsung aktif. Cukup muat ulang halaman BisaClip di browser.
 
 Lewat terminal juga bisa:

@@ -79,6 +79,19 @@ if ($before -eq $after) {
     G log --no-merges --format='      - %s' "$before..$after" | Select-Object -First 15 | ForEach-Object { Write-Host $_ }
 }
 
+# ---------- 3b. Library tim baru? ----------
+# bisaclip-library.tar.gz di Downloads / Desktop yang belum pernah dipasang (beda ukuran / waktu file) ikut dipasang otomatis,
+# tanpa perlu opsi -WithLibrary. File yang sama tidak dipasang ulang.
+if (-not $WithLibrary) {
+    $Lib = @("$App\bisaclip-library.tar.gz", "$env:USERPROFILE\Downloads\bisaclip-library.tar.gz", ([Environment]::GetFolderPath('Desktop') + '\bisaclip-library.tar.gz')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($Lib) {
+        $li = Get-Item $Lib
+        $stamp = "$($li.Length)-$($li.LastWriteTimeUtc.Ticks)"
+        $done = (Get-Content "$App\storage\library.stamp" -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if ($done -ne $stamp) { $WithLibrary = $true; Ok "Library tim baru ditemukan: $Lib (ikut dipasang)" }
+    }
+}
+
 # ---------- 4. Pasang kebutuhan baru (kalau ada) & cek ----------
 Say 'Memeriksa kebutuhan aplikasi...'
 $a = @{}
