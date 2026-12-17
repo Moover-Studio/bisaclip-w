@@ -468,13 +468,13 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .tl-gut .t-music { top: 176px; height: 24px; }
   .tl-gut .t-sfx { top: 206px; height: 22px; }
   /* Track disembunyikan: item pudar; dikunci: item tidak bisa dipilih / digeser (klik = pindah playhead) */
-  .sc-inner.h-media .sc-media:not(.sc-gfx), .sc-inner.h-gfx .sc-gfx, .sc-inner.h-text .sc-text, .sc-inner.h-fx .sc-fx, .sc-inner.h-sub .sc-lbl,
+  .sc-inner.h-media .sc-media:not(.sc-gfx, .sc-shot), .sc-inner.h-video .sc-shot, .sc-inner.h-gfx .sc-gfx, .sc-inner.h-text .sc-text, .sc-inner.h-fx .sc-fx, .sc-inner.h-sub .sc-lbl,
   .sc-inner.h-video .film, .sc-inner.h-video .sc-foot { opacity: .3; }
-  .sc-inner.l-media .sc-media:not(.sc-gfx), .sc-inner.l-gfx .sc-gfx, .sc-inner.l-text .sc-text, .sc-inner.l-fx .sc-fx, .sc-inner.l-sub .sc-lbl,
+  .sc-inner.l-media .sc-media:not(.sc-gfx, .sc-shot), .sc-inner.l-video .sc-shot, .sc-inner.l-gfx .sc-gfx, .sc-inner.l-text .sc-text, .sc-inner.l-fx .sc-fx, .sc-inner.l-sub .sc-lbl,
   .sc-inner.l-video .sc-foot, .sc-inner.l-video .sc-tr, .sc-inner.l-video .sc-clip .handle { pointer-events: none; }
-  .sc-inner.l-media .sc-media:not(.sc-gfx), .sc-inner.l-gfx .sc-gfx, .sc-inner.l-text .sc-text, .sc-inner.l-fx .sc-fx, .sc-inner.l-sub .sc-lbl, .sc-inner.l-video .sc-foot {
+  .sc-inner.l-media .sc-media:not(.sc-gfx, .sc-shot), .sc-inner.l-video .sc-shot, .sc-inner.l-gfx .sc-gfx, .sc-inner.l-text .sc-text, .sc-inner.l-fx .sc-fx, .sc-inner.l-sub .sc-lbl, .sc-inner.l-video .sc-foot {
     background-image: repeating-linear-gradient(135deg, rgba(0, 0, 0, .28) 0 4px, transparent 4px 8px); }
-  .phone.l-media .mimg:not(.gfx), .phone.l-gfx .mimg.gfx, .phone.l-text .tbox, .phone.l-sub .sub { pointer-events: none; }
+  .phone.l-media .mimg:not(.gfx, .main), .phone.l-video .mimg.main, .phone.l-gfx .mimg.gfx, .phone.l-text .tbox, .phone.l-sub .sub { pointer-events: none; }
   .sc-inner { position: relative; height: 232px; cursor: pointer; touch-action: none; overflow: visible; }
   /* Penggaris waktu di atas track */
   .ruler { position: absolute; left: 0; right: 0; top: 0; height: 20px; pointer-events: none; }
@@ -1695,6 +1695,13 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .sc-music.muted, .sc-sfx.muted { opacity: .5; background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0,0,0,.25) 6px 8px); }
   :root .tl-gut .tc.one { color: #5b9bff !important; }
   :root .tl-gut .tc.one.on { color: #ff8a8a !important; }
+  /* Footage utama clip narasi: potongan footage di baris track Video */
+  .sc-media.sc-shot { top: 52px !important; height: 40px !important; z-index: 2; padding: 0 8px; align-items: flex-end; padding-bottom: 4px;
+    background: linear-gradient(transparent 35%, rgba(0, 0, 0, .75)), var(--th) center / auto 100% repeat-x, var(--c-foot, #2a3550);
+    border-radius: 8px; border-right: 2px solid var(--bg); color: #fff; font-size: 10.5px; font-weight: 600; }
+  .sc-media.sc-shot .mth { display: none; }
+  .sc-media.sc-shot.on { padding: 0 14px 4px; }
+  .shot-lay { flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -2541,7 +2548,10 @@ const isLocked = k => !!E.tracks?.[k]?.lock;
 const isMuted = () => !!E.tracks?.video?.mute;
 const musicMuted = () => !!E.tracks?.music?.mute;
 // Item E.media: template grafik punya track sendiri ('gfx'), gambar biasa di track 'media'
-const medTrack = m => m?.gfx ? 'gfx' : 'media';
+// Footage utama clip narasi: potongan footage di track Video (bukan overlay). Tetap item E.media (lapisan video) supaya bisa
+// digeser bebas di layar, di-zoom & diberi layout sendiri per potongan; selalu paling bawah di tumpukan lapisan.
+const isShot = m => !!(m && m.video && !m.gfx && (m.main || (m.main === undefined && /^nl\d/.test(m.id || ''))));
+const medTrack = m => m?.gfx ? 'gfx' : isShot(m) ? 'video' : 'media';
 // Track dari jenis pilihan
 // Urutan tumpuk semua elemen di atas video, PALING ATAS DULU: 'm:<id>' (media & grafik), 't:<id>' (teks), 'hook', 'sub'
 // (subtitle / teks kinetik). Sama persis dengan edit_layer_keys() di editor_lib.php. Format lama (kelompok 'text', 'sub',
@@ -2568,7 +2578,8 @@ function layerKeys() {
     }
     out.splice(at, 0, k);
   }
-  return out;
+  const shot = new Set(E.media.filter(isShot).map(m => 'm:' + m.id));
+  return [...out.filter(k => !shot.has(k)), ...out.filter(k => shot.has(k))];
 }
 // z-index per elemen di preview (elemen paling atas = angka terbesar). Wadah lapisan tidak punya z-index sendiri,
 // jadi media, teks & subtitle bisa saling menyelip dalam satu tumpukan.
@@ -2768,6 +2779,7 @@ function adoptEdit(d) {
   if (!SPLIT3_RATIOS.includes(E.split.ratio3)) E.split.ratio3 = SPLIT3_RATIOS[0];
   if (E.style.x === undefined) E.style.x = 0.5;
   E.media = E.media || [];
+  E.media.forEach(m => { if (isShot(m)) m.main = true; });   // clip narasi lama: footage jadi footage utama di track Video
   E.volume = E.volume ?? 100;
   // Fitur keyframe volume dihapus: keyframe lama dibuang, volume kembali ke nilai tetap clip / musik
   E.volKf = [];
@@ -4000,6 +4012,21 @@ function medVidFit(m) {
   const cover = Math.max(bw, bh / ar) / 1080, fit = Math.min(bw, bh / ar) / 1080;
   return Math.abs(m.w - cover) < 0.01 ? 'cover' : Math.abs(m.w - fit) < 0.01 ? 'fit' : '';
 }
+// Layout per potongan footage utama: bingkai (box) di tengah layar + footage menutupi bingkai; 'fit' = utuh di atas latar blur
+const SHOT_LAYS = [['full', 'Penuh', 'Penuh layar 9:16, footage dipotong menutupi layar'], ['fit', 'Utuh', 'Footage tampil utuh, sisa layar latar blur'],
+  ['1:1', '1:1', 'Bingkai kotak 1:1 di tengah'], ['4:5', '4:5', 'Bingkai 4:5 di tengah'], ['16:9', '16:9', 'Bingkai lebar 16:9 di tengah']];
+// Layout aktif: rasio bingkai (zoom & posisi di dalamnya bebas). Tanpa bingkai: Utuh kalau sebesar ukuran utuh, selain itu Penuh.
+function shotLay(m) {
+  const [, , bw, bh] = medVidBox(m);
+  if (!m.box) return m.w <= Math.min(bw, bh / (m.ar || 0.5625)) / 1080 + 0.01 ? 'fit' : 'full';
+  return SHOT_LAYS.find(([k]) => { const [a, b] = k.split(':').map(Number); return b && Math.abs(a / b - bw / bh) < 0.02; })?.[0] || '';
+}
+function applyShotLay(m, k) {
+  if (k === 'full' || k === 'fit') { delete m.box; medVidSetFit(m, k === 'fit' ? 'fit' : 'cover'); return; }
+  const [a, b] = k.split(':').map(Number), h = 1080 * b / a, y0 = Math.round((1920 - h) / 2 / 1920 * 1e4) / 1e4;
+  m.box = [0, y0, 1, Math.round((1 - y0) * 1e4) / 1e4];
+  medVidSetFit(m, 'cover');
+}
 function medVidSetFit(m, mode) {
   const [bx, by, bw, bh] = medVidBox(m), ar = m.ar || 0.5625;
   m.w = Math.round((mode === 'cover' ? Math.max(bw, bh / ar) : Math.min(bw, bh / ar)) / 1080 * 1e4) / 1e4;
@@ -4040,6 +4067,7 @@ function drawMedia(inClip) {
     }
     el.dataset.mi = i;
     el.classList.toggle('gfx', !!m.gfx);
+    el.classList.toggle('main', isShot(m));
     el.hidden = isHidden(medTrack(m)) || !itemOn(m, inClip);
     // Isi layar: Penuh = gambar menutupi layar (terpotong), Blur = gambar utuh di tengah dengan latar blur dari gambar yang sama
     const fill = !m.gfx && m.fill;
@@ -4178,7 +4206,7 @@ function layerInfo(k) {
 }
 function renderLayers() {
   if (!E || !$('ly-list')) return;
-  const ks = layerKeys();
+  const shotK = new Set(E.media.filter(isShot).map(m => 'm:' + m.id)), ks = layerKeys().filter(k => !shotK.has(k));
   if ($('layer-info')) $('layer-info').textContent = ks.length > 1 ? ks.length : '';
   if ($('ly-pop').hidden || lyDrag) return;
   $('ly-list').innerHTML = `<div class="ly-row pin" title="Efek cahaya & transisi overlay selalu tampil paling atas"><span class="ly-th plain">${ic('sparkles')}</span>
@@ -4620,6 +4648,7 @@ function cutAtPlayhead() {
     const arr = trackArr(kind), it = arr[sel.i], at = round3(itemT(it)); // waktu potong dalam satuan item
     const copy = { ...it, id: Math.random().toString(36).slice(2, 10), s: at };
     if (kind === 'music') copy.off = round3(it.off + at - it.s); // potongan kedua melanjutkan lagu dari titik potong
+    if (it.video) { copy.vin = round3((it.vin || 0) + at - it.s); if (it.box) copy.box = [...it.box]; } // footage: lanjut dari titik potong, layout sendiri
     if (it.gfx) copy.gfx = { ...it.gfx };
     if (it.anim) copy.anim = { ...it.anim };
     it.e = at;
@@ -6490,10 +6519,11 @@ function renderTimeline() {
   // Gambar di track Media, template grafik di track Grafik; keduanya tetap item E.media (indeks data-mi sama)
   const medHtml = (m, i) => {
     const on = sel.type === 'media' && sel.i === i, out = !m.ref && (m.e <= t0 || m.s >= t1);
-    return `<div class="sc-media${m.gfx ? ' sc-gfx' : ''}${on ? ' on' : ''}${out ? ' out' : ''}" data-mi="${i}" style="${spanX(m)}" title="${esc(m.name)} · ${fmtTs(m.s - b0)}–${fmtTs(m.e - b0)}">
+    const sh = isShot(m);
+    return `<div class="sc-media${m.gfx ? ' sc-gfx' : ''}${sh ? ' sc-shot' : ''}${on ? ' on' : ''}${out ? ' out' : ''}" data-mi="${i}" style="${spanX(m)}${sh ? `;--th:url('${medThumb(m)}')` : ''}" title="${esc(m.name)} · ${fmtTs(m.s - b0)}–${fmtTs(m.e - b0)}${sh ? ' · footage utama: geser di layar, atur layout di panel kanan' : ''}">
       <span class="mh l" data-drag="m0"></span><i class="mth" style="${m.file ? `background-image:url('${medThumb(m)}')` : ''}"></i><span class="nm">${m.video ? ic('film') : ''}${esc(m.name || 'Gambar')}</span><span class="mh r" data-drag="m1"></span></div>`;
   };
-  const meds = (E.media.some(m => !m.gfx) ? E.media.map((m, i) => m.gfx ? '' : medHtml(m, i)).join('')
+  const meds = E.media.map((m, i) => isShot(m) ? medHtml(m, i) : '').join('') + (E.media.some(m => !m.gfx && !isShot(m)) ? E.media.map((m, i) => m.gfx || isShot(m) ? '' : medHtml(m, i)).join('')
     : `<div class="sc-mempty"><span class="st">${ic('image')} Media: pilih gambar di panel Media untuk menambahkannya ke timeline</span></div>`)
     + (E.media.some(m => m.gfx) ? E.media.map((m, i) => m.gfx ? medHtml(m, i) : '').join('')
     : `<div class="sc-mempty" style="--top:146px"><span class="st">${ic('gfx')} Grafik: pilih template dari menu Template grafik di panel kiri</span></div>`);
@@ -7430,6 +7460,25 @@ function renderPropsBody() {
     P.innerHTML = gfxPanelHtml(E.media[sel.i]) + animPanelHtml();
     return;
   }
+  if (sel.type === 'media' && isShot(E.media[sel.i])) {
+    const m = E.media[sel.i], cur = shotLay(m), n = E.media.filter(isShot).length;
+    P.innerHTML = `<div class="card p-card">
+      <div class="p-sec">
+        <h3><span>Footage utama</span> <button class="back-link" data-p="back">← Kembali</button></h3>
+        <div class="ov-file"><img class="ov-thumb" src="${medThumb(m)}" alt=""><div style="min-width:0"><b style="font-size:13px;word-break:break-all">${esc(m.name || 'Footage')}</b>
+          <div class="muted small">${fmtDur(m.e - m.s)} tampil · geser langsung di layar untuk mengatur posisi, tarik titik sudut untuk zoom. Hanya potongan ini yang berubah.</div></div></div>
+        <div class="p-row"><label>Layout</label><div class="seg mfill shot-lay">${SHOT_LAYS.map(([k, nm, tip]) =>
+          `<button type="button" data-mvlay="${k}" class="${cur === k ? 'on' : ''}" title="${tip}">${nm}</button>`).join('')}</div></div>
+        <div class="p-row"><label>Zoom</label><input type="range" min="0.1" max="6" step="0.01" data-k="media.${sel.i}.w" value="${m.w}"><span class="val">${Math.round(m.w * 100)}%</span></div>
+        <div class="p-row"><label>Opacity</label><input type="range" min="0" max="100" step="1" data-k="media.${sel.i}.opacity" value="${m.opacity ?? 100}"><span class="val">${m.opacity ?? 100}%</span></div>
+        <div class="p-actions">
+          <button class="btn sm" data-p="shot-reset">${ic('align-center')} Pas ke layout</button>
+          ${n > 1 && cur ? `<button class="btn sm" data-p="shot-lay-all" title="Pakai layout ini di semua ${n} footage utama">${ic('copy')} Layout ke semua</button>` : ''}
+          <button class="btn sm danger" data-p="media-remove">${ic('trash')} Hapus footage</button>
+        </div>
+      </div></div>` + animPanelHtml();
+    return;
+  }
   if (sel.type === 'media' && E.media[sel.i]?.video) {
     const m = E.media[sel.i];
     P.innerHTML = `<div class="card p-card">
@@ -7885,6 +7934,11 @@ function bindProps() {
       if (b.dataset.v !== 'none') playAnim(b.dataset.anim);
       return;
     }
+    if (b.dataset.mvlay && sel.type === 'media' && isShot(E.media[sel.i])) {   // layout potongan footage utama ini saja
+      applyShotLay(E.media[sel.i], b.dataset.mvlay);
+      changed(); renderProps(); draw();
+      return;
+    }
     if (b.dataset.mvfit && sel.type === 'media' && E.media[sel.i]?.video) {   // footage: penuhi bingkai / tampil utuh di tengah bingkai
       medVidSetFit(E.media[sel.i], b.dataset.mvfit);
       changed(); renderProps(); draw();
@@ -7935,6 +7989,19 @@ function bindProps() {
       return;
     }
     if (b.dataset.p === 'media-remove') return removeMedia(sel.i);
+    if (b.dataset.p === 'shot-reset' && isShot(E.media[sel.i])) {
+      const m = E.media[sel.i];
+      applyShotLay(m, shotLay(m) || 'full');
+      changed(); renderProps(); draw();
+      return;
+    }
+    if (b.dataset.p === 'shot-lay-all' && isShot(E.media[sel.i])) {
+      const k = shotLay(E.media[sel.i]);
+      E.media.forEach(m => { if (isShot(m) && m !== E.media[sel.i]) applyShotLay(m, k); });
+      changed(); renderProps(); draw();
+      toast(`Layout ${SHOT_LAYS.find(x => x[0] === k)?.[1] || ''} dipakai di semua footage utama`);
+      return;
+    }
     if (b.dataset.p === 'gfx-all' && E.media[sel.i]?.gfx) return applyGfxAll(E.media[sel.i]);
     if (b.dataset.p === 'text-remove') return removeText(sel.i);
     if (b.dataset.gfxAlign !== undefined && E.media[sel.i]?.gfx) {

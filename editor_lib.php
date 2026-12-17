@@ -216,7 +216,7 @@ function film_edit_extras($film, float $t0 = 0, float $t1 = 0): array
     // Clip narasi: tiap footage jadi lapisan video sendiri di track Media (bisa dipilih, digeser, diperbesar / diperkecil, dihapus)
     foreach (array_slice((array) ($film['layers'] ?? []), 0, 150) as $L) {
         if (is_array($L) && media_video_ok($L['file'] ?? null)) {
-            $out['media'][] = ['video' => true, 'gfx' => null, 'opacity' => 100, 'anim' => anim_sanitize($L['anim'] ?? null)] + $L;
+            $out['media'][] = ['video' => true, 'gfx' => null, 'opacity' => 100, 'anim' => anim_sanitize($L['anim'] ?? null), 'main' => true] + $L;
         }
     }
     $h = $film['hook'] ?? null;
@@ -1631,7 +1631,8 @@ function sanitize_edit(array $in, array $current): array
                 'vin' => round($vin, 3),
                 'vdur' => round($vdur, 3),
                 'ar' => round($num($m['ar'] ?? 0.5625, 0.1, 10), 5),   // tinggi / lebar
-            ] + ($box ? ['box' => $box] : []) + (isset($m['scene']) ? ['scene' => (int) $num($m['scene'] ?? 0, 0, 999)] : []);
+            ] + ($box ? ['box' => $box] : []) + (isset($m['scene']) ? ['scene' => (int) $num($m['scene'] ?? 0, 0, 999)] : [])
+                + (media_is_main($m) ? ['main' => true] : []);
             continue;
         }
         $edit['media'][] = $ref + [
@@ -1648,6 +1649,8 @@ function sanitize_edit(array $in, array $current): array
             'gfx' => gfx_sanitize($m['gfx'] ?? null),
         ] + (in_array($m['fill'] ?? '', ['cover', 'blur'], true) && empty($m['gfx']) ? ['fill' => $m['fill']] : []); // isi layar: penuh / blur
     }
+    // Footage utama (clip narasi) selalu paling bawah: di depan array media (urutan array = urutan tumpuk)
+    usort($edit['media'], fn($a, $b) => (int) empty($a['main']) <=> (int) empty($b['main']));
     // Teks tambahan bebas (panel Teks): waktu absolut, posisi jangkar x & tepi atas y (pecahan layar), gaya teks sendiri
     $edit['texts'] = [];
     foreach (array_slice((array) ($in['texts'] ?? []), 0, 30) as $tx) {
@@ -2668,7 +2671,8 @@ function media_graph(array $edit, string $in, string $out, float $k = 1.0, strin
         $s = max(0, $m['s'] - $t0);
         $e = min($dur, $m['e'] - $t0);
         if (!empty($m['video'])) {
-            if ($e - $s < 0.05 || $hideMed || !media_video_ok($m['file'] ?? null)) {
+            $hid = media_is_main($m) ? !empty($edit['tracks']['video']['hide']) : $hideMed;
+            if ($e - $s < 0.05 || $hid || !media_video_ok($m['file'] ?? null)) {
                 continue;
             }
             $vg = media_video_graph($m, $i, $cur, "med$tag$i", $s, $e, $k, $tag);
@@ -2731,6 +2735,16 @@ function media_graph(array $edit, string $in, string $out, float $k = 1.0, strin
     return implode(";\n", $parts);
 }
 
+/**
+ * Footage utama clip narasi: potongan footage di track Video (lapisan video di E.media dengan main = true; resep lama dikenali dari id 'nl…').
+ * Selalu paling bawah di tumpukan, ikut tombol sembunyikan track Video. Sama dengan isShot() di editor.
+ */
+function media_is_main(array $m): bool
+{
+    return !empty($m['video']) && empty($m['gfx'])
+        && (!empty($m['main']) || (!array_key_exists('main', $m) && preg_match('/^nl\d/', (string) ($m['id'] ?? ''))));
+}
+
 /** Simpanan urutan lapisan dari editor: hanya kunci yang dikenal ('sub', 'hook', 'm:<id>', 't:<id>', atau nama kelompok lama). */
 function edit_layer_order(array $edit): array
 {
@@ -2784,7 +2798,13 @@ function edit_layer_keys(array $edit): array
         }
         array_splice($out, $at, 0, [$k]);
     }
-    return $out;
+    $shot = [];
+    foreach ($edit['media'] ?? [] as $m) {
+        if (media_is_main($m)) {
+            $shot[] = 'm:' . $m['id'];
+        }
+    }
+    return $shot ? [...array_values(array_diff($out, $shot)), ...array_values(array_intersect($out, $shot))] : $out;
 }
 
 /**
