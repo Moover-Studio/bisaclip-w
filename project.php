@@ -692,7 +692,7 @@ function build() {
         <div class="pane-h" id="props-h"></div><div class="pane-b" id="props"></div></section>
       <section class="card pane tl-pane">
         <div class="tl-bar">
-          <button class="ib sm" id="b-split" title="Potong di playhead (S)">${hi('split')}</button>
+          <button class="ib sm" id="b-split" title="Potong elemen terpilih di playhead; tanpa pilihan = video utama (S)">${hi('split')}</button>
           <button class="ib sm" id="b-dup" title="Duplikat (Ctrl+D)">${hi('copy')}</button>
           <button class="ib sm danger" id="b-del" title="Hapus (Delete)">${hi('delete')}</button>
           <button class="ib sm" id="b-range" title="Hapus rentang putar (atur dengan I / O)" disabled>${hi('ui-range')}</button>
@@ -1065,6 +1065,7 @@ function updateTime() {
 }
 // Potong hanya kalau playhead ada di dalam potongan (≥ 0,15 dtk dari ujungnya) dan track video tidak dikunci
 function canSplit() {
+  if (sel && sel.t !== 'clip' && sel.t !== 'tr') { const c = splitItemCheck(); return !!c && !c.err; }
   if (!P.timeline.length || trk('video').lock) return false;
   const at = clipAt(T), L = clipLen(P.timeline[at.i]);
   return at.local >= 0.15 && L - at.local >= 0.15;
@@ -2777,7 +2778,50 @@ function applyRange(it, k, v) {
   draw(); save();
 }
 // Potong potongan di posisi playhead jadi dua
+// Potong elemen terpilih (subtitle, teks hook, overlay media, musik) di playhead; tanpa pilihan / klip terpilih = video utama
+function splitItemCheck() {
+  const it = selItem();
+  if (!it || it.s == null) return null;
+  if (locked(sel.t)) return { err: 'Track ini sedang dikunci.' };
+  if (T < it.s + 0.15 || T > it.e - 0.15) return { err: 'Geser playhead ke tengah elemen yang dipilih.' };
+  if (sel.t === 'ov' && !isHook(it)) return { err: 'Grafik hanya satu per project, jadi tidak bisa dipotong. Atur durasinya dengan menarik ujungnya.' };
+  if (sel.t === 'sub') {
+    const k = it.words.findIndex(w => (w.s + w.e) / 2 >= T);
+    if (k <= 0) return { err: 'Geser playhead ke antara dua kata.' };
+    return { it, k };
+  }
+  return { it };
+}
+function splitItem() {
+  const c = splitItemCheck();
+  if (!c || c.err) return toast(c?.err || 'Pilih elemen dulu.');
+  pause();
+  const it = c.it, at = r3(T);
+  if (sel.t === 'sub') {
+    const a = it.words.slice(0, c.k), b = it.words.slice(c.k);
+    const i = P.subs.lines.indexOf(it), nb = { ...JSON.parse(JSON.stringify(it)), s: b[0].s, e: b.at(-1).e, words: b };
+    it.words = a; it.s = a[0].s; it.e = a.at(-1).e;
+    P.subs.lines.splice(i + 1, 0, nb);
+    sel = { t: 'sub', id: i + 1 };
+    renderSubPane();
+  } else {
+    const d = JSON.parse(JSON.stringify(sel.t === 'ov' ? ovData(it) : it));
+    d.s = at;
+    if (sel.t === 'ov') { d.oid = rid(); d._prev = it._prev; P.overlays.push(d); }
+    else {
+      d.id = rid();
+      if (sel.t === 'mu') d.off = r3((it.off || 0) + at - it.s);                                   // lanjutkan lagu dari titik potong
+      if (sel.t === 'pip' && media(it.mid)?.kind === 'video') d.in = r3((it.in || 0) + at - it.s); // lanjutkan video dari titik potong
+      (sel.t === 'mu' ? P.music : P.pips).push(d);
+    }
+    it.e = at;
+    sel = { t: sel.t, id: sel.t === 'ov' ? d.oid : d.id };
+  }
+  save(); renderTimeline(); renderProps(); draw();
+  toast('Dipotong di ' + fmtT(at));
+}
 function split() {
+  if (sel && sel.t !== 'clip' && sel.t !== 'tr') return splitItem();
   if (!P.timeline.length) return;
   if (trk('video').lock) return toast('Track video sedang dikunci.');
   const at = clipAt(T), c = P.timeline[at.i], m = media(c.mid);
