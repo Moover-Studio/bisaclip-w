@@ -6,10 +6,14 @@
 #   previews\   file musik, SFX, gambar preset        downloads\  video hasil        avatars\  foto
 # Sebelum update, pengaturan penting (file .json dan .key di storage) dicadangkan ke %USERPROFILE%\BisaClip-backup\.
 # Perubahan kode lokal (kalau ada) tidak dibuang: disimpan dulu di git stash / branch cadangan.
-# Opsi: -WithLibrary  ikut pasang file library tim terbaru (bisaclip-library.tar.gz di Downloads / Desktop)
+# Jalur cepat (bawaan): ambil kode terbaru + perbarui yt-dlp (maks. sekali sehari), selesai dalam hitungan detik.
+# Installer penuh (setup-windows.ps1) hanya dijalankan kalau perlu: installer-nya berubah sejak terakhir dipasang,
+# ada tool / model yang hilang, ada library tim baru, atau diminta dengan -Full.
+# Opsi: -Full         jalankan installer penuh (cek & pasang ulang semua kebutuhan, cek sistem)
+#       -WithLibrary  ikut pasang file library tim terbaru (bisaclip-library.tar.gz di Downloads / Desktop)
 #       -NoCuda       diteruskan ke installer
 # Catatan: file ini sengaja hanya berisi karakter ASCII (Windows PowerShell 5.1 membaca file tanpa BOM sebagai ANSI).
-param([switch]$WithLibrary, [switch]$NoCuda)
+param([switch]$Full, [switch]$WithLibrary, [switch]$NoCuda)
 
 $ErrorActionPreference = 'Continue'
 $App = (Resolve-Path "$PSScriptRoot\..").Path
@@ -92,8 +96,35 @@ if (-not $WithLibrary) {
     }
 }
 
-# ---------- 4. Pasang kebutuhan baru (kalau ada) & cek ----------
-Say 'Memeriksa kebutuhan aplikasi...'
+# ---------- 4. Perlu installer penuh? ----------
+$Bin = "$App\storage\bin"
+$need = @()
+if ($Full) { $need += 'diminta (-Full)' }
+if ($WithLibrary) { $need += 'library tim baru' }
+$setupHash = (Get-FileHash "$App\install\setup-windows.ps1" -Algorithm SHA1).Hash
+if ((Get-Content "$App\storage\setup.stamp" -ErrorAction SilentlyContinue | Select-Object -First 1) -ne $setupHash) { $need += 'ada kebutuhan baru di installer' }
+$must = @("$Bin\ffmpeg.exe", "$Bin\ffprobe.exe", "$Bin\yt-dlp.exe", "$Bin\whisper-cli.exe", "$Bin\deno.exe", "$App\storage\venv\Scripts\python.exe",
+    "$App\storage\models\ggml-large-v3-turbo-q5_0.bin", "$App\storage\models\face_detection_yunet.onnx", "$App\storage\cacert.pem")
+$miss = @($must | Where-Object { -not (Test-Path $_) } | ForEach-Object { Split-Path $_ -Leaf })
+if ($miss.Count -gt 0) { $need += ('tool belum ada: ' + ($miss -join ', ')) }
+
+if ($need.Count -eq 0) {
+    # Jalur cepat: yt-dlp diperbarui maks. sekali sehari (YouTube sering berubah), sisanya tidak perlu disentuh
+    $yt = Get-Item "$Bin\yt-dlp.exe"
+    if ($yt.LastWriteTime -lt (Get-Date).AddHours(-20)) {
+        Say 'Memperbarui yt-dlp...'
+        & "$Bin\yt-dlp.exe" -U 2>&1 | Select-Object -Last 1 | ForEach-Object { Write-Host "    $_" }
+        (Get-Item "$Bin\yt-dlp.exe").LastWriteTime = Get-Date
+    }
+    Write-Host ''
+    Write-Host "  Selesai! BisaClip versi $after." -ForegroundColor Green
+    Write-Host '  Muat ulang halaman BisaClip di browser (Ctrl+Shift+R). Apache tidak perlu di-restart.'
+    Write-Host '  (Cek & pasang ulang semua kebutuhan: update -Full)' -ForegroundColor DarkGray
+    exit 0
+}
+
+# ---------- 5. Installer penuh ----------
+Say ('Memeriksa kebutuhan aplikasi (' + ($need -join '; ') + ')...')
 $a = @{}
 if (-not $WithLibrary) { $a['NoLibrary'] = $true }
 if ($NoCuda) { $a['NoCuda'] = $true }

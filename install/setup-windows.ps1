@@ -371,6 +371,9 @@ try {
 } catch { }
 Ok "Ikon Desktop: BisaClip ($url), Hasil BisaClip, Update BisaClip"
 
+# Penanda installer versi ini sudah lengkap terpasang: update berikutnya cukup jalur cepat (lihat update-windows.ps1)
+Set-Content -Path "$App\storage\setup.stamp" -Value (Get-FileHash "$App\install\setup-windows.ps1" -Algorithm SHA1).Hash -Encoding ASCII
+
 # ---------- 12. Cek akhir ----------
 Say 'Cek sistem'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8

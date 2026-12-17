@@ -74,28 +74,38 @@ Kompresi clip otomatis **H.264** supaya bisa diputar dan diedit di Windows. Peng
 
 ## Update ke versi terbaru
 
-Klik dua kali ikon **Update BisaClip** di Desktop, atau file **Update BisaClip.bat** di folder aplikasi. Selesai.
+Klik dua kali ikon **Update BisaClip** di Desktop. Biasanya selesai dalam **hitungan detik**, lalu jendelanya tertutup sendiri.
 
-Ini padanan `bash install/update-mac.sh` di Mac. Yang dikerjakan:
+Lewat terminal, padanan `bash install/update-mac.sh` di Mac:
 
-1. **Cek proses berjalan.** Kalau masih ada unduh, analisa, atau render yang berjalan, kamu ditanya dulu.
+```powershell
+cd C:\xampp\htdocs\bisaclip-w
+.\update
+```
+
+Di Command Prompt cukup ketik `update`.
+
+Setelah update, muat ulang halaman BisaClip di browser (**Ctrl+Shift+R**). Apache tidak perlu di-restart.
+
+### Yang dikerjakan
+
+1. **Cek proses berjalan.** Kalau masih ada unduh, analisa, atau render, kamu ditanya dulu.
 2. **Cadangkan pengaturan.** Preset, daftar musik, API key, dan pengaturan disalin ke `%USERPROFILE%\BisaClip-backup\` (10 cadangan terakhir).
 3. **Ambil kode terbaru dari GitHub.** Daftar **"Yang baru"** ditampilkan.
-4. **Pasang kebutuhan baru kalau ada.** yt-dlp juga diperbarui supaya download YouTube tetap lancar, lalu sistem dicek.
+4. **Perbarui yt-dlp**, paling sering sekali sehari, supaya download YouTube tetap lancar.
+
+Installer penuh (cek dan pasang semua kebutuhan, cek sistem) **hanya** jalan otomatis kalau perlu:
+- installer di GitHub berubah, misalnya ada tool baru;
+- ada tool atau model AI yang hilang;
+- ada library tim baru di Downloads.
+
+Kalau ada yang terasa aneh, paksa installer penuh dengan `.\update -Full`, atau dari ikon: jalankan `"Update BisaClip.bat" -Full`.
 
 Yang **tidak** disentuh: preset, musik, SFX, API key, room, project, dan hasil render. Semuanya ada di `storage`, `previews`, dan `downloads`, yang tidak dilacak git.
 
 Hal lain yang perlu diketahui:
 - **Perubahan kode di laptop tidak hilang.** Kalau ada, perubahan itu disimpan dulu (`git stash list`), lalu kode disamakan dengan GitHub.
-- **Library tim terbaru** (musik, SFX, preset baru dari admin): taruh `bisaclip-library.tar.gz` di Downloads, lalu klik **Update BisaClip**. File library yang belum pernah dipasang otomatis ikut dipasang; file yang sama tidak dipasang ulang.
-- **Restart Apache tidak perlu.** Perubahan langsung aktif. Cukup muat ulang halaman BisaClip di browser.
-
-Lewat terminal juga bisa:
-
-```powershell
-cd C:\xampp\htdocs\bisaclip-w
-& ".\Update BisaClip.bat"
-```
+- **Library tim terbaru** (musik, SFX, preset baru dari admin): taruh `bisaclip-library.tar.gz` di Downloads, lalu jalankan update. File library yang belum pernah dipasang otomatis ikut dipasang; file yang sama tidak dipasang ulang.
 
 ---
 
