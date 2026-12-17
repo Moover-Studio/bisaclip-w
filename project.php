@@ -2230,8 +2230,7 @@ function bindEditor() {
       sel = { t: 'tr', id: cid };
       renderTimeline(); renderProps(); renderTrGrid();
       if (lp !== 'tr') showLp('tr');
-      previewTransition(cid); // klik transisi langsung memutarnya
-      return;
+      return; // pilih saja (playhead tidak pindah); diputar lewat tombol Putar di panel transisi
     }
     const iel = e.target.closest('.it');
     if (iel && !iel.classList.contains('lk')) {
@@ -2244,8 +2243,7 @@ function bindEditor() {
       const srcLen = k === 'mu' ? it.dur : offKey ? media(it.mid).duration : Infinity;
       drag = { kind: side ? 'itrim' : 'imove', k, it, side, x0: tlX(e), s0: it.s, e0: it.e, offKey, srcLen, off0: offKey ? it[offKey] || 0 : 0, moved: false,
         words0: k === 'sub' ? it.words.map(w => ({ ...w })) : null };
-      if (k !== 'mu' && !(it.s <= T && T < it.e)) T = it.s + 0.01;
-      renderTimeline(); renderProps(); seek(T);
+      renderTimeline(); renderProps(); draw(); // pilih elemen tanpa memindah playhead
       return;
     }
     const el = e.target.closest('.clip:not(.lk)');
@@ -2339,7 +2337,7 @@ function bindEditor() {
         if (to > from) to--;
         if (to !== from) { P.timeline.splice(from, 1); P.timeline.splice(to, 0, drag.c); P.timeline[0].tin = null; save(); }
         seek(startOf(P.timeline.indexOf(drag.c)));
-      } else seek(drag.at);
+      }   // ketuk klip tanpa menyeret = pilih saja, playhead tidak pindah
       showIns(null);
       renderTimeline(); renderProps();
     }

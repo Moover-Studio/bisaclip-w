@@ -6729,7 +6729,7 @@ function bindTimeline() {
     if (trb) {
       const id = trb.dataset.tr;
       if (!E.transitions[id]) addTransition(id);
-      else { select({ type: 'transition', id }); openTrTab(); previewTransition(id); }
+      else { pause(); select({ type: 'transition', id }); openTrTab(); }   // pilih saja; diputar lewat tombol Putar (playhead tidak pindah)
       return;
     }
     const fo = e.target.closest('.sc-foot');
@@ -6741,8 +6741,7 @@ function bindTimeline() {
         drag = { kind: 'fdur', i, x0: e.clientX, d0: E.footage[i].dur, pps };
         document.body.classList.add('dragging');
       } else {
-        drag = { kind: 'fsel', x0: e.clientX };
-        seekV(vAt(e.clientX));
+        drag = { kind: 'fsel', x0: e.clientX };   // ketuk = pilih footage (playhead tidak pindah), geser = scrub
       }
       if (sel.type !== 'footage' || sel.i !== i) select({ type: 'footage', i });
       return;
