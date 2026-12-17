@@ -579,7 +579,9 @@ function camera_runs(array $segs, ?array $cuts, int $W, int $H, float $aspect): 
                     }
                 }
             } else {
-                $hard = abs($crop[1] - $prev[1]) / max(1, $prev[1]) > 0.25;
+                // Orang yang sama (wajah mendekat / menjauh saat berjalan) bukan cut: tetap satu run, tidak lompat zoom
+                $tr = (int) ($seg['tr'] ?? -1);
+                $hard = !($tr >= 0 && $tr === (int) ($prevSeg['tr'] ?? -2)) && abs($crop[1] - $prev[1]) / max(1, $prev[1]) > 0.25;
             }
         }
         if ($hard) {
@@ -592,6 +594,7 @@ function camera_runs(array $segs, ?array $cuts, int $W, int $H, float $aspect): 
             unset($r);
         }
         $prev = $crop;
+        $prevSeg = $seg;
     }
     foreach ($runs as &$r) {
         $ch = $r['ch'];
@@ -625,10 +628,22 @@ function camera_runs(array $segs, ?array $cuts, int $W, int $H, float $aspect): 
             [$keys[0][1], $keys[0][2]] = [$keys[1][1], $keys[1][2]];
             array_splice($keys, 1, 1);
         }
+        // Rangkaian "ikut" (orang yang sama bergerak): posisi dihaluskan (getaran deteksi wajah tidak ikut) dan kamera
+        // bergeser linear menyambung dari key ke key. Dulu tiap potongan ±0,3 dtk memakai ease-in-out sendiri → kamera
+        // maju-berhenti-maju (patah-patah) saat mengikuti orang berjalan / kamera handheld.
+        $orig = $keys;
+        foreach ($keys as $k => $kv) {
+            if ($k > 0 && $kv[4] && !empty($orig[$k + 1][4])) {
+                foreach ([1, 2] as $ax) {
+                    $keys[$k][$ax] = round(($orig[$k - 1][$ax] + 2 * $kv[$ax] + $orig[$k + 1][$ax]) / 4, 1);
+                }
+            }
+        }
         // Jenis perpindahan dari posisi kamera sebelumnya; geser "ikut" berlangsung sepanjang segmennya (maks. CAM_PAN)
         foreach ($keys as $k => $kv) {
             $keys[$k][3] = $k > 0 && !$kv[4] && (abs($kv[1] - $keys[$k - 1][1]) > $W * CAM_JUMP || abs($kv[2] - $keys[$k - 1][2]) > $H * CAM_JUMP);
             $keys[$k][5] = $kv[4] ? max(0.25, min(CAM_PAN, ($keys[$k + 1][0] ?? $r['end']) - $kv[0])) : CAM_PAN;
+            $keys[$k][6] = $kv[4] && (!empty($keys[$k - 1][4]) || !empty($keys[$k + 1][4])); // geser linear
         }
         $r['keys'] = $keys;
         unset($r['segs']);
@@ -655,6 +670,10 @@ function camera_expr(array $keys, int $axis, float $t0): string
             continue;
         }
         $p = sprintf('clip((t-%.3f)/%.3f,0,1)', $tk, $keys[$k][5] ?? CAM_PAN);
+        if (!empty($keys[$k][6])) {
+            $e .= sprintf('+%.1f*%s', $d, $p); // rangkaian ikut: kecepatan menyambung, kamera tidak berhenti di tiap key
+            continue;
+        }
         $e .= sprintf('+%.1f*pow(%2$s,3)*(%2$s*(6*%2$s-15)+10)', $d, $p);
     }
     return $e;

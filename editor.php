@@ -3290,14 +3290,16 @@ function cameraRuns(a) {
   const cuts = E.shots?.length ? E.shots.map(s => s.s) : null;
   const segs = snapSegs(E.segments || [], cuts);
   const runs = [];
-  let prev = null;
+  let prev = null, prevSeg = null;
   segs.forEach((seg, i) => {
     const c = speakerCrop(seg, W, H, a), ch = c[3] * H;
     let hard = i === 0;
-    if (!hard) hard = cuts ? cuts.some(t => Math.abs(t - seg.s) < 0.15) : Math.abs(ch - prev) / Math.max(1, prev) > 0.25;
+    // Orang yang sama (wajah mendekat / menjauh) bukan cut: tidak lompat zoom (sama dengan camera_runs)
+    if (!hard) hard = cuts ? cuts.some(t => Math.abs(t - seg.s) < 0.15)
+      : !((seg.tr ?? -1) >= 0 && seg.tr === prevSeg?.tr) && Math.abs(ch - prev) / Math.max(1, prev) > 0.25;
     if (hard) runs.push({ s: seg.s, e: seg.e, segs: [seg], ch });
     else { const r = runs[runs.length - 1]; r.segs.push(seg); r.e = seg.e; r.ch = Math.max(r.ch, ch); }
-    prev = ch;
+    prev = ch; prevSeg = seg;
   });
   for (const r of runs) {
     let ch = r.ch, cw = ch * a;
@@ -3317,7 +3319,13 @@ function cameraRuns(a) {
     keys = keys.filter((kv, k) => k === 0 || kv[4] || ((keys[k + 1]?.[0] ?? r.e) - kv[0]) >= CAM_HOLD);
     // Awal shot yang singkat juga tidak dipakai (sama dengan camera_runs)
     while (keys.length > 1 && !keys[1][4] && keys[1][0] - keys[0][0] < CAM_HOLD) { keys[0] = [keys[0][0], keys[1][1], keys[1][2], false, keys[0][4]]; keys.splice(1, 1); }
+    // Rangkaian "ikut": posisi dihaluskan & geser linear menyambung (tidak maju-berhenti-maju), sama dengan camera_runs
+    const orig = keys.map(kv => [...kv]);
     keys.forEach((kv, k) => {
+      if (k > 0 && kv[4] && orig[k + 1]?.[4]) for (const ax of [1, 2]) kv[ax] = Math.round((orig[k - 1][ax] + 2 * orig[k][ax] + orig[k + 1][ax]) / 4 * 10) / 10;
+    });
+    keys.forEach((kv, k) => {
+      kv[6] = kv[4] && !!(keys[k - 1]?.[4] || keys[k + 1]?.[4]);
       kv[3] = k > 0 && !kv[4] && (Math.abs(kv[1] - keys[k - 1][1]) > W * CAM_JUMP || Math.abs(kv[2] - keys[k - 1][2]) > H * CAM_JUMP);
       kv[5] = kv[4] ? Math.max(0.25, Math.min(CAM_PAN, (keys[k + 1]?.[0] ?? r.e) - kv[0])) : CAM_PAN;
     });
@@ -3336,7 +3344,8 @@ function camAt(time, a = 9 / 16) {
   let x = r.keys[0][1], y = r.keys[0][2];
   for (let k = 1; k < r.keys.length; k++) {
     const jump = r.keys[k][3];
-    const p = jump ? (time >= r.keys[k][0] ? 1 : 0) : smooth(Math.max(0, Math.min(1, (time - r.keys[k][0]) / (r.keys[k][5] || CAM_PAN))));
+    const lin = Math.max(0, Math.min(1, (time - r.keys[k][0]) / (r.keys[k][5] || CAM_PAN)));
+    const p = jump ? (time >= r.keys[k][0] ? 1 : 0) : r.keys[k][6] ? lin : smooth(Math.max(0, Math.min(1, (time - r.keys[k][0]) / (r.keys[k][5] || CAM_PAN))));
     x += (r.keys[k][1] - r.keys[k - 1][1]) * p;
     y += (r.keys[k][2] - r.keys[k - 1][2]) * p;
   }
