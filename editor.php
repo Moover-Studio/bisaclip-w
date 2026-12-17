@@ -1690,6 +1690,10 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .sc-clip.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(91, 155, 255, .5), 0 6px 16px rgba(0, 0, 0, .5); }
   .sc-tr.on, .sc-op.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5) !important; z-index: 6; }
   .sc-lbl.on, :root .sc-lbl.on { color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(91, 155, 255, .5) !important; z-index: 6; }
+  /* Footage utama terpilih (video clip, segmen, footage tambahan, footage narasi): biru brand, lembut, tidak silau */
+  .sc-clip.on, :root .sc-clip.on { border-color: #3D86F5; box-shadow: 0 0 0 3px rgba(30, 112, 240, .28), 0 4px 12px rgba(0, 0, 0, .45); }
+  .sc-foot.on, .sc-media.sc-shot.on { box-shadow: 0 0 0 2px #3D86F5, 0 0 0 5px rgba(30, 112, 240, .26), 0 4px 12px rgba(0, 0, 0, .45) !important; }
+  .sc-seg { border-color: #3D86F5; box-shadow: 0 0 0 3px rgba(30, 112, 240, .26); }
   /* Mute per item (tombol suara di kepala track saat item terpilih) */
   .sc-foot .nm .imute { display: inline-flex; margin-left: auto; color: #ff8a8a; }
   .sc-music.muted, .sc-sfx.muted { opacity: .5; background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0,0,0,.25) 6px 8px); }
