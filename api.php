@@ -1489,8 +1489,10 @@ switch ($action) {
             'style' => ($an['style'] ?? '') === 'gaming' ? 'gaming' : 'podcast',
             // Clip tambahan memakai bahasa yang sama dengan analisa awal room
             'out_lang' => in_array($an['out_lang_used'] ?? '', ['id', 'en'], true) ? $an['out_lang_used'] : ($an['out_lang'] ?? 'auto'),
-            'concepts' => $manual ? [] : $an['concepts'] ?? [],      // clip tambahan memakai konsep yang sama dengan analisa awal
-            'concept_note' => $an['concept_note'] ?? '',
+            // Konsep momen: pilihan di modal Tambah clip; tanpa pilihan (klien lama) = konsep analisa awal room
+            'concepts' => $manual ? [] : (array_key_exists('concepts', $in)
+                ? clip_concepts_pick(($an['style'] ?? '') === 'gaming' ? 'gaming' : 'podcast', array_map('strval', (array) $in['concepts'])) : $an['concepts'] ?? []),
+            'concept_note' => array_key_exists('concept_note', $in) ? mb_substr(trim((string) $in['concept_note']), 0, 200) : ($an['concept_note'] ?? ''),
             'caption_style' => $an['caption_style'] ?? 'auto',
             'brand' => $manual ? null : $an['brand'] ?? null,        // clip tambahan juga mengikuti campaign brand yang sama
             'title' => $an['title'] ?? '',

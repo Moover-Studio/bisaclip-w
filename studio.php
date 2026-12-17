@@ -245,6 +245,17 @@ if (!valid_job_id($id)) {
   .more-mode { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-bottom: 18px; border-radius: 12px; }
   .more-mode button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: 9px; }
   .more-mode button .i { width: 14px; height: 14px; }
+  /* Konsep momen di Tambah clip (sama dengan pilihan Konsep clip di beranda) */
+  .concepts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .concepts button { font: inherit; display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 11px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
+  .concepts button b { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
+  .concepts button:hover { border-color: var(--border-strong); }
+  .concepts button.on { border-color: rgba(30, 112, 240, .75); background: rgba(30, 112, 240, .15); }
+  .concepts button.on b { color: #86B6FF; }
+  .concepts button .ck { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--border-strong); display: inline-grid; place-items: center; font-size: 9px; color: transparent; }
+  .concepts button.on .ck { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .concept-note { width: 100%; }
   .ts-rows { display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; }
   .ts-row { display: grid; grid-template-columns: 52px 82px 10px 82px minmax(0, 1fr) 30px; align-items: center; gap: 6px; padding: 8px 8px 8px 12px;
     border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
@@ -407,6 +418,11 @@ if (!valid_job_id($id)) {
     <div class="m-sec">
       <div class="m-label">Durasi tiap clip</div>
       <div class="durs" id="more-durs"></div>
+    </div>
+    <div class="m-sec">
+      <div class="m-label">Konsep momen <span class="muted small" id="more-concept-hint"></span></div>
+      <div class="concepts" id="more-concepts"></div>
+      <input class="input concept-note" id="more-note" maxlength="200" autocomplete="off" placeholder="Konteks tambahan (opsional), mis. fokus ke cerita masa kecil">
     </div>
     <div class="m-note">AI menganalisa ulang video yang sama dan hanya mengambil momen di luar clip yang sudah ada.
       Clip lama tidak berubah. Kalau momen yang layak tinggal sedikit, hasilnya bisa lebih sedikit dari jumlah yang diminta.</div>
@@ -1140,7 +1156,9 @@ $('app').addEventListener('change', async e => {
 
 /* ---------- Tambah clip: AI mencari momen baru di luar clip yang sudah ada ---------- */
 
-const more = { count: 3, dur: 0 };
+const more = { count: 3, dur: 0, concepts: [], note: '' };
+const CONCEPTS = <?= json_encode(array_map(fn($g) => array_map(fn($c) => ['n' => $c[0], 'd' => $c[1]], $g), CLIP_CONCEPTS), JSON_UNESCAPED_UNICODE) ?>;
+const moreStyle = () => D.analysis?.style === 'gaming' ? 'gaming' : 'podcast';
 const moreDurs = () => {
   const A = D.analysis || {}, min = A.clip_min || <?= CLIP_MIN_SEC ?>, max = A.clip_max || <?= CLIP_MAX_SEC ?>;
   return [{ min, max, label: 'Sama seperti sebelumnya' }, { min: 15, max: 30, label: 'Singkat & padat' },
@@ -1292,7 +1310,23 @@ function renderMore() {
   $('more-inc').disabled = more.count >= 10;
   $('more-durs').innerHTML = moreDurs().map((d, i) => `<button class="dur ${i === more.dur ? 'on' : ''}" data-d="${i}">
     <b>${d.min}–${d.max} dtk</b><small>${d.label}</small></button>`).join('');
+  // Konsep momen: bawaan = konsep analisa awal room, bisa diganti khusus untuk clip tambahan ini
+  const C = CONCEPTS[moreStyle()], orig = (D.analysis?.concepts || []).filter(k => C[k]);
+  $('more-concepts').innerHTML = `<button type="button" class="all ${more.concepts.length ? '' : 'on'}" data-concept="" title="AI pilih momen terbaik"><b><span class="ck">✓</span>Semua momen</b></button>`
+    + Object.entries(C).map(([k, c]) => `<button type="button" class="${more.concepts.includes(k) ? 'on' : ''}" data-concept="${k}" title="${esc(c.d)}">
+      <b><span class="ck">✓</span>${esc(c.n)}</b></button>`).join('');
+  const same = orig.length === more.concepts.length && orig.every(k => more.concepts.includes(k));
+  $('more-concept-hint').textContent = same ? '· sama seperti analisa awal' : '· khusus clip tambahan ini';
+  if (document.activeElement !== $('more-note')) $('more-note').value = more.note;
 }
+$('more-concepts').onclick = e => {
+  const b = e.target.closest('[data-concept]');
+  if (!b) return;
+  const k = b.dataset.concept;
+  more.concepts = !k ? [] : more.concepts.includes(k) ? more.concepts.filter(x => x !== k) : [...more.concepts, k];
+  renderMore();
+};
+$('more-note').oninput = e => { more.note = e.target.value; };
 /* ---------- Riwayat render: satu tombol di topbar, berisi semua clip proyek ---------- */
 const fmtWhen = t => new Date(t * 1000).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 let histFilter = '';
@@ -1392,6 +1426,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('hist-m
 function openMore() {
   if (!project) return;
   more.dur = 0;
+  more.concepts = (D.analysis?.concepts || []).filter(k => CONCEPTS[moreStyle()][k]);
+  more.note = D.analysis?.concept_note || '';
   tsForce = false;
   $('more-modal').hidden = false;
   renderMore();
@@ -1415,7 +1451,8 @@ $('more-start').onclick = async () => {
   }
   $('more-start').disabled = true;
   try {
-    await api('analyze_more', { id: project.id, count: more.count, clip_min: d.min, clip_max: d.max, manual_clips: manual });
+    await api('analyze_more', { id: project.id, count: more.count, clip_min: d.min, clip_max: d.max, manual_clips: manual,
+      concepts: more.concepts, concept_note: more.note.trim() });
     closeMore();
     if (manual.length) more.rows = [];
     toast(manual.length ? `${manual.length} clip dari timestamp sedang dibuat` : 'AI mulai mencari clip tambahan');
