@@ -433,6 +433,10 @@ foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
   .it.on { filter: none; z-index: 6; box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5), 0 6px 16px rgba(0, 0, 0, .55); }
   .clip.on { z-index: 6; box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px rgba(91, 155, 255, .6), 0 6px 16px rgba(0, 0, 0, .55); }
   .jn.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5); }
+  .it .imute { display: inline-flex; flex: none; color: #ffb4b4; pointer-events: none; } .it .imute svg, .it .imute .i { width: 12px; height: 12px; }
+  .clip .cmute { position: absolute; right: 6px; top: 6px; z-index: 2; display: inline-flex; padding: 3px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: #ffb4b4; pointer-events: none; }
+  .clip .cmute svg, .clip .cmute .i { width: 12px; height: 12px; }
+  .thd button.one { box-shadow: inset 0 0 0 1px rgba(91, 155, 255, .8); border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -528,6 +532,9 @@ const TRACKS = [['sub', 'caption', 'Subtitle', ['hide', 'lock']], ['gfx', 'gfx',
   ['video', 'video', 'Video utama', ['hide', 'lock', 'mute']], ['music', 'music', 'Musik', ['lock', 'mute']]];
 const TK_OF = { sub: 'sub', ov: 'gfx', pip: 'pip', clip: 'video', tr: 'video', mu: 'music' };
 const trk = k => P.tracks[k];
+// Item bersuara yang sedang dipilih di track ini (klip video utama, overlay media, musik): tombol bisukan di kepala track berlaku untuk item ini saja
+const AUD_TK = { clip: 'video', pip: 'pip', mu: 'music' };
+const selAudio = k => (sel && AUD_TK[sel.t] === k && selItem()) || null;
 const locked = t => !!trk(TK_OF[t])?.lock;
 const isSel = (t, id) => !!sel && sel.t === t && sel.id === id;
 function clipAt(t) {
@@ -878,7 +885,7 @@ function syncPips(force) {
     if (!src || src.tagName !== 'VIDEO') continue;
     if (!pipVisible(q)) { if (!src.paused) src.pause(); continue; }
     const want = q.in + (T - q.s);
-    src.muted = trk('pip').mute;
+    src.muted = trk('pip').mute || !!q.mute;
     src.volume = Math.min(1, (q.vol ?? 100) / 100);
     if (!playing) { src.pause(); setTime(src, want); continue; }
     if (force || src.paused || Math.abs(src.currentTime - want) > 0.3) src.currentTime = want;
@@ -1082,7 +1089,7 @@ function seek(t) {
     if (cur && cur !== v) cur.pause();
     cur = v;
     setTime(v, cl.in + at.local);
-    v.muted = trk('video').mute;
+    v.muted = trk('video').mute || !!cl.mute;
     if (playing) { v.volume = Math.min(1, (cl.vol ?? 100) / 100); v.play().catch(() => {}); }
   } else if (cur) { cur.pause(); cur = null; }
   holdOther();
@@ -1150,6 +1157,7 @@ function audOf(mu) {
 }
 function musicGain(mu, t) {
   const len = Math.min(mu.e, total()) - mu.s, k = t - mu.s;
+  if (mu.mute) return 0;
   let g = mu.vol / 100;
   if (mu.fin > 0) g *= Math.min(1, k / Math.min(mu.fin, len / 2));
   if (mu.fout > 0) g *= Math.min(1, (len - k) / Math.min(mu.fout, len / 2));
@@ -1551,7 +1559,7 @@ function renderTimeline() {
   P.timeline.forEach((c, i) => {
     const m = media(c.mid), L = clipLen(c), x = acc * pps, w = Math.max(14, L * pps - 3);
     clips += `<div class="clip${isSel('clip', c.cid) ? ' on' : ''}${vl ? ' lk' : ''}" data-cid="${c.cid}" style="left:${x}px;width:${w}px;background-image:url('${esc(m?.thumb || '')}')">
-      <span class="h l" data-trim="in"></span><span class="cn">${hi(m?.kind === 'image' ? 'image' : 'video')} ${i + 1}. ${esc(m?.name || '')}</span><span class="cd">${L.toFixed(1)}s</span><span class="h r" data-trim="out"></span></div>`;
+      <span class="h l" data-trim="in"></span><span class="cn">${hi(m?.kind === 'image' ? 'image' : 'video')} ${i + 1}. ${esc(m?.name || '')}</span><span class="cd">${L.toFixed(1)}s</span>${c.mute ? `<i class="cmute" title="Suara potongan ini dibisukan">${hi('mute')}</i>` : ''}<span class="h r" data-trim="out"></span></div>`;
     if (i) {
       const d = tinDur(i);
       if (d) zones += `<i class="tz" style="left:${x - d / 2 * pps}px;width:${d * pps}px;top:${vTop}px"></i>`;
@@ -1563,8 +1571,8 @@ function renderTimeline() {
   const idOf = (k, it) => k === 'ov' ? it.oid : k === 'sub' ? P.subs.lines.indexOf(it) : it.id;
   const item = (k, it, top, icon, label, bg = '') => {
     const t = trk(TK_OF[k]);
-    return `<div class="it ${k}${isSel(k, idOf(k, it)) ? ' on' : ''}${t.lock ? ' lk' : ''}${t.hide || (k === 'mu' && t.mute) ? ' hid' : ''}" data-${k}="${idOf(k, it)}"
-    style="left:${it.s * pps}px;width:${Math.max(16, (it.e - it.s) * pps - 2)}px;top:${top}px${bg ? `;background-image:url('${esc(bg)}')` : ''}"><span class="h l" data-it="l"></span>${hi(icon)}<span>${esc(label)}</span><span class="h r" data-it="r"></span></div>`;
+    return `<div class="it ${k}${isSel(k, idOf(k, it)) ? ' on' : ''}${t.lock ? ' lk' : ''}${t.hide || (k === 'mu' && (t.mute || it.mute)) ? ' hid' : ''}" data-${k}="${idOf(k, it)}"
+    style="left:${it.s * pps}px;width:${Math.max(16, (it.e - it.s) * pps - 2)}px;top:${top}px${bg ? `;background-image:url('${esc(bg)}')` : ''}"><span class="h l" data-it="l"></span>${hi(icon)}${it.mute ? `<i class="imute" title="Dibisukan">${hi('mute')}</i>` : ''}<span>${esc(label)}</span><span class="h r" data-it="r"></span></div>`;
   };
   const ovs = P.overlays.map(o => item('ov', o, ovTop + oRow.get(o) * (LANE + GAP), GFX[o.gfx.type]?.cat === 'Teks hook' ? 'text' : 'gfx', o.gfx.text || GFX[o.gfx.type]?.name || '')).join('');
   const pips = P.pips.map(q => { const m = media(q.mid); return item('pip', q, pipTop + qRow.get(q) * (LANE + GAP), m?.kind === 'image' ? 'image' : 'video', m?.name || '', m?.thumb); }).join('');
@@ -1585,7 +1593,9 @@ function renderTimeline() {
   const FL = { hide: ['eye', 'eyeoff', 'Sembunyikan', 'Tampilkan'], lock: ['unlock', 'lock', 'Kunci', 'Buka kunci'], mute: ['volume', 'mute', 'Bisukan', 'Bunyikan'] };
   $('tl-heads').style.height = H + 'px';
   $('tl-heads').innerHTML = TRACKS.map(([k, icon, name, flags]) => `<div class="thd" style="top:${tops[k][0]}px;height:${tops[k][1]}px" title="${name}">${hi(icon)}
-    ${['hide', 'lock', 'mute'].map(f => { if (!flags.includes(f)) return '<span class="sl"></span>'; const on = trk(k)[f], [i0, i1, t0, t1] = FL[f]; return `<button class="${on ? 'on' : ''}" data-tk="${k}" data-tf="${f}" title="${on ? t1 : t0}">${hi(on ? i1 : i0)}</button>`; }).join('')}</div>`).join('');
+    ${['hide', 'lock', 'mute'].map(f => { if (!flags.includes(f)) return '<span class="sl"></span>'; const it = f === 'mute' ? selAudio(k) : null;
+      if (it) { const on = !!it.mute || trk(k).mute; return `<button class="${on ? 'on' : ''} one" data-tk="${k}" data-tf="mute" title="${trk(k).mute ? 'Seluruh track dibisukan (pilih area kosong untuk membunyikan track)' : on ? 'Bunyikan item terpilih' : 'Bisukan item terpilih saja'}">${hi(on ? 'mute' : 'volume')}</button>`; }
+      const on = trk(k)[f], [i0, i1, t0, t1] = FL[f]; return `<button class="${on ? 'on' : ''}" data-tk="${k}" data-tf="${f}" title="${on ? t1 : t0}${f === 'mute' ? ' seluruh track' : ''}">${hi(on ? i1 : i0)}</button>`; }).join('')}</div>`).join('');
   $('tl-info').textContent = P.timeline.length ? `${P.timeline.length} potongan · ${fmtT(dur)}` : '';
   const it = selItem();
   $('b-del').disabled = !it;
@@ -1660,7 +1670,7 @@ function paintFilm() {
     if (!pk) return;
     const bh = 16, mid = H - bh / 2, gain = Math.min(2, (c.vol ?? 100) / 100);
     g.fillStyle = 'rgba(0, 0, 0, .5)'; g.fillRect(0, H - bh, W, bh);
-    g.fillStyle = trk('video').mute ? 'rgba(255, 255, 255, .25)' : 'rgba(143, 184, 255, .9)';
+    g.fillStyle = trk('video').mute || c.mute ? 'rgba(255, 255, 255, .25)' : 'rgba(143, 184, 255, .9)';
     for (let x = 0; x < W; x += 2) {
       const i = Math.floor((c.in + x / pps) * 50), a = Math.min(1, (pk[i] || 0) * gain), h = Math.max(1, a * (bh - 4));
       g.fillRect(x, mid - h / 2, 1.3, h);
@@ -2358,10 +2368,12 @@ function bindEditor() {
   $('tl-heads').addEventListener('click', e => {
     const b = e.target.closest('[data-tk]');
     if (!b) return;
-    const t = trk(b.dataset.tk), f = b.dataset.tf;
-    t[f] = !t[f];
+    const t = trk(b.dataset.tk), f = b.dataset.tf, one = f === 'mute' ? selAudio(b.dataset.tk) : null;
+    if (one && t.mute) return toast('Seluruh track ini sedang dibisukan. Klik area kosong timeline, lalu bunyikan track-nya dulu.');
+    if (one) one.mute = !one.mute; else t[f] = !t[f];
+    if (one) toast(one.mute ? 'Item terpilih dibisukan' : 'Item terpilih dibunyikan');
     if (f === 'lock' && t.lock && sel && TK_OF[sel.t] === b.dataset.tk) sel = null;
-    if (f === 'mute') { if (cur && b.dataset.tk === 'video') cur.muted = t.mute; syncMusic(); syncPips(); }
+    if (f === 'mute') { if (cur && b.dataset.tk === 'video') { const at = clipAt(T); cur.muted = t.mute || !!P.timeline[at.i]?.mute; } syncMusic(); syncPips(); }
     save(); renderTimeline(); renderProps(); draw();
   });
   // Zoom timeline 50–800% (diingat di browser); setelah zoom, playhead dibawa ke tengah

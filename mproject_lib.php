@@ -338,7 +338,7 @@ function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $
         $tpad = $padIn || $padOut ? sprintf(',tpad=start_mode=clone:start_duration=%.3f:stop_mode=clone:stop_duration=%.3f', $padIn, $padOut) : '';
         $vlen[$n] = $padIn + $len + $padOut;
         $parts[] = "[$n:v]$vf,setsar=1,fps=$fps,format=yuv420p,trim=0:$len,setpts=PTS-STARTPTS{$tpad}[v$n]";
-        $vol = max(0, min(2, ($c['vol'] ?? 100) / 100));
+        $vol = !empty($c['mute']) ? 0 : max(0, min(2, ($c['vol'] ?? 100) / 100)); // dibisukan per potongan
         $fo = max(0, $len - 0.05);
         $parts[] = $m['kind'] !== 'image' && !empty($m['audio']) && $vol > 0
             ? "[$n:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:$len,asetpts=PTS-STARTPTS,volume=$vol,afade=t=in:d=0.03,afade=t=out:st=$fo:d=0.05[a$n]"
@@ -385,7 +385,7 @@ function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $
                 $k, $q['x'] * $W, $q['y'] * $H, $q['s'], $q['s'] + $len, $k);
             $cur = "qv$k";
         }
-        $vol = max(0, min(2, ($q['vol'] ?? 100) / 100));
+        $vol = !empty($q['mute']) ? 0 : max(0, min(2, ($q['vol'] ?? 100) / 100));
         if (!$img && !empty($m['audio']) && $vol > 0 && !$mute('pip')) {
             $ms = (int) round($q['s'] * 1000);
             $parts[] = sprintf('[%d:a]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=%.3f,afade=t=in:d=0.03,adelay=%d|%d[qa%d]', $idx, $vol, $ms, $ms, $k);
@@ -446,7 +446,7 @@ function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $
     foreach ($music as $k => $mu) {
         $file = MUSIC_DIR . '/' . $mu['file'];
         $len = round(min($mu['e'], $total) - $mu['s'], 3);
-        if (!is_file($file) || $len <= 0.1) {
+        if (!is_file($file) || $len <= 0.1 || !empty($mu['mute'])) { // musik yang dibisukan per item dilewati
             continue;
         }
         $inputs .= ' -i ' . sh_arg($file);
@@ -683,7 +683,7 @@ function run_mproj_sub(string $id, array $job, string $tmpDir, string $cancelFla
         $part = "$tmpDir/a$n.wav";
         $ok = false;
         // Potongan tanpa suara (gambar, video bisu, volume 0) diisi hening supaya waktu tetap sama dengan timeline
-        if ($m['kind'] === 'video' && !empty($m['audio']) && ($c['vol'] ?? 100) > 0) {
+        if ($m['kind'] === 'video' && !empty($m['audio']) && ($c['vol'] ?? 100) > 0 && empty($c['mute'])) {
             [$code] = run(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error' . sprintf(' -ss %.3f -t %.3f', $c['in'], $len)
                 . ' -i ' . sh_arg(mproj_media_file($p['id'], $m)) . ' -vn -af ' . sh_arg("apad,atrim=0:$len")
                 . ' -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($part), fn() => null, $cancelFlag, 300);

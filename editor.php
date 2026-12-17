@@ -1690,6 +1690,11 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .sc-clip.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(91, 155, 255, .5), 0 6px 16px rgba(0, 0, 0, .5); }
   .sc-tr.on, .sc-op.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5) !important; z-index: 6; }
   .sc-lbl.on, :root .sc-lbl.on { color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(91, 155, 255, .5) !important; z-index: 6; }
+  /* Mute per item (tombol suara di kepala track saat item terpilih) */
+  .sc-foot .nm .imute { display: inline-flex; margin-left: auto; color: #ff8a8a; }
+  .sc-music.muted, .sc-sfx.muted { opacity: .5; background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0,0,0,.25) 6px 8px); }
+  :root .tl-gut .tc.one { color: #5b9bff !important; }
+  :root .tl-gut .tc.one.on { color: #ff8a8a !important; }
 </style>
 </head>
 <body>
@@ -2577,6 +2582,12 @@ function applyLayerOrder() {
   if ($('kcv')) $('kcv').style.zIndex = LZ.sub;
   $('hook').style.zIndex = LZ.hook ?? LZ.sub;
 }
+// Item bersuara yang sedang dipilih di track k (footage video / musik / SFX): tombol suara track hanya membisukan item itu
+const selAudio = k => {
+  if (!E || !sel) return null;
+  const it = k === 'video' && sel.type === 'footage' ? E.footage[sel.i] : k === 'music' && sel.type === 'music' ? E.music[sel.i] : k === 'sfx' && sel.type === 'sfx' ? E.sfx[sel.i] : null;
+  return it && (k !== 'video' || it.kind === 'video') ? it : null;
+};
 const selTrack = type => ({ media: 'media', text: 'text', effect: 'fx', line: 'sub', video: 'video', footage: 'video', transition: 'video', music: 'music', sfx: 'sfx' })[type];
 
 function renderTrackCtl() {
@@ -2586,10 +2597,13 @@ function renderTrackCtl() {
     const k = row.dataset.trk, name = TRACKS.find(x => x[0] === k)[2];
     row.classList.toggle('off', isHidden(k) || (k === 'music' && musicMuted()) || (k === 'sfx' && sfxMuted()));
     row.querySelectorAll('.tc').forEach(b => {
-      const c = b.dataset.tc, on = c === 'hide' ? isHidden(k) : c === 'mute' ? (k === 'music' ? musicMuted() : k === 'sfx' ? sfxMuted() : isMuted()) : isLocked(k);
+      const c = b.dataset.tc, one = c === 'mute' ? selAudio(k) : null, trkOn = c === 'mute' ? (k === 'music' ? musicMuted() : k === 'sfx' ? sfxMuted() : isMuted()) : false;
+      const on = c === 'hide' ? isHidden(k) : c === 'mute' ? trkOn || !!one?.mute : isLocked(k);
       b.classList.toggle('on', on);
+      b.classList.toggle('one', !!one && !trkOn);
       b.innerHTML = ic(c === 'hide' ? (on ? 'eye-off' : 'eye') : c === 'mute' ? (on ? 'volume-x' : 'volume') : (on ? 'lock' : 'unlock'));
       b.setAttribute('aria-label', { hide: on ? `Tampilkan ${name}` : `Sembunyikan ${name}`, mute: on ? `Bunyikan ${name}` : `Bisukan ${name}`, lock: on ? `Buka kunci ${name}` : `Kunci ${name}` }[c]);
+      if (c === 'mute' && one && !trkOn) b.setAttribute('aria-label', on ? 'Bunyikan item terpilih' : 'Bisukan item terpilih saja');
       b.title = b.getAttribute('aria-label');
     });
   });
@@ -2604,7 +2618,11 @@ function bindTrackCtl() {
     const b = e.target.closest('[data-tc]');
     if (!b || !E) return;
     const k = b.closest('.trk').dataset.trk, c = b.dataset.tc;
-    if (c === 'hide' && k === 'sub') E.subtitles = !E.subtitles;
+    const one = c === 'mute' ? selAudio(k) : null, trkOn = k === 'music' ? musicMuted() : k === 'sfx' ? sfxMuted() : isMuted();
+    // Track sedang dibisukan semua: klik pertama membunyikan track lagi, klik berikutnya baru mengatur item terpilih
+    if (one && trkOn) trk(k === 'music' || k === 'sfx' ? k : 'video').mute = false;
+    else if (one) one.mute = !one.mute;
+    else if (c === 'hide' && k === 'sub') E.subtitles = !E.subtitles;
     else if (c === 'mute' && k === 'music') trk('music').mute = !musicMuted();
     else if (c === 'mute' && k === 'sfx') trk('sfx').mute = !sfxMuted();
     else if (c === 'mute') trk('video').mute = !isMuted();
@@ -3916,7 +3934,7 @@ function syncMusic() {
     live.add(m.id);
     // Waktu potongan musik: detik video asli (musik di clip) atau detik dari awal footage (musik yang menempel ke footage / intro)
     const mt = itemT(m);
-    if (!on || mt === null || mt < m.s || mt >= m.e || m.off + mt - m.s >= m.dur) { if (!a.paused) a.pause(); continue; }
+    if (!on || m.mute || mt === null || mt < m.s || mt >= m.e || m.off + mt - m.s >= m.dur) { if (!a.paused) a.pause(); continue; }
     const want = m.off + mt - m.s;
     if (a.paused || musicResync || Math.abs(a.currentTime - want) > 0.3) a.currentTime = want;
     const fi = m.fin > 0 ? Math.min(1, (mt - m.s) / m.fin) : 1, fo = m.fout > 0 ? Math.min(1, (m.e - mt) / m.fout) : 1;
@@ -5263,11 +5281,13 @@ const footImgs = {};
 function applyFootVol() {
   const f = fp && E?.footage[fp.i];
   fvid.volume = Math.min(1, Math.max(0, (f?.vol ?? 100) / 100));
+  fvid.muted = isMuted() || !!f?.mute;
 }
 function footEl(f) {
   if (f.kind === 'video') {
     if (fvid.dataset.f !== f.file) { fvid.dataset.f = f.file; fvid.src = footUrl(f); }
     fvid.volume = Math.min(1, Math.max(0, (f.vol ?? 100) / 100));
+    fvid.muted = isMuted() || !!f.mute;
     return fvid;
   }
   let im = footImgs[f.file];
@@ -5916,8 +5936,8 @@ function sfxTimelineHtml() {
   if (!E.sfx.length) return `<div class="sc-mempty" style="--top:266px"><span class="st">${ic('volume')} SFX: tambahkan dari menu Sound effect di panel kiri</span></div>`;
   return E.sfx.map((x, i) => {
     const v = sfxStart(x);
-    return `<div class="sc-sfx${sel.type === 'sfx' && sel.i === i ? ' on' : ''}" data-sx="${i}" style="left:${v * pps}px;width:${Math.max(14, x.dur * pps)}px"
-      title="${esc(x.name)} · ${fmtTs(v)} · volume ${x.vol}%">${ic('volume')}<span>${esc(x.name)}</span></div>`;
+    return `<div class="sc-sfx${sel.type === 'sfx' && sel.i === i ? ' on' : ''}${x.mute ? ' muted' : ''}" data-sx="${i}" style="left:${v * pps}px;width:${Math.max(14, x.dur * pps)}px"
+      title="${esc(x.name)} · ${fmtTs(v)} · ${x.mute ? 'dibisukan' : `volume ${x.vol}%`}">${ic(x.mute ? 'volume-x' : 'volume')}<span>${esc(x.name)}</span></div>`;
   }).join('');
 }
 
@@ -6099,7 +6119,7 @@ function syncSfx() {
     }
     live.add(x.id);
     const rel = v - sfxStart(x);
-    if (!on || rel < 0 || rel >= x.dur) { if (!a.paused) a.pause(); continue; }
+    if (!on || x.mute || rel < 0 || rel >= x.dur) { if (!a.paused) a.pause(); continue; }
     // Sudah selesai diputar: hanya diulang kalau posisi putar kembali ke bagian awal SFX (mis. diputar ulang / seek mundur)
     if (a.ended && rel >= (a.duration || x.dur) - 0.1) continue;
     if (a.paused || a.ended || Math.abs(a.currentTime - rel) > 0.25) a.currentTime = rel;
@@ -6486,7 +6506,7 @@ function renderTimeline() {
     if (f.pos === 'mid' && !midF().includes(f)) return '';   // titik sisip di luar trim: tidak dipakai
     const on = sel.type === 'footage' && sel.i === i;
     return `<div class="sc-foot${on ? ' on' : ''}" data-fo="${i}" style="left:${footStart(f) * pps}px;width:${f.dur * pps}px;--th:url('${footThumb(f)}')">
-      <span class="nm">${ic(f.kind === 'video' ? 'film' : 'image')}${esc(f.name || 'Footage')} <small>${fmtTs(f.dur)}</small></span>${f.kind === 'image' ? '<span class="fh" data-drag="fdur"></span>' : ''}</div>`;
+      <span class="nm">${ic(f.kind === 'video' ? 'film' : 'image')}${esc(f.name || 'Footage')} <small>${fmtTs(f.dur)}</small>${f.mute ? `<span class="imute" title="Suara item ini dibisukan">${ic('volume-x')}</span>` : ''}</span>${f.kind === 'image' ? '<span class="fh" data-drag="fdur"></span>' : ''}</div>`;
   }).join('');
   const valid = new Set(junctions().map(j => j.id));
   Object.keys(E.transitions).forEach(id => { if (!valid.has(id)) delete E.transitions[id]; });
@@ -6506,8 +6526,8 @@ function renderTimeline() {
   }).join('') : `<div class="sc-mempty" style="--top:236px"><span class="st">${ic('sparkles')} Efek: tambahkan dari menu Efek di panel kiri</span></div>`;
   const mus = E.music.length ? E.music.map((m, i) => {
     const on = sel.type === 'music' && sel.i === i, out = !m.ref && (m.e <= t0 || m.s >= t1);
-    return `<div class="sc-music${on ? ' on' : ''}${out ? ' out' : ''}" data-mu="${i}" style="${spanX(m)}" title="${esc(m.name)} · ${fmtTs(m.s - b0)}–${fmtTs(m.e - b0)} · volume ${m.vol}%">
-      <span class="mh l" data-drag="m0"></span>${ic('music')}<span class="nm">${esc(m.name || 'Musik')}</span><span class="mh r" data-drag="m1"></span></div>`;
+    return `<div class="sc-music${on ? ' on' : ''}${out ? ' out' : ''}${m.mute ? ' muted' : ''}" data-mu="${i}" style="${spanX(m)}" title="${esc(m.name)} · ${fmtTs(m.s - b0)}–${fmtTs(m.e - b0)} · ${m.mute ? 'dibisukan' : `volume ${m.vol}%`}">
+      <span class="mh l" data-drag="m0"></span>${ic(m.mute ? 'volume-x' : 'music')}<span class="nm">${esc(m.name || 'Musik')}</span><span class="mh r" data-drag="m1"></span></div>`;
   }).join('') : `<div class="sc-mempty" style="--top:176px"><span class="st">${ic('music')} Musik: pilih lagu dari menu Musik di panel kiri</span></div>`;
   $('tlx').innerHTML = `${rulerHtml()}${meds}${txs}${fxs}${mus}
     <span class="sc-dim l" style="left:${x(b0)}px;width:${x(t0) - x(b0)}px"></span><span class="sc-dim r" style="left:${x(t1)}px;width:${Math.max(0, W - x(t1))}px"></span>

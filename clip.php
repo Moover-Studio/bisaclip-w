@@ -837,7 +837,7 @@ function footage_concat(string $id, string $output, array $seq, array $encoders,
             ? "[{$voIn[$n]}:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:$d,asetpts=PTS-STARTPTS[a$n]"
             : ($hasAudio[$n]
                 ? "[$n:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:$d,asetpts=PTS-STARTPTS"
-                    . (!seq_is_main($it) && (int) ($it['vol'] ?? 100) !== 100 ? ',volume=' . number_format(($it['vol'] ?? 100) / 100, 2, '.', '') : '') . "[a$n]"
+                    . (!seq_is_main($it) && ($fv = empty($it['mute']) ? (int) ($it['vol'] ?? 100) : 0) !== 100 ? ',volume=' . number_format($fv / 100, 2, '.', '') : '') . "[a$n]"
                 : "anullsrc=r=48000:cl=stereo,atrim=0:$d,asetpts=PTS-STARTPTS[a$n]");
         $alabels .= "[a$n]";
         $len = $padIn + $d + $padOut;

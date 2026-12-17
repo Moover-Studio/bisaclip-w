@@ -1722,7 +1722,7 @@ function sanitize_edit(array $in, array $current): array
             'pos' => in_array($f['pos'] ?? '', ['pre', 'mid'], true) ? $f['pos'] : 'post',
             'dur' => round($num($f['dur'] ?? 5, 0.5, $isVideo ? 600 : 60), 3),
             'vol' => (int) $num($f['vol'] ?? 100, 0, 200), // volume suara footage video (100 = asli, 0 = senyap)
-        ] + (is_array($f['lay'] ?? null) ? ['lay' => foot_lay_sanitize($f['lay'], $num)] : []) // layout footage (lihat footage_fit() di clip.php)
+        ] + (!empty($f['mute']) ? ['mute' => true] : []) // dibisukan per item lewat tombol suara track + (is_array($f['lay'] ?? null) ? ['lay' => foot_lay_sanitize($f['lay'], $num)] : []) // layout footage (lihat footage_fit() di clip.php)
  + (($f['role'] ?? '') === 'hook' ? ['role' => 'hook'] : []) // footage hook dari Clip film: headline AI menempel di sini
           + (!$isVideo && is_array($f['intro'] ?? null) ? intro_sanitize($f, $num, $p0, $p1) : [])
           + (($f['pos'] ?? '') === 'mid' ? ['at' => round($num($f['at'] ?? $p0, $p0, $p1), 3)] : []); // footage sisipan: detik video asli titik sisipnya
@@ -1743,7 +1743,7 @@ function sanitize_edit(array $in, array $current): array
             'ref' => $ref,
             'at' => round($ref === 'main' ? $num($x['at'] ?? $p0, $p0, $p1) : $num($x['at'] ?? 0, 0, $feet[$ref]), 3),
             'vol' => (int) $num($x['vol'] ?? 100, 0, 200),
-        ] + (!empty($x['tr']) ? ['tr' => preg_replace('/[^a-z0-9]/', '', (string) $x['tr'])] : []); // terikat ke transisi (posisi ikut durasinya)
+        ] + (!empty($x['mute']) ? ['mute' => true] : []) + (!empty($x['tr']) ? ['tr' => preg_replace('/[^a-z0-9]/', '', (string) $x['tr'])] : []); // terikat ke transisi (posisi ikut durasinya)
     }
     // Musik latar dari pustaka musik: waktu absolut (s..e), off = detik lagu yang diputar di s, volume & fade
     $edit['music'] = [];
@@ -1764,6 +1764,7 @@ function sanitize_edit(array $in, array $current): array
             'e' => round($num($m['e'] ?? $s + $len, $s + 0.2, max($s + 0.2, min($hi, $s + $len - $num($m['off'] ?? 0, 0, $len)))), 3),
             'off' => $num($m['off'] ?? 0, 0, $len),
             'vol' => (int) $num($m['vol'] ?? 40, 0, 100),
+            'mute' => !empty($m['mute']),
             'fin' => round($num($m['fin'] ?? 0, 0, 10), 1),
             'fout' => round($num($m['fout'] ?? 1.5, 0, 10), 1),
             'kf' => kf_sanitize($m['kf'] ?? [], $lo, $hi, 100), // keyframe volume musik
@@ -1960,7 +1961,7 @@ function edit_music_relative(array $edit): array
     foreach ($edit['music'] ?? [] as $m) {
         $s = max((float) $m['s'], $t0);
         $e = min((float) $m['e'], $t1);
-        if ($e - $s < 0.1 || $m['vol'] <= 0 || !music_file_ok($m['file'])) {
+        if ($e - $s < 0.1 || $m['vol'] <= 0 || !empty($m['mute']) || !music_file_ok($m['file'])) {
             continue;
         }
         $len = $e - $s;
@@ -2216,7 +2217,7 @@ function edit_sfx_output(array $edit): array
     $mids = edit_mid_footage($edit);
     $out = [];
     foreach ($edit['sfx'] as $x) {
-        if (!isset($start[$x['ref']]) || $x['vol'] <= 0 || !sfx_file_ok($x['file'])) {
+        if (!isset($start[$x['ref']]) || $x['vol'] <= 0 || !empty($x['mute']) || !sfx_file_ok($x['file'])) {
             continue;
         }
         if ($x['ref'] === 'main') {

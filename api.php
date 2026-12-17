@@ -3903,7 +3903,7 @@ switch ($action) {
                         $out = max($in0 + 0.2, min($m['duration'], (float) ($c['out'] ?? $m['duration'])));
                     }
                     $tl[] = ['cid' => preg_match('/^[a-z0-9]{4,12}$/', (string) ($c['cid'] ?? '')) ? $c['cid'] : bin2hex(random_bytes(4)),
-                        'mid' => $m['mid'], 'in' => round($in0, 3), 'out' => round($out, 3), 'vol' => (int) max(0, min(200, (int) ($c['vol'] ?? 100))),
+                        'mid' => $m['mid'], 'in' => round($in0, 3), 'out' => round($out, 3), 'vol' => (int) max(0, min(200, (int) ($c['vol'] ?? 100))), 'mute' => !empty($c['mute']),
                         'fit' => in_array($c['fit'] ?? '', ['fill', 'blur', 'black'], true) ? $c['fit'] : null,
                         // Transisi masuk dari potongan sebelumnya
                         'tin' => is_array($c['tin'] ?? null) && isset(TRANSITION_PRESETS[$c['tin']['type'] ?? ''])
@@ -3943,7 +3943,7 @@ switch ($action) {
                     $mu[] = ['id' => preg_match('/^[a-z0-9]{4,12}$/', (string) ($m['id'] ?? '')) ? $m['id'] : bin2hex(random_bytes(4)), 'file' => $m['file'],
                         'name' => mb_substr((string) ($m['name'] ?? 'Musik'), 0, 80), 'dur' => round($clamp($m['dur'] ?? 0, 0, 36000), 3),
                         's' => $s0, 'e' => round(max($s0 + 0.2, min($clamp($m['e'] ?? $s0 + 10, 0, 3600), (float) ($m['dur'] ?? 0) > 0 ? $s0 + (float) $m['dur'] - $clamp($m['off'] ?? 0, 0, 36000) : 3600)), 3), 'off' => round($clamp($m['off'] ?? 0, 0, 36000), 3),
-                        'vol' => (int) $clamp($m['vol'] ?? 40, 0, 100), 'fin' => round($clamp($m['fin'] ?? 0, 0, 10), 1), 'fout' => round($clamp($m['fout'] ?? 1.5, 0, 10), 1)];
+                        'vol' => (int) $clamp($m['vol'] ?? 40, 0, 100), 'mute' => !empty($m['mute']), 'fin' => round($clamp($m['fin'] ?? 0, 0, 10), 1), 'fout' => round($clamp($m['fout'] ?? 1.5, 0, 10), 1)];
                 }
                 $p['music'] = $mu;
             }
@@ -3962,7 +3962,7 @@ switch ($action) {
                     $pp[] = ['id' => preg_match('/^[a-z0-9]{4,12}$/', (string) ($q['id'] ?? '')) ? $q['id'] : bin2hex(random_bytes(4)), 'mid' => $m['mid'],
                         's' => $s0, 'e' => round(max($s0 + 0.1, min($max, $clamp($q['e'] ?? $s0 + 3, 0, 3600))), 3), 'in' => $in0,
                         'x' => round($clamp($q['x'] ?? 0.5, -1, 2), 4), 'y' => round($clamp($q['y'] ?? 0.5, -1, 2), 4), 'w' => round($clamp($q['w'] ?? 0.5, 0.05, 2), 4),
-                        'vol' => (int) $clamp($q['vol'] ?? 100, 0, 200)];
+                        'vol' => (int) $clamp($q['vol'] ?? 100, 0, 200), 'mute' => !empty($q['mute'])];
                 }
                 $p['pips'] = $pp;
             }
