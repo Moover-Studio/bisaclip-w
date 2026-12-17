@@ -706,7 +706,7 @@ function prepare_edit(string $jobId, array $job, string $cancelFlag): array
             $words = whisper_words($wav, (string) ($job['language'] ?? ''), $tmpDir, $cancelFlag, $nice);
             // Bagian ucapan yang terlewat Whisper (sering di detik awal clip) ditranskrip ulang terpisah
             $words = whisper_fill_gaps(array_map(fn($w) => [$w[0], $w[1], $w[2]], $words), $wav, (string) ($job['language'] ?? ''), $tmpDir, $cancelFlag, $nice,
-                max(0, (float) $job['start'] - $padStart - 1), (float) $job['end'] - $padStart + 1);
+                max(0, (float) $job['start'] - $padStart - 1), (float) $job['end'] - $padStart + 1, 1.2, 20); // celah ≥1,2 dtk yang bersuara
         } catch (Cancelled $e) {
             throw $e;
         } catch (Throwable $e) {
@@ -816,6 +816,10 @@ function whisper_fill_gaps(array $words, string $wav, string $lang, string $tmpD
         } catch (Throwable $ex) {
             $found = [];
         }
+        $inGap = array_values(array_filter($found, fn($w) => $w[0] + $s >= $a - 0.15 && $w[0] + $s < $b));
+        if ($inGap && whisper_junk_text($inGap)) {
+            continue; // tawa / musik yang "didengar" sebagai kalimat penutup video
+        }
         foreach ($found as $w) {
             $w = [$w[0] + $s, $w[1] + $s, $w[2]];
             // Hanya kata yang memang jatuh di celah & tidak menumpuk dengan kata yang sudah ada
@@ -832,6 +836,17 @@ function whisper_fill_gaps(array $words, string $wav, string $lang, string $tmpD
  * Sisipkan kata dari transkrip lain ($extra) yang jatuh di celah ≥ 0,8 dtk antar kata $words dan tidak menumpuk kata yang ada.
  * Masukan & keluaran: [[mulai, akhir, teks], …] urut waktu.
  */
+/**
+ * Kalimat karangan khas Whisper saat mendengar tawa / musik / hening (bukan ucapan sungguhan). Hanya dipakai untuk hasil
+ * transkrip tambahan (isi celah & pembanding): di transkrip utama kalimat ini bisa saja benar-benar diucapkan kreator.
+ */
+function whisper_junk_text(array $words): bool
+{
+    $t = mb_strtolower(implode(' ', array_column($words, 2)));
+    return (bool) preg_match('/jangan lupa (like|subscribe|share|komen)|like,? (share|comment|dan subscribe)|subscribe|terima ?kasih (sudah|telah|udah) (menonton|nonton)|'
+        . 'thanks? (you )?for watching|please subscribe|subtitle[s]? (by|oleh)|amara\.org|sampai jumpa (lagi )?di video (selanjutnya|berikutnya)/u', $t);
+}
+
 function whisper_merge_missing(array $words, array $extra): array
 {
     if (!$extra) {
@@ -857,7 +872,21 @@ function whisper_merge_missing(array $words, array $extra): array
             $add[] = [$w[0], $w[1], $w[2]];
         }
     }
-    $words = array_merge($words, $add);
+    // Tambahan yang berurutan (jarak < 0,6 dtk) dinilai per rangkaian: kalimat karangan Whisper dibuang
+    $keep = [];
+    $run = [];
+    foreach ([...$add, null] as $w) {
+        if ($run && ($w === null || $w[0] - end($run)[1] > 0.6)) {
+            if (!whisper_junk_text($run)) {
+                array_push($keep, ...$run);
+            }
+            $run = [];
+        }
+        if ($w !== null) {
+            $run[] = $w;
+        }
+    }
+    $words = array_merge($words, $keep);
     usort($words, fn($x, $y) => $x[0] <=> $y[0]);
     return $words;
 }

@@ -130,6 +130,97 @@ function whisper_words(string $wav, string $lang, string $tmpDir, string $cancel
     return whisper_drop_hallucinations($words);
 }
 
+/**
+ * Koreksi awal kata dengan energi audio (dB per 10 ms):
+ * 1) kata setelah jeda: awalnya dipasang tepat di titik suara mulai (setelah ≥100 ms hening), kalau titik itu ada sedikit sebelum
+ *    perkiraan dan sesudah kata sebelumnya mulai — kata pertama setelah jeda paling terasa kalau sorotannya meleset;
+ * 2) kata yang awalnya jatuh di HENING (≥150 ms sunyi) dimajukan ke titik suara mulai berikutnya, sebelum kata sesudahnya. Cap waktu
+ *    Whisper "memakan" jeda (kata pertama setelah jeda ditempel ke akhir kata sebelumnya): tanpa ini subtitle tampil s.d. 1,9 dtk
+ *    sebelum ucapannya (diuji dengan audio yang waktu ucapannya diketahui).
+ * $ends: rapikan juga akhir kata (minimal 80 ms, tidak melewati awal kata berikutnya).
+ */
+function whisper_snap_onsets(array $out, array $db, bool $ends = true): array
+{
+    if (count($db) >= 100 && $out) {
+        $sorted = $db;
+        sort($sorted);
+        $floor = $sorted[(int) (count($sorted) * 0.1)];
+        $peak = $sorted[(int) (count($sorted) * 0.95)];
+        if ($peak - $floor >= 12) {
+            $th = $floor + ($peak - $floor) * 0.25;
+            $onsets = [];
+            $low = 0;
+            foreach ($db as $i => $v) {
+                if ($v < $th) {
+                    $low++;
+                } else {
+                    if ($low >= 10) {
+                        $onsets[] = $i / 100;
+                    }
+                    $low = 0;
+                }
+            }
+            $k = 0;
+            foreach ($out as $i => $w) {
+                while ($k < count($onsets) && $onsets[$k] < $w[0] - 0.3) {
+                    $k++;
+                }
+                $o = $onsets[$k] ?? null;
+                if ($o !== null && $o <= $w[0] && $o > ($out[$i - 1][0] ?? -1) + 0.08) {
+                    $out[$i][0] = round($o, 3);
+                }
+            }
+            $quiet = function (float $t) use ($db, $th): bool {
+                for ($i = (int) round($t * 100), $j = $i + 15; $i < $j; $i++) {
+                    if (($db[$i] ?? -999) >= $th) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            // Rangkaian kata yang awalnya di hening (biasanya awal kalimat setelah jeda) dipindah bersama: kata pertama ke titik suara
+            // mulai, kata berikutnya dirapatkan merata sampai kata pertama yang memang sudah berada di bagian bersuara
+            $n = count($out);
+            for ($i = 0; $i < $n; $i++) {
+                if (!$quiet($out[$i][0])) {
+                    continue;
+                }
+                $o = null;
+                foreach ($onsets as $x) {
+                    if ($x > $out[$i][0] && $x < $out[$i][0] + 2.5) {
+                        $o = $x;
+                        break;
+                    }
+                }
+                if ($o === null) {
+                    continue;
+                }
+                $j = $i + 1;
+                while ($j < $n && $out[$j][0] < $o && $quiet($out[$j][0])) {
+                    $j++;
+                }
+                $s0 = $out[$i][0];
+                $anchor = $j < $n ? max($out[$j][0], $o + 0.08 * ($j - $i)) : $o + 0.25 * ($j - $i);
+                $span = max(0.001, ($j < $n ? $out[$j][0] : $out[$j - 1][0] + 0.25) - $s0);
+                for ($k = $i; $k < $j; $k++) {
+                    $out[$k][0] = round($o + ($out[$k][0] - $s0) * ($anchor - $o) / $span, 3);
+                }
+                if ($j < $n && $out[$j][0] < $anchor) {
+                    $out[$j][0] = round($anchor, 3);
+                }
+                $i = $j - 1;
+            }
+        }
+    }
+    if ($ends) {
+        for ($i = 0, $n = count($out); $i < $n; $i++) {
+            $next = $out[$i + 1][0] ?? INF;
+            $out[$i][1] = round(min($next, max($out[$i][0] + 0.08, $out[$i][1])), 3);
+        }
+    }
+    return $out;
+}
+
 /** Preset DTW whisper.cpp sesuai model yang dipakai; '' = model tidak dikenal (pakai cap waktu bawaan). */
 function whisper_dtw_preset(): string
 {
@@ -247,11 +338,31 @@ function whisper_dtw_lag(array $starts, array $db): float
 function whisper_apply_dtw(array $words, string $wav): array
 {
     $starts = array_values(array_filter(array_column($words, 3), fn($t) => $t !== null));
-    if (count($starts) < max(1, count($words) * 0.6)) {
-        return array_map(fn($w) => [$w[0], $w[1], $w[2]], $words); // DTW tidak tersedia: cap waktu bawaan
-    }
     $db = wav_energy_db($wav);
+    if (count($starts) < max(1, count($words) * 0.6)) {
+        // DTW tidak tersedia (mis. build whisper tanpa DTW): cap waktu bawaan, lalu tetap dikoreksi dengan energi audio
+        return whisper_snap_onsets(array_map(fn($w) => [$w[0], $w[1], $w[2]], $words), $db);
+    }
     $lag = whisper_dtw_lag($starts, $db);
+    // Porsi bagian [a, b] yang berisi suara keras (ucapan), untuk menilai loncatan DTW di bawah
+    $loud = null;
+    if (count($db) >= 100) {
+        $sorted = $db;
+        sort($sorted);
+        [$fl, $pk] = [$sorted[(int) (count($sorted) * 0.1)], $sorted[(int) (count($sorted) * 0.95)]];
+        $loud = $fl + max(6, ($pk - $fl) * 0.5);
+    }
+    $voicedPart = function (float $a, float $b) use ($db, $loud): float {
+        [$i0, $i1] = [max(0, (int) ($a * 100)), min(count($db), (int) ($b * 100))];
+        if ($loud === null || $i1 <= $i0) {
+            return 1.0;
+        }
+        $n = 0;
+        for ($i = $i0; $i < $i1; $i++) {
+            $n += $db[$i] >= $loud ? 1 : 0;
+        }
+        return $n / ($i1 - $i0);
+    };
     $shift = [];
     foreach ($words as $w) {
         if ($w[3] !== null) {
@@ -268,7 +379,10 @@ function whisper_apply_dtw(array $words, string $wav): array
         // DTW kadang "loncat" jauh (kata diselaraskan ke ucapan beberapa detik kemudian). Karena urutan dijaga, semua kata
         // sesudahnya ikut terdorong: subtitle kosong beberapa detik lalu kata-kata menumpuk. Meleset > 0,7 dtk dari cap waktu
         // Whisper (yang sudah digeser) = tidak bisa dipercaya, pakai cap waktu Whisper.
-        if ($w[1] - $w[0] >= 0.05 && abs($s - $base) > 0.7) { // kata berdurasi nol: cap waktu Whisper sendiri tidak bisa dipegang
+        // Kecuali loncatannya ke depan melewati HENING: itu jeda yang "dimakan" cap waktu Whisper (kata pertama setelah jeda panjang
+        // ditempel ke akhir kata sebelumnya), DTW yang benar. Diuji dengan audio yang waktu ucapannya diketahui: tanpa pengecualian
+        // ini kata setelah jeda 3 dtk tampil 1,3 dtk terlalu cepat.
+        if ($w[1] - $w[0] >= 0.05 && abs($s - $base) > 0.7 && !($s > $base && $voicedPart($base + 0.1, $s - 0.05) < 0.3)) {
             $s = $base;
         }
         if ($out) {
@@ -276,39 +390,7 @@ function whisper_apply_dtw(array $words, string $wav): array
         }
         $out[] = [round($s, 3), $w[1] + $mid, $w[2]];
     }
-    // Kata setelah jeda: awalnya dipasang tepat di titik suara mulai (setelah ≥100 ms hening), kalau titik itu ada sedikit sebelum
-    // perkiraan DTW dan sesudah kata sebelumnya mulai — kata pertama setelah jeda paling terasa kalau sorotannya meleset
-    if (count($db) >= 100) {
-        $sorted = $db;
-        sort($sorted);
-        $floor = $sorted[(int) (count($sorted) * 0.1)];
-        $peak = $sorted[(int) (count($sorted) * 0.95)];
-        if ($peak - $floor >= 12) {
-            $th = $floor + ($peak - $floor) * 0.25;
-            $onsets = [];
-            $low = 0;
-            foreach ($db as $i => $v) {
-                if ($v < $th) {
-                    $low++;
-                } else {
-                    if ($low >= 10) {
-                        $onsets[] = $i / 100;
-                    }
-                    $low = 0;
-                }
-            }
-            $k = 0;
-            foreach ($out as $i => $w) {
-                while ($k < count($onsets) && $onsets[$k] < $w[0] - 0.3) {
-                    $k++;
-                }
-                $o = $onsets[$k] ?? null;
-                if ($o !== null && $o <= $w[0] && $o > ($out[$i - 1][0] ?? -1) + 0.08) {
-                    $out[$i][0] = round($o, 3);
-                }
-            }
-        }
-    }
+    $out = whisper_snap_onsets($out, $db, false);
     // Akhir kata: ikut geseran, minimal 80 ms, tidak melewati awal kata berikutnya
     for ($i = 0; $i < $n; $i++) {
         $next = $out[$i + 1][0] ?? INF;
