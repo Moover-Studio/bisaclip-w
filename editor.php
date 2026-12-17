@@ -1679,6 +1679,17 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   /* Timeline kartu: jarak ke kartu di atasnya sama dengan jarak antarpanel (10 px) */
   #app .tlbar { padding: 0 14px 10px; margin-top: 10px !important; }
   .tl-tools { margin: 0 -14px 4px; padding: 4px 10px; }
+
+  /* ---------- Seleksi timeline: tanpa pilihan semua elemen tampil tenang; yang dipilih jelas (cincin putih + glow) ---------- */
+  .sc-media, .sc-text, .sc-fx, .sc-music, .sc-sfx, .sc-foot { transition: filter .12s, box-shadow .12s, opacity .12s; }
+  .sc-media:not(.on), .sc-text:not(.on), .sc-fx:not(.on), .sc-music:not(.on), .sc-sfx:not(.on), .sc-foot:not(.on) { filter: saturate(.6) brightness(.8); }
+  .sc-media:not(.on):hover, .sc-text:not(.on):hover, .sc-fx:not(.on):hover, .sc-music:not(.on):hover, .sc-sfx:not(.on):hover, .sc-foot:not(.on):hover { filter: saturate(.85) brightness(.95); }
+  .sc-media.on, .sc-text.on, .sc-fx.on, .sc-music.on, .sc-sfx.on, .sc-foot.on {
+    filter: none; opacity: 1; z-index: 6;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5), 0 6px 16px rgba(0, 0, 0, .55) !important; }
+  .sc-clip.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(91, 155, 255, .5), 0 6px 16px rgba(0, 0, 0, .5); }
+  .sc-tr.on, .sc-op.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5) !important; z-index: 6; }
+  .sc-lbl.on, :root .sc-lbl.on { color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(91, 155, 255, .5) !important; z-index: 6; }
 </style>
 </head>
 <body>

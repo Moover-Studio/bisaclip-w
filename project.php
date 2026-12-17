@@ -425,6 +425,14 @@ foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
   .rprog { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; }
   .rprog .bar { height: 5px; margin-top: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; } .rprog .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
   .rprog.err { color: #ff8a80; }
+
+  /* ---------- Seleksi timeline: tanpa pilihan semua elemen tampil tenang; yang dipilih jelas (cincin putih + glow) ---------- */
+  .it, .clip { transition: filter .12s, box-shadow .12s; }
+  .it:not(.on) { filter: saturate(.6) brightness(.8); }
+  .it:not(.on):hover { filter: saturate(.85) brightness(.95); }
+  .it.on { filter: none; z-index: 6; box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5), 0 6px 16px rgba(0, 0, 0, .55); }
+  .clip.on { z-index: 6; box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px rgba(91, 155, 255, .6), 0 6px 16px rgba(0, 0, 0, .55); }
+  .jn.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(91, 155, 255, .5); }
 </style>
 </head>
 <body>
