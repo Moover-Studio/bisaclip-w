@@ -2805,6 +2805,7 @@ function adoptEdit(d) {
   E.texts = E.texts || [];
   E.cuts = E.cuts || [];
   E.gaps = E.gaps || [];
+  snapOldCuts();
   // Musik tidak boleh lebih panjang dari file-nya (sisa lagu dari off)
   for (const m of E.music || []) if (m.dur > 0) m.e = round3(Math.max(m.s + 0.2, Math.min(m.e, m.s + m.dur - (m.off || 0))));
   E.effects = (E.effects || []).filter(fx => EFFECTS[fx.type]);
@@ -4857,6 +4858,28 @@ function cutTarget() {
   }
   return null;
 }
+// Titik potong video utama ditarik ke pergantian shot sumber terdekat (≤ CUT_SNAP dtk), supaya tidak ada sisa
+// beberapa frame shot sebelumnya di awal potongan berikutnya (posisi footage per potongan jadi meleset di ujungnya)
+const CUT_SNAP = 0.3;
+function shotSnap(time) {
+  let best = time, d = CUT_SNAP;
+  for (const sh of E.shots || []) { const v = Math.abs(sh.s - time); if (v < d) { d = v; best = round3(sh.s); } }
+  return best;
+}
+// Potongan lama yang meleset beberapa frame dari pergantian shot: dirapikan sekali saat clip dibuka
+// (batas bagian yang dihapus & keyframe posisi di titik itu ikut pindah)
+function snapOldCuts() {
+  if (!E.shots?.length || !E.cuts.length) return;
+  E.cuts = E.cuts.map(c => {
+    const n = shotSnap(c);
+    if (n === c || E.cuts.some(o => o !== c && Math.abs(o - n) < 0.05)) return c;
+    E.gaps = E.gaps.map(([p, q]) => [Math.abs(p - c) < 1e-3 ? n : p, Math.abs(q - c) < 1e-3 ? n : q]);
+    (E.pan || []).forEach(k => { if (Math.abs(k.t - c) < PAN_NEAR) k.t = n; });
+    return n;
+  }).sort((p, q) => p - q);
+  E.pan?.sort((p, q) => p.t - q.t);
+}
+
 function updateCutBtn() { const b = $('tool-cut'); if (b) b.disabled = !cutTarget(); }
 
 function cutAtPlayhead() {
@@ -4880,6 +4903,15 @@ function cutAtPlayhead() {
     arr.splice(sel.i + 1, 0, copy);
     sel = { type: kind, i: sel.i + 1 };
   } else {
+    const c = shotSnap(at);
+    if (c > E.trim[0] + 0.1 && c < E.trim[1] - 0.1 && !E.cuts.some(v => Math.abs(v - c) < 0.05)) {
+      E.cuts = [...E.cuts, c].sort((p, q) => p - q);
+      sel = { type: 'video', at: c + 0.001 };
+      changed();
+      select(sel);
+      if (c !== at) seek(c);
+      return toast('Dipotong di ' + fmtTs(c - E.base[0]) + (c !== at ? ' (pas di pergantian shot)' : ''));
+    }
     E.cuts = [...E.cuts, at].sort((p, q) => p - q);
     sel = { type: 'video', at: at + 0.001 };
   }
