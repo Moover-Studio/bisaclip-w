@@ -529,6 +529,8 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .sc-dim.r { border-radius: 0 8px 8px 0; }
   /* Video baru bernuansa biru (border, glow, handle trim) saat dipilih */
   /* Keyframe posisi footage (track Video): belah ketupat = hold, bulat = halus, abu-abu = kembali otomatis */
+  .pan-cuts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .pan-cut { display: inline-flex; gap: 2px; }
   .pan-kf { position: absolute; top: 80px; width: 11px; height: 11px; margin-left: -5.5px; transform: rotate(45deg); background: #FFD24A;
     border: 1.5px solid #14171d; border-radius: 2px; z-index: 7; cursor: ew-resize; pointer-events: auto; box-sizing: border-box; }
   .pan-kf.ease { border-radius: 50%; transform: none; }
@@ -3586,6 +3588,34 @@ function panPanelHtml() {
     ${E.pan.length ? `<div class="pan-acts"><button type="button" class="btn ghost sm" data-pan="prev" title="Keyframe sebelumnya">‹ Sebelumnya</button><button type="button" class="btn ghost sm" data-pan="next" title="Keyframe berikutnya">Berikutnya ›</button><button type="button" class="btn ghost sm danger" data-pan="clear">Hapus semua</button></div>` : ''}
   </div>`;
 }
+/* ---------- Titik potong video: gabungkan potongan lagi ---------- */
+const cutList = () => E.cuts.filter(c => c > E.trim[0] + 0.05 && c < E.trim[1] - 0.05);
+function cutsPanelHtml() {
+  const cs = cutList();
+  if (!cs.length) return '';
+  const tip = 'Video utama dipotong jadi beberapa bagian (tombol gunting). Gabungkan untuk menghilangkan titik potong; bagian yang dihapus harus dipulihkan dulu.';
+  const [a, b] = sel.type === 'video' ? segAt(sel.at) : [null, null];
+  const L = a !== null && cs.find(c => Math.abs(c - a) < 1e-3), R = b !== null && cs.find(c => Math.abs(c - b) < 1e-3);
+  return `<div class="p-sec"><h3><span>Potongan video<span class="tip" data-tip="${esc(tip)}">?</span></span><span class="muted small">${cs.length + 1} bagian</span></h3>
+    <div class="pan-cuts">${cs.map(c => `<span class="pan-cut"><button type="button" class="btn ghost sm" data-cutgo="${c}" title="Lompat ke titik potong">${ic('scissors')} ${fmtTs(c - E.base[0])}</button><button type="button" class="btn ghost sm danger" data-cutdel="${c}" title="Hilangkan titik potong ini (gabungkan bagian kiri & kanannya)">${ic('x')}</button></span>`).join('')}</div>
+    <div class="pan-acts">${L ? `<button type="button" class="btn ghost sm" data-cutdel="${L}">Gabung dengan sebelumnya</button>` : ''}${R ? `<button type="button" class="btn ghost sm" data-cutdel="${R}">Gabung dengan sesudahnya</button>` : ''}<button type="button" class="btn ghost sm danger" data-cutdel="all">Hilangkan semua potongan</button></div>
+  </div>`;
+}
+// Hapus titik potong (atau semua). Bagian yang dihapus (gap) di sisi potongan harus dipulihkan dulu, supaya tidak ada yang hilang diam-diam.
+function removeCut(c) {
+  const list = c === 'all' ? cutList() : [+c];
+  if (list.some(v => (E.gaps || []).some(([p, q]) => Math.abs(p - v) < 1e-3 || Math.abs(q - v) < 1e-3)))
+    return toast('Ada bagian video yang dihapus di samping titik potong ini. Pulihkan dulu (tombol ↺), lalu gabungkan.');
+  E.cuts = E.cuts.filter(v => !list.some(w => Math.abs(v - w) < 1e-3));
+  // Keyframe posisi penutup yang dibuat otomatis di titik potong tidak dibutuhkan lagi kalau sama dengan bagian sebelumnya
+  for (const v of list) {
+    const i = panKeyNear(v), k = E.pan[i], prev = E.pan[i - 1];
+    if (k && ((k.m === 'auto' && (!prev || prev.m === 'auto')) || (prev && k.m === 'hold' && prev.m !== 'auto' && Math.abs(prev.x - k.x) < 1e-3 && Math.abs(prev.y - k.y) < 1e-3 && prev.z === k.z))) E.pan.splice(i, 1);
+  }
+  changed();
+  select(sel.type === 'video' ? { type: 'video', at: sel.at } : sel);
+  toast(list.length > 1 ? `${list.length} titik potong dihilangkan` : 'Titik potong dihilangkan');
+}
 function panSelect(i) { if (E.pan[i]) { seek(E.pan[i].t); select({ type: 'pan', i }); } else select({ type: 'clip' }); }
 function bindPan() {
   const cvEl = $('cv');
@@ -3639,6 +3669,8 @@ function bindPan() {
   }, { passive: false });
   const P = $('props');
   P.addEventListener('click', e => {
+    const cb = e.target.closest('[data-cutdel], [data-cutgo]');
+    if (cb && E) { if (cb.dataset.cutgo) { seek(+cb.dataset.cutgo); return select({ type: 'video', at: +cb.dataset.cutgo + 0.001 }); } return removeCut(cb.dataset.cutdel); }
     const b = e.target.closest('[data-pan], [data-panm]');
     if (!b || !E) return;
     const act = b.dataset.pan, i = panCur(), time = frameTime();
@@ -7756,6 +7788,7 @@ function renderPropsBody() {
     <div class="p-sec">
       <h3><span>Ikuti pembicara<span class="tip" data-tip="Kamera otomatis mengikuti wajah orang yang sedang bicara. Mati: video memakai bagian tengah, kamera tidak bergerak.">?</span></span><label class="switch"><input type="checkbox" id="follow-on" aria-label="Ikuti pembicara" ${E.follow ? 'checked' : ''}></label></h3>
     </div>
+    ${cutsPanelHtml()}
     ${E.frame.ratio === 'split' ? '' : panPanelHtml()}
     <div class="p-sec">
       <h3><span>Auto split<span class="tip" data-tip="${esc('Layar otomatis terbelah di momen obrolan antar 2–3 narasumber yang tampil bersama (2 orang = 2 layar, 3 orang = 3 layar).' + (autoSplitOn() ? ' ' + splitInfo().replace(/<[^>]+>/g, '') : ''))}">?</span></span><label class="switch" ${(E.frame.ratio || 'full') === 'full' ? '' : 'title="Hanya untuk layout Full"'}><input type="checkbox" id="autosplit-on" aria-label="Auto split" ${autoSplitOn() ? 'checked' : ''} ${(E.frame.ratio || 'full') === 'full' ? '' : 'disabled'}></label></h3>
