@@ -389,6 +389,38 @@ function repliz_room_key(array $a): string
     return preg_replace('/[^a-z0-9]+/', '', mb_strtolower((string) ($a['name'] ?: $a['username']))) ?: (string) $a['id'];
 }
 
+/**
+ * Item otomatis room akun (clip berjadwal Repliz / postingan dari Repliz) yang disembunyikan lewat "Hapus dari daftar":
+ * kunci room => [proyek|iid atau r|grup => true]. Tautan manual dari editor tetap tampil.
+ */
+const ACCOUNT_HIDDEN = STORAGE_DIR . '/account_hidden.json';
+
+function account_hidden(): array
+{
+    $h = json_decode((string) @file_get_contents(ACCOUNT_HIDDEN), true);
+    return is_array($h) ? $h : [];
+}
+
+function account_hide(string $g, array $keys): void
+{
+    $fp = fopen(ACCOUNT_HIDDEN, 'c+');
+    if (!$fp) {
+        return;
+    }
+    flock($fp, LOCK_EX);
+    $h = json_decode((string) stream_get_contents($fp), true);
+    $h = is_array($h) ? $h : [];
+    foreach ($keys as $k) {
+        $h[$g][$k] = true;
+    }
+    ftruncate($fp, 0);
+    rewind($fp);
+    fwrite($fp, json_encode($h, JSON_UNESCAPED_SLASHES));
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    @chmod(ACCOUNT_HIDDEN, 0666);
+}
+
 /** Room akun dari daftar akun Repliz: kunci => [akun...]. */
 function repliz_rooms(array $accs): array
 {
@@ -2215,7 +2247,8 @@ switch ($action) {
             $accs = [];
         }
         $n = account_links_remove($g, $keys, array_combine(array_column($accs, 'id'), array_map('repliz_room_key', $accs)) ?: []);
-        respond(['ok' => true, 'removed' => $n]);
+        account_hide($g, $keys);   // item otomatis (jadwal Repliz) tidak muncul lagi di room ini
+        respond(['ok' => true, 'removed' => max($n, count($keys))]);
 
     case 'account_rooms':
     case 'account_room':
@@ -2229,11 +2262,62 @@ switch ($action) {
         }
         $groups = repliz_rooms($accs);
         $links = account_links(array_combine(array_column($accs, 'id'), array_map('repliz_room_key', $accs)) ?: []);
-        $rows = function (string $key, array $members) use ($links, $tickets) {
+        // Isi otomatis: postingan di Repliz (tayang / gagal / antri, dari laptop mana pun atau dasbor Repliz), di-cache 1–5 menit
+        try {
+            $remote = $accs ? array_merge(repliz_remote_pending(), repliz_schedule_done()) : [];
+        } catch (Throwable) {
+            $remote = [];
+        }
+        $hidden = account_hidden();
+        $remBySid = [];
+        foreach ($remote as $r) {
+            $remBySid[(string) ($r[2] ?? '')] = $r;
+        }
+        $projCache = [];
+        $rows = function (string $key, array $members) use ($links, $tickets, $remote, $remBySid, $hidden, &$projCache) {
             $out = [];
-            foreach ($links[$key] ?? [] as $r) {
+            $mem = array_flip(array_column($members, 'id'));
+            $hid = $hidden[$key] ?? [];
+            $set = $links[$key] ?? [];
+            // Clip BisaClip yang punya jadwal Repliz di akun room ini otomatis masuk, walau belum ditautkan di editor
+            $ours = [];
+            foreach ($tickets as $t) {
+                if (!isset($mem[$t['account']['id'] ?? '']) || !valid_job_id((string) ($t['project'] ?? ''))) {
+                    continue;
+                }
+                $k = $t['project'] . '|' . $t['item'];
+                if (isset($set[$k])) {
+                    $ours[(string) ($t['schedule_id'] ?? '')] = true;   // sudah tampil lewat tautan editor (walau clip-nya sudah dihapus)
+                }
+                $p = $projCache[$t['project']] ??= (read_project((string) $t['project']) ?: []);
+                $it = null;
+                foreach ($p['items'] ?? [] as $x) {
+                    if (($x['iid'] ?? '') === $t['item']) { $it = $x; break; }
+                }
+                if (!$it) {
+                    continue;   // clip sudah dihapus: postingannya tetap tampil dari data Repliz di bawah
+                }
+                $ours[(string) ($t['schedule_id'] ?? '')] = true;
+                if (!isset($set[$k]) && !isset($hid[$k])) {
+                    $set[$k] = ['t' => (int) $t['at'], 'job' => (string) $t['job'], 'project' => (string) $t['project'], 'iid' => (string) $t['item'],
+                        'title' => (string) ($it['title'] ?? $t['title'] ?? ''), 'room' => (string) ($p['video']['title'] ?? ''),
+                        'aid' => (string) ($p['analysis_id'] ?? ''), 'start' => (float) $it['start'], 'end' => (float) $it['end'], 'auto' => true];
+                } elseif (isset($set[$k]) && !empty($set[$k]['auto']) && (int) $t['at'] > $set[$k]['t']) {
+                    $set[$k]['t'] = (int) $t['at'];
+                }
+            }
+            foreach ($set as $r) {
                 $job = valid_job_id($r['job']) ? read_job($r['job']) : null;
                 $plats = [];
+                // Thumbnail & video dari postingan Repliz-nya: dipakai kalau file clip di laptop ini sudah terhapus
+                $rthumb = $rmedia = '';
+                foreach ($tickets as $t) {
+                    if (isset($mem[$t['account']['id'] ?? '']) && ($t['project'] ?? '') === $r['project'] && ($t['item'] ?? '') === $r['iid']
+                        && ($rr = $remBySid[(string) ($t['schedule_id'] ?? '')] ?? null)) {
+                        $rthumb = $rthumb ?: (preg_match('#^https://#', (string) ($rr[5] ?? '')) ? (string) $rr[5] : '');
+                        $rmedia = $rmedia ?: (preg_match('#^https://#', (string) ($rr[6] ?? '')) ? (string) $rr[6] : '');
+                    }
+                }
                 foreach ($members as $a) {
                     [$sst, $sat] = account_clip_schedule($tickets, $a['id'], $r);
                     if ($sst !== '') {
@@ -2244,8 +2328,51 @@ switch ($action) {
                     'aid' => $r['aid'], 'start' => $r['start'], 'end' => $r['end'], 't' => $r['t'],
                     'status' => $job['status'] ?? 'gone', 'progress' => (float) ($job['progress'] ?? 0),
                     'file' => ($job['status'] ?? '') === 'done' && !empty($job['file']) && is_file(DOWNLOAD_DIR . '/' . basename($job['file'])) ? $job['file'] : '',
-                    'platforms' => $plats, 'own' => !empty($job['own'])];
+                    'platforms' => $plats, 'own' => !empty($job['own']), 'auto' => !empty($r['auto']), 'thumb' => $rthumb, 'media' => $rmedia];
             }
+            // Postingan Repliz yang bukan dari BisaClip (dasbor Repliz / laptop tim lain). Video sama di beberapa platform room ini
+            // (caption sama) digabung jadi satu kotak.
+            $rem = [];
+            $seen = [];
+            foreach ($remote as $r) {
+                [$ts, $acc, $sid, $st, $txt, $thumb, $media, $purl, $aname, $atype] = $r + [0, '', '', '', '', '', '', '', '', ''];
+                if (!$sid || isset($seen[$sid]) || !isset($mem[$acc]) || isset($ours[$sid])) {
+                    continue;
+                }
+                $seen[$sid] = true;
+                $txt = trim((string) $txt);
+                $gid = substr(md5($txt !== '' ? $txt : $sid), 0, 16);
+                if (isset($hid["r|$gid"])) {
+                    continue;
+                }
+                $a = $members[array_search($acc, array_column($members, 'id'), true)];
+                $sch = ['success' => 'posted', 'error' => 'error', 'process' => 'process'][$st] ?? 'scheduled';
+                $c = &$rem[$gid];
+                $c ??= ['project' => 'r', 'iid' => $gid, 'job' => '', 'title' => (strtok($txt, "\n") ?: 'Postingan Repliz'), 'room' => 'Diposting lewat Repliz',
+                    'aid' => '', 'start' => 0, 'end' => 0, 't' => (int) $ts, 'status' => 'done', 'progress' => 100, 'file' => '',
+                    'platforms' => [], 'own' => false, 'remote' => true, 'thumb' => '', 'media' => '', 'caption' => mb_substr($txt, 0, 400)];
+                $c['t'] = max($c['t'], (int) $ts);
+                $c['thumb'] = $c['thumb'] ?: (preg_match('#^https://#', $thumb) ? $thumb : '');
+                $c['media'] = $c['media'] ?: (preg_match('#^https://#', $media) ? $media : '');
+                $c['platforms'][] = ['acc' => $acc, 'type' => $a['type'] ?: $atype, 'name' => $a['name'] ?: ($a['username'] ?: $aname), 'schedule' => $sch,
+                    'schedule_at' => (int) $ts, 'url' => preg_match('#^https://#', $purl) ? $purl : ''];
+                unset($c);
+            }
+            // Judul sama persis dengan clip di room ini (mis. dijadwalkan ulang dari laptop lain): digabung ke kotak clip itu
+            $byTitle = [];
+            foreach ($out as $i => $c) {
+                $byTitle[mb_strtolower(trim($c['title']))] ??= $i;
+            }
+            foreach ($rem as $gid => $c) {
+                $i = $byTitle[mb_strtolower(trim($c['title']))] ?? null;
+                if ($i !== null) {
+                    array_push($out[$i]['platforms'], ...$c['platforms']);
+                    $out[$i]['thumb'] = $out[$i]['thumb'] ?: $c['thumb'];
+                    $out[$i]['media'] = $out[$i]['media'] ?: $c['media'];
+                    unset($rem[$gid]);
+                }
+            }
+            array_push($out, ...array_values($rem));
             usort($out, fn($a, $b) => $b['t'] <=> $a['t']);
             return $out;
         };
