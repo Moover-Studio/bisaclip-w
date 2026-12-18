@@ -1482,9 +1482,28 @@ function run_clip(string $id, array $job, string $cancelFlag): void
         if ($pan || (($layout === 'speaker' || $layout === 'split') && $segments)) {
             // Cut kamera presisi frame dari video yang dirender (anti kedip saat kamera sumber pindah)
             $camCuts = $edit ? edit_cut_times($edit) : null;
-            if ($camCuts && $layout === 'speaker') {
+            if ($camCuts && ($layout === 'speaker' || $pan)) {
                 update_job($id, ['stage' => 'Menyelaraskan pergantian kamera…']);
+                $shotTimes = $camCuts;
                 $camCuts = exact_cuts($video, $start, $dur, $camCuts, $cancelFlag);
+                // Keyframe posisi yang dipasang di pergantian shot (waktu analisis) ikut ke frame pergantian yang sebenarnya,
+                // supaya tidak ada 1–2 frame posisi lama di awal / akhir potongan
+                foreach ($pan as &$pk) {
+                    if (!array_filter($shotTimes, fn($st) => abs($pk['t'] - $st) < 0.05)) {
+                        continue;
+                    }
+                    $best = null;
+                    foreach ($camCuts as $ec) {
+                        if (abs($ec - $pk['t']) <= 0.3 && ($best === null || abs($ec - $pk['t']) < abs($best - $pk['t']))) {
+                            $best = (float) $ec;
+                        }
+                    }
+                    if ($best !== null && $pk['t'] > 0) {
+                        $pk['t'] = max(0.0, $best);
+                    }
+                }
+                unset($pk);
+                usort($pan, fn($a, $b) => $a['t'] <=> $b['t']);
             }
             $graph = ($layout === 'split'
                 ? split_graph($segments, (int) $video['width'], (int) $video['height'], $vi, $dur, $edit ? split_top($edit) : 960)
