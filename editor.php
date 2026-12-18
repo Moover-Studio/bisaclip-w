@@ -4828,11 +4828,13 @@ function videoSegments() {
 const segAt = time => videoSegments().find(([a, b]) => time >= a && time < b) || videoSegments().at(-1);
 const gapAt = time => (E.gaps || []).find(([a, b]) => time >= a && time < b - 0.01) || null;
 
+// Tombol + untuk menyisipkan footage di sambungan potongan video: disembunyikan dulu (belum dibutuhkan)
+const MID_INSERT = false;
 function videoMarks() {
   const cuts = E.cuts.filter(c => c > E.trim[0] && c < E.trim[1]).map(c => `<span class="sc-cut" style="left:${x(c)}px"></span>`).join('');
   // Bagian terhapus tidak tampil (timeline merapat); di sambungannya ada penanda kecil untuk memulihkan
   const gaps = baseGaps().map(([a, b]) => `<button type="button" class="sc-gapj" data-gapj="${a}" style="left:${x(a)}px" title="Bagian ${fmtTs(b - a)} dihapus di sini · klik untuk memulihkan">↺</button>`).join('')
-    + midPoints().map(at => `<button type="button" class="sc-midadd${midInsertAt === at ? ' on' : ''}" data-midadd="${at}" style="left:${x(at) - (midF().filter(f => Math.abs(f.at - at) <= 1e-6).reduce((a, f) => a + f.dur, 0)) * pps}px" title="Selipkan footage / gambar di sambungan ini">${ic('plus')}</button>`).join('');
+    + (!MID_INSERT ? [] : midPoints()).map(at => `<button type="button" class="sc-midadd${midInsertAt === at ? ' on' : ''}" data-midadd="${at}" style="left:${x(at) - (midF().filter(f => Math.abs(f.at - at) <= 1e-6).reduce((a, f) => a + f.dur, 0)) * pps}px" title="Selipkan footage / gambar di sambungan ini">${ic('plus')}</button>`).join('');
   let seg = '';
   if (sel.type === 'video') { const [a, b] = segAt(sel.at); seg = `<span class="sc-seg" style="left:${x(a)}px;width:${x(b) - x(a)}px"></span>`; }
   return gaps + cuts + seg;
