@@ -679,9 +679,108 @@ function camera_expr(array $keys, int $axis, float $t0): string
     return $e;
 }
 
-function speaker_graph(array $segs, int $W, int $H, int $vi, float $dur, float $aspect = 9 / 16, int $outH = 1920, ?array $cuts = null, ?int $outY = null): string
+/** Posisi kamera (x atau y, px) pada waktu t dari key run — sama persis dengan camera_expr(). */
+function camera_pos(array $keys, int $axis, float $t): float
 {
-    $runs = camera_runs($segs, $cuts, $W, $H, $aspect);
+    $v = (float) $keys[0][$axis];
+    for ($k = 1; $k < count($keys); $k++) {
+        $d = $keys[$k][$axis] - $keys[$k - 1][$axis];
+        if (abs($d) < 0.5) {
+            continue;
+        }
+        if (!empty($keys[$k][3])) {
+            $v += $t >= $keys[$k][0] ? $d : 0;
+            continue;
+        }
+        $p = max(0, min(1, ($t - $keys[$k][0]) / ($keys[$k][5] ?? CAM_PAN)));
+        $v += $d * (!empty($keys[$k][6]) ? $p : $p * $p * $p * ($p * (6 * $p - 15) + 10));
+    }
+    return $v;
+}
+
+/**
+ * Gabungkan kamera otomatis ($auto = run dari camera_runs, kosong = crop tengah diam) dengan keyframe posisi manual dari editor
+ * ($pan = edit_pan_relative). Sebelum keyframe pertama & setelah keyframe "auto": kamera otomatis. Keyframe hold = langsung
+ * pindah (seperti cut), ease = bergeser halus dari keyframe sebelumnya sepanjang jarak antar keyframe (zoom sama; zoom beda = hold).
+ * Ukuran crop = crop tengah setinggi video dibagi zoom. Sama dengan panAt() di editor.
+ */
+function pan_runs(array $auto, array $pan, int $W, int $H, float $aspect, float $dur): array
+{
+    $bch = $H;
+    $bcw = $H * $aspect;
+    if ($bcw > $W) {
+        $bcw = $W;
+        $bch = min($H, $W / $aspect);
+    }
+    if (!$auto) {
+        $cw = (int) (floor($bcw / 2) * 2);
+        $ch = (int) (floor($bch / 2) * 2);
+        $auto = [['start' => 0, 'end' => $dur + 1, 'cw' => $cw, 'ch' => $ch, 'keys' => [[0, round(($W - $cw) / 2, 1), round(($H - $ch) / 2, 1), false, false, CAM_PAN]]]];
+    }
+    $n = count($auto);
+    $endT = $dur + 1;
+    // Rentang waktu: [awal, akhir, keyframe | null = otomatis]
+    $iv = [];
+    $prevT = 0.0;
+    $prevK = null;
+    foreach ($pan as $k) {
+        if ($k['t'] > $prevT + 0.001) {
+            $iv[] = [$prevT, (float) $k['t'], $prevK];
+        }
+        $prevT = (float) $k['t'];
+        $prevK = $k['m'] === 'auto' ? null : $k;
+    }
+    $iv[] = [$prevT, $endT, $prevK];
+    $runs = [];
+    $last = null;   // keyframe manual run terakhir
+    foreach ($iv as [$a, $b, $k]) {
+        if ($k === null) {
+            foreach ($auto as $i => $r) {
+                $ra = $i === 0 ? 0 : (float) $r['start'];
+                $rb = $i === $n - 1 ? $endT : (float) $r['end'];
+                $s = max($a, $ra);
+                $e = min($b, $rb);
+                if ($e - $s < 0.001) {
+                    continue;
+                }
+                $keys = [[$s, round(camera_pos($r['keys'], 1, $s), 1), round(camera_pos($r['keys'], 2, $s), 1), false, false, CAM_PAN]];
+                foreach ($r['keys'] as $kv) {
+                    if ($kv[0] > $s && $kv[0] < $e) {
+                        $keys[] = $kv;
+                    }
+                }
+                $runs[] = ['start' => $s, 'end' => $e, 'cw' => $r['cw'], 'ch' => $r['ch'], 'keys' => $keys];
+            }
+            $last = null;
+            continue;
+        }
+        $cw = (int) (floor($bcw / $k['z'] / 2) * 2);
+        $ch = (int) (floor($bch / $k['z'] / 2) * 2);
+        $x = round(max(0, min($W - $cw, $k['x'] * $W - $cw / 2)), 1);
+        $y = round(max(0, min($H - $ch, $k['y'] * $H - $ch / 2)), 1);
+        $prev = $runs ? $runs[count($runs) - 1] : null;
+        $same = $last !== null && $prev && $prev['cw'] === $cw && $prev['ch'] === $ch;
+        if ($same && $k['m'] === 'ease') {
+            // Geser halus dari keyframe sebelumnya ke keyframe ini selama jarak keduanya
+            $runs[count($runs) - 1]['keys'][] = [(float) $last['t'], $x, $y, false, false, max(0.05, $a - $last['t'])];
+            $runs[count($runs) - 1]['end'] = $b;
+        } elseif ($same) {
+            $runs[count($runs) - 1]['keys'][] = [$a, $x, $y, true, false, CAM_PAN];   // hold: langsung pindah
+            $runs[count($runs) - 1]['end'] = $b;
+        } else {
+            $runs[] = ['start' => $a, 'end' => $b, 'cw' => $cw, 'ch' => $ch, 'keys' => [[$a, $x, $y, false, false, CAM_PAN]]];
+        }
+        $last = $k;
+    }
+    return $runs;
+}
+
+function speaker_graph(array $segs, int $W, int $H, int $vi, float $dur, float $aspect = 9 / 16, int $outH = 1920, ?array $cuts = null, ?int $outY = null, array $pan = []): string
+{
+    $runs = $segs ? camera_runs($segs, $cuts, $W, $H, $aspect) : [];
+    if ($pan) {
+        $runs = pan_runs($runs, $pan, $W, $H, $aspect, $dur);
+    }
     $n = count($runs);
     $fmt = fn($t) => number_format(max(0, $t), 4, '.', '');   // 4 desimal: batas run tepat di frame pergantian shot
     $parts = ["[$vi:v]split=$n" . implode('', array_map(fn($i) => "[s$i]", range(0, $n - 1)))];
@@ -1378,7 +1477,9 @@ function run_clip(string $id, array $job, string $cancelFlag): void
         $darkPng = $edit && $vertical ? frame_dark($edit) : null;
         $masked = fn(string $from) => !$darkPng ? $masked1($from)
             : str_replace('[fmo]', '[fmd]', $masked1($from)) . "movie=" . ff_path($darkPng) . ",format=rgba[fdk];\n[fmd][fdk]overlay=0:0:format=auto[fmo];\n";
-        if (($layout === 'speaker' || $layout === 'split') && $segments) {
+        // Posisi manual footage utama dari editor (keyframe): jalur kamera, juga untuk crop tengah / tanpa data wajah
+        $pan = $edit && in_array($layout, ['speaker', 'crop_center'], true) ? edit_pan_relative($edit) : [];
+        if ($pan || (($layout === 'speaker' || $layout === 'split') && $segments)) {
             // Cut kamera presisi frame dari video yang dirender (anti kedip saat kamera sumber pindah)
             $camCuts = $edit ? edit_cut_times($edit) : null;
             if ($camCuts && $layout === 'speaker') {
@@ -1387,7 +1488,7 @@ function run_clip(string $id, array $job, string $cancelFlag): void
             }
             $graph = ($layout === 'split'
                 ? split_graph($segments, (int) $video['width'], (int) $video['height'], $vi, $dur, $edit ? split_top($edit) : 960)
-                : speaker_graph($segments, (int) $video['width'], (int) $video['height'], $vi, $dur, $fAspect, $fH, $camCuts, $fY0))
+                : speaker_graph($layout === 'speaker' ? (array) $segments : [], (int) $video['width'], (int) $video['height'], $vi, $dur, $fAspect, $fH, $camCuts, $fY0, $pan))
                 . ";\n[cv]unsharp=5:5:0.5[cv0]";
             $graph .= $overlay ? ";\n" . overlay_graph($edit, 'cv0', 'co', false) : '';
             $graph .= ";\n" . $masked($overlay ? 'co' : 'cv0') . $finish('fmo');

@@ -1548,6 +1548,7 @@ function sanitize_edit(array $in, array $current): array
     $edit['subtitles'] = !empty($in['subtitles']);
     $edit['volume'] = (int) $num($in['volume'] ?? 100, 0, 200); // volume audio clip, persen
     $edit['volKf'] = kf_sanitize($in['volKf'] ?? [], $p0, $p1, 200); // keyframe volume audio clip (kosong = volume tetap)
+    $edit['pan'] = pan_sanitize($in['pan'] ?? ($current['pan'] ?? []), $p0, $p1); // posisi manual footage utama (keyframe)
 
     $st = $in['style'] ?? [];
     $hex = fn($v, $d) => preg_match('/^#[0-9A-Fa-f]{6}$/', (string) $v) ? strtoupper($v) : $d;
@@ -3020,6 +3021,50 @@ function edit_cut_times(array $edit): ?array
     }
     $t0 = (float) $edit['trim'][0];
     return array_values(array_map(fn($s) => round($s['s'] - $t0, 3), $edit['shots']));
+}
+
+/**
+ * Keyframe posisi manual footage utama (editor: seret video di layar). t = detik sumber, x / y = titik tengah area yang tampil
+ * (pecahan lebar / tinggi video sumber), z = zoom (1 = setinggi video), m = hold (langsung pindah) | ease (bergeser halus dari
+ * keyframe sebelumnya) | auto (kembali ke kamera otomatis). Satu keyframe per waktu, urut waktu.
+ */
+const PAN_ZMAX = 4;
+const PAN_MODES = ['hold', 'ease', 'auto'];
+
+function pan_sanitize($list, float $p0, float $p1): array
+{
+    $out = [];
+    foreach (array_slice((array) $list, 0, 200) as $k) {
+        if (!is_array($k) || !is_numeric($k['t'] ?? null)) {
+            continue;
+        }
+        $f = fn($v, $d, $lo, $hi) => round(max($lo, min($hi, is_numeric($v) ? (float) $v : $d)), 4);
+        $out[(string) round((float) $k['t'], 3)] = ['t' => round(max($p0, min($p1, (float) $k['t'])), 3),
+            'x' => $f($k['x'] ?? null, 0.5, 0, 1), 'y' => $f($k['y'] ?? null, 0.5, 0, 1), 'z' => $f($k['z'] ?? null, 1, 1, PAN_ZMAX),
+            'm' => in_array($k['m'] ?? '', PAN_MODES, true) ? $k['m'] : 'hold'];
+    }
+    $out = array_values($out);
+    usort($out, fn($a, $b) => $a['t'] <=> $b['t']);
+    return $out;
+}
+
+/** Keyframe posisi dengan waktu relatif awal clip; keyframe terakhir sebelum awal clip berlaku mulai detik 0. */
+function edit_pan_relative(array $edit): array
+{
+    [$t0, $t1] = $edit['trim'];
+    $out = [];
+    $before = null;
+    foreach ((array) ($edit['pan'] ?? []) as $k) {
+        if ($k['t'] <= $t0 + 0.001) {
+            $before = $k;
+        } elseif ($k['t'] < $t1) {
+            $out[] = ['t' => round($k['t'] - $t0, 3)] + $k;
+        }
+    }
+    if ($before) {
+        array_unshift($out, ['t' => 0.0] + $before);
+    }
+    return $out;
 }
 
 function edit_segments_relative(array $edit): array

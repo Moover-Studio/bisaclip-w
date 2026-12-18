@@ -528,6 +528,16 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .sc-dim.l { border-radius: 8px 0 0 8px; }
   .sc-dim.r { border-radius: 0 8px 8px 0; }
   /* Video baru bernuansa biru (border, glow, handle trim) saat dipilih */
+  /* Keyframe posisi footage (track Video): belah ketupat = hold, bulat = halus, abu-abu = kembali otomatis */
+  .pan-kf { position: absolute; top: 80px; width: 11px; height: 11px; margin-left: -5.5px; transform: rotate(45deg); background: #FFD24A;
+    border: 1.5px solid #14171d; border-radius: 2px; z-index: 7; cursor: ew-resize; pointer-events: auto; box-sizing: border-box; }
+  .pan-kf.ease { border-radius: 50%; transform: none; }
+  .pan-kf.auto { background: #9AA3B2; }
+  .pan-kf.on { box-shadow: 0 0 0 2px #3D86F5, 0 0 0 5px rgba(30, 112, 240, .26); }
+  .pan-kf.off { opacity: .35; }
+  .sc-inner.l-video .pan-kf { pointer-events: none; }
+  .pan-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .pan-modes { margin-bottom: 4px; }
   .sc-clip { position: absolute; top: 106px; height: 36px; border-radius: 8px; border: 2px solid transparent; pointer-events: none; }
   /* Handle trim selalu ada: monokrom saat video belum dipilih, biru saat dipilih */
   .sc-clip .handle { pointer-events: auto; background: linear-gradient(180deg, #24467e, #1a3463);
@@ -2785,6 +2795,7 @@ function adoptEdit(d) {
   E.volume = E.volume ?? 100;
   // Fitur keyframe volume dihapus: keyframe lama dibuang, volume kembali ke nilai tetap clip / musik
   E.volKf = [];
+  E.pan = Array.isArray(E.pan) ? E.pan : [];   // keyframe posisi manual footage utama
   (E.music || []).forEach(m => delete m.kf); // E.music baru dilengkapi di bawah
   E.opening = E.opening && OPENINGS[E.opening.type] ? E.opening : null;
   itCfg = itFrame = null; // menu Intro mulai dari pengaturan clip ini
@@ -3007,6 +3018,7 @@ function buildUI() {
   bindTextDrag($('sub'), 'line');
   bindTextDrag($('hook'), 'hook');
   bindMediaDrag();
+  bindPan();
   bindTextLayer();
   // Tarik titik sudut kotak seleksi untuk mengubah ukuran (media & grafik: lebar; teks, hook, subtitle: ukuran huruf)
   $('selbox').addEventListener('pointerdown', e => {
@@ -3483,6 +3495,155 @@ function splitPair(time) {
   return p ? p.pp : null;
 }
 
+/* ---------- Posisi manual footage utama (keyframe; seperti hold keyframe After Effects) ----------
+   E.pan = [{t, x, y, z, m}]: t = detik sumber, x / y = titik tengah area yang tampil (pecahan video sumber), z = zoom (1 = setinggi
+   video), m = hold (langsung pindah) | ease (bergeser halus dari keyframe sebelumnya) | auto (kembali ke kamera otomatis).
+   Sebelum keyframe pertama: kamera otomatis. Sama dengan pan_runs() di clip.php. Tidak berlaku saat split screen. */
+const PAN_ZMAX = 4, PAN_NEAR = 0.04;
+const PAN_MODES = [['hold', 'Hold', 'Langsung pindah ke posisi ini tanpa gerakan (seperti hold keyframe)'],
+  ['ease', 'Halus', 'Bergeser halus dari keyframe sebelumnya sampai keyframe ini (zoom harus sama)'], ['auto', 'Otomatis', 'Mulai detik ini kembali ke kamera otomatis']];
+const panOn = () => E.layout !== 'gaming' && E.frame.ratio !== 'split' && !splitOn();
+const panAspect = () => frameGeom(1080, 1920).a;
+// Area crop (pecahan) keyframe k: crop tengah setinggi video dibagi zoom, berpusat di (x, y), tidak keluar video
+function panRect(k, a) {
+  const W = E.src.w, H = E.src.h;
+  let bch = H, bcw = H * a;
+  if (bcw > W) { bcw = W; bch = Math.min(H, W / a); }
+  const cw = Math.floor(bcw / k.z / 2) * 2, ch = Math.floor(bch / k.z / 2) * 2;
+  return [Math.max(0, Math.min(W - cw, k.x * W - cw / 2)) / W, Math.max(0, Math.min(H - ch, k.y * H - ch / 2)) / H, cw / W, ch / H];
+}
+const panBaseH = a => { const W = E.src.w, H = E.src.h; return H * a > W ? Math.min(H, W / a) / H : 1; };
+function panIdx(time) { let i = -1; (E.pan || []).forEach((k, j) => { if (k.t <= time + 1e-6) i = j; }); return i; }
+function panAt(time, a) {
+  if (!E.pan?.length || !panOn()) return null;
+  const i = panIdx(time), k = E.pan[i];
+  if (!k || k.m === 'auto') return null;
+  const r = panRect(k, a), n = E.pan[i + 1];
+  if (n && n.m === 'ease' && n.z === k.z) {
+    const p = Math.max(0, Math.min(1, (time - k.t) / Math.max(0.05, n.t - k.t))), q = p * p * p * (p * (6 * p - 15) + 10), r2 = panRect(n, a);
+    return [r[0] + (r2[0] - r[0]) * q, r[1] + (r2[1] - r[1]) * q, r[2], r[3]];
+  }
+  return r;
+}
+// Area video yang tampil di waktu ini: keyframe manual → kamera otomatis → crop tengah
+const mainRect = (time, a) => panAt(time, a) || (E.layout === 'speaker' && E.follow && camAt(time, a)) || speakerCrop(null, E.src.w, E.src.h, a);
+const panKeyNear = time => (E.pan || []).findIndex(k => Math.abs(k.t - time) < PAN_NEAR);
+// Keyframe di waktu ini (dibuat dari tampilan saat ini kalau belum ada), lalu diubah dengan patch. Mengembalikan indeksnya.
+function panSet(time, patch = {}) {
+  let i = panKeyNear(time);
+  if (i < 0) {
+    const a = panAspect(), r = mainRect(time, a);
+    const k = { t: round3(time), x: r[0] + r[2] / 2, y: r[1] + r[3] / 2, z: Math.round(Math.max(1, Math.min(PAN_ZMAX, panBaseH(a) / r[3])) * 1000) / 1000, m: 'hold' };
+    if (k.z < 1.05) k.z = 1;   // zoom tipis bawaan kamera otomatis: anggap 100%
+    E.pan.push(k);
+    E.pan.sort((p, q) => p.t - q.t);
+    i = E.pan.indexOf(k);
+  }
+  Object.assign(E.pan[i], patch);
+  return i;
+}
+// Keyframe yang sedang diatur: yang dipilih di timeline, atau yang tepat di playhead
+const panCur = () => sel.type === 'pan' && E.pan[sel.i] ? sel.i : panKeyNear(frameTime());
+function panMarksHtml() {
+  if (!E.pan?.length) return '';
+  const tip = { hold: 'Hold: langsung pindah', ease: 'Halus: bergeser dari keyframe sebelumnya', auto: 'Kembali ke kamera otomatis' };
+  return E.pan.map((k, i) => k.t < E.base[0] || k.t > E.base[1] ? '' : `<span class="pan-kf ${k.m}${sel.type === 'pan' && sel.i === i ? ' on' : ''}${panOn() ? '' : ' off'}" data-pk="${i}"
+    style="left:${x(k.t)}px" title="Posisi footage · ${fmtTs(k.t - E.base[0])} · ${tip[k.m]}${k.m !== 'auto' ? ` · zoom ${Math.round(k.z * 100)}%` : ''} · seret untuk menggeser waktunya"></span>`).join('');
+}
+function panPanelHtml() {
+  const tip = 'Geser posisi video sendiri kalau kamera otomatis kurang pas: seret video di layar (mulai dari playhead). Tiap perubahan jadi keyframe ◆ di track Video. Hold = langsung pindah tanpa gerakan, Halus = bergeser dari keyframe sebelumnya, Otomatis = kembali ke kamera otomatis.';
+  const head = `<h3><span>Posisi footage<span class="tip" data-tip="${esc(tip)}">?</span></span>${E.pan.length ? `<span class="muted small">${E.pan.length} keyframe</span>` : ''}</h3>`;
+  if (!panOn()) return `<div class="p-sec">${head}<p class="muted small" style="margin:0">Tidak tersedia saat split screen aktif.</p></div>`;
+  const i = panCur(), k = E.pan[i];
+  return `<div class="p-sec pan-sec">${head}
+    ${k ? `<div class="p-label" style="margin-bottom:6px">Keyframe di ${fmtTs(k.t - E.base[0])}</div>
+      <div class="it-seg pan-modes">${PAN_MODES.map(([m, l, d]) => `<button type="button" class="${k.m === m ? 'on' : ''}" data-panm="${m}" title="${esc(d)}">${l}</button>`).join('')}</div>
+      ${k.m !== 'auto' ? `<div class="p-row"><label>Zoom</label><input type="range" min="1" max="${PAN_ZMAX}" step="0.05" data-panz value="${k.z}"><span class="val" id="pan-zv">${Math.round(k.z * 100)}%</span></div>` : ''}
+      <div class="pan-acts">${k.m !== 'auto' ? `<button type="button" class="btn ghost sm" data-pan="center">Ke tengah</button>` : ''}<button type="button" class="btn ghost sm danger" data-pan="del">${ic('trash')} Hapus keyframe</button></div>`
+    : `<p class="muted small" style="margin:0 0 8px">Seret video di layar untuk menggeser posisinya mulai dari playhead. Zoom: scroll di video setelah keyframe terpilih, atau slider di sini.</p>
+      <div class="pan-acts"><button type="button" class="btn ghost sm" data-pan="add">${ic('plus')} Keyframe di playhead</button>${E.pan.length ? `<button type="button" class="btn ghost sm" data-pan="auto">Otomatis mulai playhead</button>` : ''}</div>`}
+    ${E.pan.length ? `<div class="pan-acts"><button type="button" class="btn ghost sm" data-pan="prev" title="Keyframe sebelumnya">‹ Sebelumnya</button><button type="button" class="btn ghost sm" data-pan="next" title="Keyframe berikutnya">Berikutnya ›</button><button type="button" class="btn ghost sm danger" data-pan="clear">Hapus semua</button></div>` : ''}
+  </div>`;
+}
+function panSelect(i) { if (E.pan[i]) { seek(E.pan[i].t); select({ type: 'pan', i }); } else select({ type: 'clip' }); }
+function bindPan() {
+  const cvEl = $('cv');
+  // Seret video di layar = geser posisi footage mulai dari playhead (keyframe baru / keyframe di playhead diubah)
+  cvEl.addEventListener('pointerdown', e => {
+    if (!E || fp || e.button !== 0 || !panOn() || mixDrag) return;
+    const G = frameGeom(1080, 1920), [sx, sy] = mixPoint(e);
+    if (!G.full && (sy < G.y || sy > G.y + G.h)) return;   // di luar area video (bar / panel media)
+    pause();
+    const time = frameTime(), a = G.a, r0 = mainRect(time, a), vh = G.full ? 1920 : G.h;
+    let moving = false, idx = -1;
+    cvEl.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const [px, py] = mixPoint(ev), dx = px - sx, dy = py - sy;
+      if (!moving) {
+        if (Math.hypot(dx, dy) < 8) return;
+        moving = true;
+        document.body.classList.add('moving');
+      }
+      const w = r0[2], h = r0[3];
+      const cx = Math.max(w / 2, Math.min(1 - w / 2, r0[0] + w / 2 - dx / 1080 * w)), cy = Math.max(h / 2, Math.min(1 - h / 2, r0[1] + h / 2 - dy / vh * h));
+      idx = panSet(time, { x: Math.round(cx * 1e4) / 1e4, y: Math.round(cy * 1e4) / 1e4 });
+      if (E.pan[idx].m === 'auto') E.pan[idx].m = 'hold';
+      draw();
+    };
+    const up = () => {
+      cvEl.removeEventListener('pointermove', move);
+      cvEl.removeEventListener('pointerup', up);
+      cvEl.removeEventListener('pointercancel', up);
+      if (!moving) return;
+      document.body.classList.remove('moving');
+      changed();
+      select({ type: 'pan', i: idx });
+    };
+    cvEl.addEventListener('pointermove', move);
+    cvEl.addEventListener('pointerup', up);
+    cvEl.addEventListener('pointercancel', up);
+  });
+  // Scroll di video saat keyframe / video terpilih = zoom
+  let zt = 0;
+  cvEl.addEventListener('wheel', e => {
+    if (!E || fp || !panOn() || !['pan', 'video'].includes(sel.type)) return;
+    e.preventDefault();
+    const time = sel.type === 'pan' && E.pan[sel.i] ? E.pan[sel.i].t : frameTime(), i = panSet(time), k = E.pan[i];
+    if (k.m === 'auto') k.m = 'hold';
+    k.z = Math.round(Math.max(1, Math.min(PAN_ZMAX, k.z * Math.exp(-e.deltaY * 0.0015))) * 1000) / 1000;
+    draw();
+    if ($('pan-zv')) { $('pan-zv').textContent = Math.round(k.z * 100) + '%'; const z = document.querySelector('[data-panz]'); if (z) { z.value = k.z; syncRange(z); } }
+    clearTimeout(zt);
+    zt = setTimeout(() => { changed(); select({ type: 'pan', i: E.pan.indexOf(k) }); }, 350);
+  }, { passive: false });
+  const P = $('props');
+  P.addEventListener('click', e => {
+    const b = e.target.closest('[data-pan], [data-panm]');
+    if (!b || !E) return;
+    const act = b.dataset.pan, i = panCur(), time = frameTime();
+    if (b.dataset.panm) { const k = E.pan[i]; if (!k) return; k.m = b.dataset.panm; changed(); renderTimeline(); renderProps(); draw(); return; }
+    if (act === 'add') { const j = panSet(time); changed(); return select({ type: 'pan', i: j }); }
+    if (act === 'auto') { const j = panSet(time, { m: 'auto' }); changed(); return select({ type: 'pan', i: j }); }
+    if (act === 'center' && E.pan[i]) { Object.assign(E.pan[i], { x: 0.5, y: 0.5 }); changed(); renderTimeline(); draw(); return; }
+    if (act === 'del' && E.pan[i]) { E.pan.splice(i, 1); changed(); return select({ type: 'clip' }); }
+    if (act === 'clear') {
+      return bcConfirm({ title: `Hapus ${E.pan.length} keyframe posisi?`, text: 'Posisi footage kembali sepenuhnya mengikuti kamera otomatis.', ok: 'Hapus semua' })
+        .then(ok => { if (ok) { E.pan = []; changed(); select({ type: 'clip' }); } });
+    }
+    if (act === 'prev') { const j = [...E.pan.keys()].reverse().find(j => E.pan[j].t < time - PAN_NEAR); return j === undefined ? toast('Tidak ada keyframe sebelumnya') : panSelect(j); }
+    if (act === 'next') { const j = [...E.pan.keys()].find(j => E.pan[j].t > time + PAN_NEAR); return j === undefined ? toast('Tidak ada keyframe berikutnya') : panSelect(j); }
+  });
+  P.addEventListener('input', e => {
+    if (!e.target.matches('[data-panz]')) return;
+    const k = E.pan[panCur()];
+    if (!k) return;
+    k.z = +e.target.value;
+    if ($('pan-zv')) $('pan-zv').textContent = Math.round(k.z * 100) + '%';
+    draw();
+  });
+  P.addEventListener('change', e => { if (e.target.matches('[data-panz]')) { changed(); renderTimeline(); } });
+}
+
 function segmentAt(time) {
   const segs = E.segments;
   return segs.find(s => time >= s.s && time < s.e) || segs[segs.length - 1] || null;
@@ -3526,7 +3687,7 @@ function paintMain(g, v, time, CW, CH) {
   // Layout bingkai (bukan Full): area video sesuai rasio di tengah layar hitam, mengikuti pembicara kalau framing-nya begitu
   const G = frameGeom(CW, CH);
   if (!G.full && !splitPair(time)) {
-    const r = (E.layout === 'speaker' && E.follow && camAt(time, G.a)) || speakerCrop(null, E.src.w, E.src.h, G.a);
+    const r = mainRect(time, G.a);
     const src = [r[0] * VW, r[1] * VH, r[2] * VW, r[3] * VH];
     if (G.blur) {
       // Background blur: area video yang sama diperbesar memenuhi layar lalu diblur (sama dengan render)
@@ -3565,7 +3726,7 @@ function paintMain(g, v, time, CW, CH) {
       drawPanel(g, v, halfCrop(p, E.src.w, E.src.h, 1080 / (k ? 1920 - T : T)), 0, k ? top : 0, CW, k ? CH - top : top);
     });
   } else {
-    const r = (E.layout === 'speaker' && E.follow && camAt(time)) || speakerCrop(null, E.src.w, E.src.h);
+    const r = mainRect(time, 9 / 16);
     g.drawImage(v, r[0] * VW, r[1] * VH, r[2] * VW, r[3] * VH, 0, 0, CW, CH);
   }
 }
@@ -6575,6 +6736,7 @@ function renderTimeline() {
     ${videoMarks()}
     <div class="sc-clip${sel.type === 'video' ? ' on' : ''}" style="left:${x(t0)}px;width:${x(t1) - x(t0)}px">
       <span class="handle l" data-drag="trim0" title="Tarik untuk mengubah awal clip"></span><span class="handle r" data-drag="trim1" title="Tarik untuk mengubah akhir clip"></span></div>
+    ${panMarksHtml()}
     ${prange.on ? `<div class="prange${prange.custom ? ' custom' : ''}" data-pr="m" style="left:${prange.a * pps}px;width:${(prange.b - prange.a) * pps}px"><span class="pr-h l" data-pr="a"></span><span class="pr-h r" data-pr="b"></span></div>
       <span class="pr-line${prange.custom ? '' : ' full'}" style="left:${prange.a * pps}px"></span><span class="pr-line${prange.custom ? '' : ' full'}" style="left:${prange.b * pps}px"></span>` : ''}
     ${E.opening ? `<div class="sc-op${sel.type === 'opening' ? ' on' : ''}" style="left:${preF().length ? 0 : x(E.trim[0])}px;width:${Math.max(18, E.opening.dur * pps)}px" title="Opening: ${esc(OPENINGS[E.opening.type].label)} · ${E.opening.dur.toFixed(1)} dtk">${ic('transition')}${E.opening.dur * pps > 70 ? 'Opening' : ''}</div>` : ''}
@@ -6777,6 +6939,15 @@ function bindTimeline() {
       changed(); select({ type: 'video', at: a + 0.001 });
       return toast('Bagian yang dihapus dipulihkan');
     }
+    const pk = e.target.closest('[data-pk]');
+    if (pk && E.pan[+pk.dataset.pk]) {   // keyframe posisi: klik = pilih & lompat ke waktunya, seret = geser waktunya
+      pause();
+      const i = +pk.dataset.pk;
+      tl.setPointerCapture(e.pointerId);
+      drag = { kind: 'pk', i, x0: e.clientX, moved: false };
+      panSelect(i);
+      return;
+    }
     const lb = e.target.closest('.sc-lbl');
     if (lb) {
       pause();
@@ -6890,6 +7061,16 @@ function bindTimeline() {
       drag.kind = 'seek';
     }
     if (drag.kind === 'seek') return seekV(vAt(e.clientX));
+    if (drag.kind === 'pk') {
+      const k = E.pan[drag.i];
+      if (!k || (!drag.moved && Math.abs(e.clientX - drag.x0) < 3)) return;
+      drag.moved = true;
+      const lo = (E.pan[drag.i - 1]?.t ?? -1e9) + 0.05, hi = (E.pan[drag.i + 1]?.t ?? 1e9) - 0.05;
+      k.t = round3(Math.max(E.base[0], lo, Math.min(E.base[1], hi, time)));
+      seek(k.t);
+      renderTimeline();
+      return;
+    }
     if (drag.kind === 'sfx') {
       const x = E.sfx[drag.i];
       if (!x || (!drag.moved && Math.abs(e.clientX - drag.x0) < 3)) return;
@@ -6994,6 +7175,7 @@ function bindTimeline() {
   tl.addEventListener('pointermove', onMove);
   const end = () => {
     if (drag?.kind === 'film') { tlTapAt = performance.now(); pause(); select({ type: 'video', at: drag.at }); }
+    if (drag?.kind === 'pk' && drag.moved) { changed(); renderProps(); }
     // Ketuk pita split tanpa menyeret = lompat ke awal momen itu
     if (drag && /^sm/.test(drag.kind) && !drag.moved) seek(Math.max(E.trim[0], (drag.i >= 0 ? E.split.manual[drag.i]?.s : drag.ps) ?? drag.ps) + 0.01);
     drag = null;
@@ -7553,6 +7735,7 @@ function renderPropsBody() {
     <div class="p-sec">
       <h3><span>Ikuti pembicara<span class="tip" data-tip="Kamera otomatis mengikuti wajah orang yang sedang bicara. Mati: video memakai bagian tengah, kamera tidak bergerak.">?</span></span><label class="switch"><input type="checkbox" id="follow-on" aria-label="Ikuti pembicara" ${E.follow ? 'checked' : ''}></label></h3>
     </div>
+    ${E.frame.ratio === 'split' ? '' : panPanelHtml()}
     <div class="p-sec">
       <h3><span>Auto split<span class="tip" data-tip="${esc('Layar otomatis terbelah di momen obrolan antar 2–3 narasumber yang tampil bersama (2 orang = 2 layar, 3 orang = 3 layar).' + (autoSplitOn() ? ' ' + splitInfo().replace(/<[^>]+>/g, '') : ''))}">?</span></span><label class="switch" ${(E.frame.ratio || 'full') === 'full' ? '' : 'title="Hanya untuk layout Full"'}><input type="checkbox" id="autosplit-on" aria-label="Auto split" ${autoSplitOn() ? 'checked' : ''} ${(E.frame.ratio || 'full') === 'full' ? '' : 'disabled'}></label></h3>
       ${splitOn() ? autoSplitHtml() : ''}
@@ -8381,7 +8564,7 @@ async function resetEdit() {
   } catch (err) { toast(err.message); }
 }
 
-const payload = () => ({ trim: E.trim, layout: E.layout, split: E.split, subtitles: E.subtitles, style: E.style, lines: E.lines, hook: E.media.some(m => m._fromHook && !m.file) ? { ...E.hook, enabled: true } : E.hook, overlay: E.overlay, media: E.media.map(m => Object.fromEntries(Object.entries(m).filter(([k]) => k[0] !== '_'))), volume: E.volume, volKf: E.volKf, opening: E.opening, sfx: E.sfx, texts: E.texts, cuts: E.cuts, gaps: E.gaps, effects: E.effects, footage: E.footage, music: E.music, transitions: E.transitions, tracks: E.tracks, layers: E.layers, caption: E.caption, kinetic: E.kinetic, frame: E.frame, kind: E.kind, follow: E.follow });
+const payload = () => ({ trim: E.trim, layout: E.layout, split: E.split, subtitles: E.subtitles, style: E.style, lines: E.lines, hook: E.media.some(m => m._fromHook && !m.file) ? { ...E.hook, enabled: true } : E.hook, overlay: E.overlay, media: E.media.map(m => Object.fromEntries(Object.entries(m).filter(([k]) => k[0] !== '_'))), volume: E.volume, volKf: E.volKf, opening: E.opening, sfx: E.sfx, texts: E.texts, cuts: E.cuts, gaps: E.gaps, effects: E.effects, footage: E.footage, music: E.music, transitions: E.transitions, tracks: E.tracks, layers: E.layers, caption: E.caption, kinetic: E.kinetic, frame: E.frame, kind: E.kind, follow: E.follow, pan: E.pan });
 
 /* ---------- Terapkan style clip ini ke clip lain (alur template) ---------- */
 // Bagian style yang bisa disalin; avail() = ada isinya di clip sumber
@@ -9204,10 +9387,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { pause(); seekV(curV() - (e.shiftKey ? 1 : 0.1)); }
   if (e.key === 'ArrowRight') { pause(); seekV(curV() + (e.shiftKey ? 1 : 0.1)); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && isMix() && mixAt(mixSel)) { e.preventDefault(); return setMix(null, mixSel); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel.type === 'pan' && E.pan[sel.i]) { e.preventDefault(); E.pan.splice(sel.i, 1); changed(); return select({ type: 'clip' }); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && ['line', 'hook', 'media', 'text', 'video', 'effect', 'footage', 'transition', 'music', 'opening', 'sfx'].includes(sel.type)) { e.preventDefault(); deleteSelectedText(); }
   if (e.key === 'Enter' && !e.target.closest('button, a') && ['line', 'hook', 'text'].includes(sel.type)) { e.preventDefault(); startInlineEdit(); }
   if (e.key === 'Enter' && !e.target.closest('button, a') && sel.type === 'media' && E.media[sel.i]?.gfx) { e.preventDefault(); startGfxEdit(sel.i); }
-  if (e.key === 'Escape' && ['line', 'hook', 'text', 'media', 'video', 'effect', 'footage', 'transition', 'music', 'opening', 'sfx'].includes(sel.type)) select({ type: 'clip' });
+  if (e.key === 'Escape' && ['pan', 'line', 'hook', 'text', 'media', 'video', 'effect', 'footage', 'transition', 'music', 'opening', 'sfx'].includes(sel.type)) select({ type: 'clip' });
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); setRangeEdge('a'); }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); setRangeEdge('b'); }
   if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'i' || e.key === 'o')) setRangeEdge(e.key === 'i' ? 'a' : 'b');
