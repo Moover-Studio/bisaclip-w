@@ -421,6 +421,46 @@ function account_hide(string $g, array $keys): void
     @chmod(ACCOUNT_HIDDEN, 0666);
 }
 
+/**
+ * Clip room akun yang file lokalnya sudah tidak ada (room / clip dihapus) atau postingan dari Repliz: thumbnail & link diambil dari
+ * postingan aslinya di platform (sama dengan halaman Arsip, cache 1 jam). File di storage Repliz dihapus setelah tayang, jadi
+ * thumbnail/video Repliz hanya bertahan sebentar.
+ */
+function account_room_post_media(array $clips): array
+{
+    $maps = [];
+    foreach ($clips as &$c) {
+        $local = ($c['status'] ?? '') === 'done' && !empty($c['file']);
+        if ($local && empty($c['remote'])) {
+            continue;
+        }
+        foreach ($c['platforms'] as &$p) {
+            if (($p['post'] ?? '') === '' || ($p['schedule'] ?? '') !== 'posted') {
+                continue;
+            }
+            if (!isset($maps[$p['acc']])) {
+                try {
+                    $maps[$p['acc']] = repliz_account_media($p['acc']);
+                } catch (Throwable) {
+                    $maps[$p['acc']] = [];
+                }
+            }
+            $m = $maps[$p['acc']][$p['post']] ?? null;
+            if ($m) {
+                if (preg_match('#^https://#', (string) $m['t'])) {
+                    $c['pthumb'] = $c['pthumb'] ?? $m['t'];
+                }
+                if (($p['url'] ?? '') === '' && preg_match('#^https://#', (string) $m['u'])) {
+                    $p['url'] = $m['u'];
+                }
+            }
+        }
+        unset($p);
+    }
+    unset($c);
+    return $clips;
+}
+
 /** Room akun dari daftar akun Repliz: kunci => [akun...]. */
 function repliz_rooms(array $accs): array
 {
@@ -2311,17 +2351,28 @@ switch ($action) {
                 $plats = [];
                 // Thumbnail & video dari postingan Repliz-nya: dipakai kalau file clip di laptop ini sudah terhapus
                 $rthumb = $rmedia = '';
+                $tpost = [];   // akun => [id postingan di platform, link postingan]
                 foreach ($tickets as $t) {
-                    if (isset($mem[$t['account']['id'] ?? '']) && ($t['project'] ?? '') === $r['project'] && ($t['item'] ?? '') === $r['iid']
-                        && ($rr = $remBySid[(string) ($t['schedule_id'] ?? '')] ?? null)) {
+                    $ta = (string) ($t['account']['id'] ?? '');
+                    if (!isset($mem[$ta]) || ($t['project'] ?? '') !== $r['project'] || ($t['item'] ?? '') !== $r['iid']) {
+                        continue;
+                    }
+                    $rr = $remBySid[(string) ($t['schedule_id'] ?? '')] ?? null;
+                    if ($rr) {
                         $rthumb = $rthumb ?: (preg_match('#^https://#', (string) ($rr[5] ?? '')) ? (string) $rr[5] : '');
                         $rmedia = $rmedia ?: (preg_match('#^https://#', (string) ($rr[6] ?? '')) ? (string) $rr[6] : '');
+                    }
+                    $pid = (string) (($t['post_id'] ?? '') ?: ($rr[10] ?? ''));
+                    $purl = (string) (($t['post_url'] ?? '') ?: ($rr[7] ?? ''));
+                    if ($pid !== '' || $purl !== '') {
+                        $tpost[$ta] = [$pid ?: ($tpost[$ta][0] ?? ''), preg_match('#^https://#', $purl) ? $purl : ($tpost[$ta][1] ?? '')];
                     }
                 }
                 foreach ($members as $a) {
                     [$sst, $sat] = account_clip_schedule($tickets, $a['id'], $r);
                     if ($sst !== '') {
-                        $plats[] = ['acc' => $a['id'], 'type' => $a['type'], 'name' => $a['name'] ?: $a['username'], 'schedule' => $sst, 'schedule_at' => $sat];
+                        $plats[] = ['acc' => $a['id'], 'type' => $a['type'], 'name' => $a['name'] ?: $a['username'], 'schedule' => $sst, 'schedule_at' => $sat,
+                            'post' => $tpost[$a['id']][0] ?? '', 'url' => $tpost[$a['id']][1] ?? ''];
                     }
                 }
                 $out[] = ['project' => $r['project'], 'iid' => $r['iid'], 'job' => $r['job'], 'title' => $job['title'] ?? $r['title'], 'room' => $r['room'],
@@ -2355,7 +2406,7 @@ switch ($action) {
                 $c['thumb'] = $c['thumb'] ?: (preg_match('#^https://#', $thumb) ? $thumb : '');
                 $c['media'] = $c['media'] ?: (preg_match('#^https://#', $media) ? $media : '');
                 $c['platforms'][] = ['acc' => $acc, 'type' => $a['type'] ?: $atype, 'name' => $a['name'] ?: ($a['username'] ?: $aname), 'schedule' => $sch,
-                    'schedule_at' => (int) $ts, 'url' => preg_match('#^https://#', $purl) ? $purl : ''];
+                    'schedule_at' => (int) $ts, 'url' => preg_match('#^https://#', $purl) ? $purl : '', 'post' => (string) ($r[10] ?? '')];
                 unset($c);
             }
             // Judul sama persis dengan clip di room ini (mis. dijadwalkan ulang dari laptop lain): digabung ke kotak clip itu
@@ -2384,7 +2435,7 @@ switch ($action) {
             if (empty($groups[$k])) {
                 respond(['error' => 'Akun tidak ditemukan di Repliz.'], 404);
             }
-            respond(['room' => $info($k, $groups[$k]), 'clips' => $rows($k, $groups[$k])]);
+            respond(['room' => $info($k, $groups[$k]), 'clips' => account_room_post_media($rows($k, $groups[$k]))]);
         }
         $list = [];
         foreach ($groups as $k => $m) {

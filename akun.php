@@ -254,8 +254,21 @@ const rendering = c => !['done', 'error', 'gone', 'cancelled'].includes(c.status
 // Gambar kotak: thumbnail clip hasil render (sudah 9:16 + hook); belum dirender = frame dari video sumber
 // Postingan dari Repliz (bukan dari BisaClip): thumbnail dari Repliz, kosong = kotak polos
 const NOPIC = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="16"><rect width="9" height="16" fill="#1b2130"/></svg>');
-const frame = c => c.remote ? (c.thumb || NOPIC) : c.thumb && (c.status !== 'done' || !c.file) ? c.thumb : c.status === 'done' ? `api.php?action=clip_thumb&id=${encodeURIComponent(c.project)}&iid=${encodeURIComponent(c.iid)}&v=${encodeURIComponent(c.job)}`
-  : `api.php?action=frame&id=${c.aid}&t=${Math.round((c.start + c.end) / 2 * 10) / 10}`;
+// Urutan gambar kotak (dicoba satu per satu kalau gagal dimuat): clip di laptop ini → thumbnail postingan asli di platform →
+// thumbnail Repliz (hanya bertahan sebentar setelah tayang) → frame video sumber → kotak polos. Room / clip yang sudah dihapus
+// di laptop ini tetap tampil dari data postingannya.
+const pics = c => {
+  const local = !c.remote && c.status === 'done' && c.file;
+  return [local ? `api.php?action=clip_thumb&id=${encodeURIComponent(c.project)}&iid=${encodeURIComponent(c.iid)}&v=${encodeURIComponent(c.job)}` : '',
+    c.pthumb, c.thumb, !c.remote && c.aid && c.status !== 'gone' ? `api.php?action=frame&id=${c.aid}&t=${Math.round((c.start + c.end) / 2 * 10) / 10}` : '', NOPIC].filter(Boolean);
+};
+const frame = c => pics(c)[0];
+function nextPic(img) {
+  const l = JSON.parse(img.dataset.fb || '[]');
+  img.src = l.shift() || NOPIC;
+  img.dataset.fb = JSON.stringify(l);
+  if (!l.length) img.onerror = null;
+}
 const keyOf = c => c.project + '|' + c.iid;
 // Clip yang file-nya sudah terhapus (room clip / render dihapus) & tidak sedang menunggu tayang → boleh dibersihkan dari daftar
 const isGone = c => !c.remote && (c.status === 'gone' || (c.status === 'done' && !c.file));
@@ -294,7 +307,7 @@ function paintRoom() {
       .map(([k, n]) => `<button type="button" data-f="${k}" class="${flt === k ? 'on' : ''}">${n}<i>${cnt(k)}</i></button>`).join('')}</div>
     ${!C.length ? `<div class="empty-box"><b>Belum ada clip</b><br>Clip yang dijadwalkan / diposting ke akun ini lewat Repliz otomatis muncul di sini. Bisa juga dari editor: klik ikon akun di kartu clip (galeri kiri), pilih akun ini, lalu render.<br>Atau klik <b>Unggah video</b> untuk memposting video milikmu sendiri.</div>`
       : !rows.length ? '<div class="empty-box">Tidak ada clip untuk filter ini.</div>'
-      : `<div class="feed">${rows.map(c => `<button type="button" class="tile" data-k="${esc(keyOf(c))}" title="${esc(c.title)}"><img src="${frame(c)}" alt="" loading="lazy" onerror="this.onerror=null;this.src=${c.remote ? 'NOPIC' : `'api.php?action=frame&id=${esc(c.aid)}&t=${Math.round((c.start + c.end) / 2 * 10) / 10}'`}">${badge(c)}
+      : `<div class="feed">${rows.map(c => `<button type="button" class="tile" data-k="${esc(keyOf(c))}" title="${esc(c.title)}"><img src="${esc(frame(c))}" alt="" loading="lazy" data-fb="${esc(JSON.stringify(pics(c).slice(1)))}" onerror="nextPic(this)">${badge(c)}
           ${live(c).length ? `<span class="pfdots">${live(c).map(p => `<span class="${{ sch: 'sch', posted: 'ok' }[pSt(p)] || ''}">${pfIcon(p.type)}</span>`).join('')}</span>` : ''}
           <span class="tt">${esc(c.title)}</span><span class="st">${stLine(c)}</span>
           ${schedOf(c) === 'render' && rendering(c) ? `<span class="rbar"><i style="width:${Math.max(3, c.progress)}%"></i></span>` : ''}</button>`).join('')}</div>`}`;
@@ -316,7 +329,7 @@ function openDetail(c) {
   m.className = 'np-modal dt';
   const st = schedOf(c);
   m.innerHTML = `<div class="np-card" role="dialog" aria-modal="true">
-    ${(c.remote || !c.file) && c.media ? `<video src="${esc(c.media)}" poster="${esc(frame(c))}" controls autoplay playsinline></video>` : c.file ? `<video src="downloads/${encodeURIComponent(c.file)}?v=${esc(c.job)}" poster="${frame(c)}" controls autoplay playsinline></video>` : `<img src="${frame(c)}" alt="" style="width:300px;aspect-ratio:9/16;object-fit:cover;border-radius:12px">`}
+    ${(c.remote || !c.file) && c.media ? `<video src="${esc(c.media)}" poster="${esc(frame(c))}" controls autoplay playsinline onerror="this.replaceWith(Object.assign(document.createElement('img'), { src: this.poster, style: 'width:300px;aspect-ratio:9/16;object-fit:cover;border-radius:12px' }))"></video>` : c.file ? `<video src="downloads/${encodeURIComponent(c.file)}?v=${esc(c.job)}" poster="${frame(c)}" controls autoplay playsinline></video>` : `<img src="${esc(frame(c))}" alt="" data-fb="${esc(JSON.stringify(pics(c).slice(1)))}" onerror="nextPic(this)" style="width:300px;aspect-ratio:9/16;object-fit:cover;border-radius:12px">`}
     <div class="side"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3>${esc(c.title)}</h3><button type="button" class="np-x" data-x aria-label="Tutup">${ic('x')}</button></div>
       <div class="r">${esc(c.own ? 'Unggahan sendiri' : (c.room || '–'))}${c.remote ? '' : ' · ' + fmtDur(c.end - c.start)}</div>
       ${c.remote && c.caption && c.caption !== c.title ? `<div class="r" style="white-space:pre-line;max-height:120px;overflow:auto">${esc(c.caption)}</div>` : ''}
@@ -324,8 +337,8 @@ function openDetail(c) {
       <div class="plats">${R.room.accounts.map(x => { const p = c.platforms.find(q => q.acc === x.id && q.schedule !== 'error'); const k = p ? { sch: 'sch', posted: 'ok' }[pSt(p)] || '' : '';
         return `<span class="plat ${k}">${pfIcon(x.type)}${PF[x.type] || x.type} · ${!p ? 'belum' : pSt(p) === 'posted' ? 'tayang' : p.schedule_at ? when(p.schedule_at) : 'terjadwal'}</span>`; }).join('')}</div>
       <div class="acts">${c.file && st === 'none' ? `<button type="button" class="btn primary sm" data-one>${ic('calendar')} Jadwalkan clip ini</button>` : ''}
-        ${c.remote ? c.platforms.filter(p => p.url).map(p => `<a class="btn ghost sm" href="${esc(p.url)}" target="_blank" rel="noopener">${pfIcon(p.type)} Buka postingan</a>`).join('')
-          : c.own ? '' : `<a class="btn ghost sm" href="studio.php?id=${encodeURIComponent(c.project)}">Buka room clip</a>`}
+        ${c.platforms.filter(p => p.url && p.schedule === 'posted').map(p => `<a class="btn ghost sm" href="${esc(p.url)}" target="_blank" rel="noopener">${pfIcon(p.type)} Buka postingan</a>`).join('')}
+        ${c.remote || c.own || c.status === 'gone' ? '' : `<a class="btn ghost sm" href="studio.php?id=${encodeURIComponent(c.project)}">Buka room clip</a>`}
         ${c.file ? `<a class="btn ghost sm" href="downloads/${encodeURIComponent(c.file)}?v=${esc(c.job)}" download>${ic('download')} Download</a>` : ''}
         <button type="button" class="btn ghost sm danger" data-rm title="Hapus clip ini dari daftar akun (file & jadwal tidak tersentuh)">${ic('trash')} Hapus dari daftar</button></div></div></div>`;
   document.body.appendChild(m);
