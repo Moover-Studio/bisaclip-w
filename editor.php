@@ -3529,7 +3529,28 @@ function panAt(time, a) {
 const mainRect = (time, a) => panAt(time, a) || (E.layout === 'speaker' && E.follow && camAt(time, a)) || speakerCrop(null, E.src.w, E.src.h, a);
 const panKeyNear = time => (E.pan || []).findIndex(k => Math.abs(k.t - time) < PAN_NEAR);
 // Keyframe di waktu ini (dibuat dari tampilan saat ini kalau belum ada), lalu diubah dengan patch. Mengembalikan indeksnya.
+const panCuts = () => (E.cuts || []).some(c => c > E.trim[0] + 0.05 && c < E.trim[1] - 0.05);
+// Video sudah dipotong: tiap potongan berdiri sendiri. Waktu keyframe untuk mengatur potongan di playhead =
+// keyframe terakhir di potongan itu (sampai playhead), atau awal potongan kalau belum ada (seluruh potongan ikut bergeser)
+function panPieceTime(time) {
+  if (!panCuts()) return time;
+  const [a] = segAt(time), ks = (E.pan || []).filter(k => k.t >= a - PAN_NEAR / 2 && k.t <= time + PAN_NEAR);
+  return ks.length ? ks.at(-1).t : a;
+}
+// Kunci posisi potongan sesudahnya: keyframe di ujung potongan dengan tampilan yang sekarang (kamera otomatis tetap otomatis),
+// supaya mengubah potongan ini tidak ikut menggeser potongan berikutnya
+function panSeal(time) {
+  if (!panCuts()) return;
+  const b = segAt(time)[1];
+  if (b >= E.trim[1] - 0.05 || panKeyNear(b) >= 0) return;
+  const a = panAspect(), auto = !panAt(b, a), r = mainRect(b, a);
+  const k = auto ? { t: round3(b), x: 0.5, y: 0.5, z: 1, m: 'auto' }
+    : { t: round3(b), x: r[0] + r[2] / 2, y: r[1] + r[3] / 2, z: Math.round(Math.max(1, Math.min(PAN_ZMAX, panBaseH(a) / r[3])) * 1000) / 1000, m: 'hold' };
+  E.pan.push(k);
+  E.pan.sort((p, q) => p.t - q.t);
+}
 function panSet(time, patch = {}) {
+  panSeal(time);
   let i = panKeyNear(time);
   if (i < 0) {
     const a = panAspect(), r = mainRect(time, a);
@@ -3543,7 +3564,7 @@ function panSet(time, patch = {}) {
   return i;
 }
 // Keyframe yang sedang diatur: yang dipilih di timeline, atau yang tepat di playhead
-const panCur = () => sel.type === 'pan' && E.pan[sel.i] ? sel.i : panKeyNear(frameTime());
+const panCur = () => sel.type === 'pan' && E.pan[sel.i] ? sel.i : panKeyNear(panPieceTime(frameTime()));
 function panMarksHtml() {
   if (!E.pan?.length) return '';
   const tip = { hold: 'Hold: langsung pindah', ease: 'Halus: bergeser dari keyframe sebelumnya', auto: 'Kembali ke kamera otomatis' };
@@ -3574,7 +3595,7 @@ function bindPan() {
     const G = frameGeom(1080, 1920), [sx, sy] = mixPoint(e);
     if (!G.full && (sy < G.y || sy > G.y + G.h)) return;   // di luar area video (bar / panel media)
     pause();
-    const time = frameTime(), a = G.a, r0 = mainRect(time, a), vh = G.full ? 1920 : G.h;
+    const time = panPieceTime(frameTime()), a = G.a, r0 = mainRect(time, a), vh = G.full ? 1920 : G.h;
     let moving = false, idx = -1;
     cvEl.setPointerCapture(e.pointerId);
     const move = ev => {
@@ -3608,7 +3629,7 @@ function bindPan() {
   cvEl.addEventListener('wheel', e => {
     if (!E || fp || !panOn() || !['pan', 'video'].includes(sel.type)) return;
     e.preventDefault();
-    const time = sel.type === 'pan' && E.pan[sel.i] ? E.pan[sel.i].t : frameTime(), i = panSet(time), k = E.pan[i];
+    const time = sel.type === 'pan' && E.pan[sel.i] ? E.pan[sel.i].t : panPieceTime(frameTime()), i = panSet(time), k = E.pan[i];
     if (k.m === 'auto') k.m = 'hold';
     k.z = Math.round(Math.max(1, Math.min(PAN_ZMAX, k.z * Math.exp(-e.deltaY * 0.0015))) * 1000) / 1000;
     draw();
@@ -3623,7 +3644,7 @@ function bindPan() {
     const act = b.dataset.pan, i = panCur(), time = frameTime();
     if (b.dataset.panm) { const k = E.pan[i]; if (!k) return; k.m = b.dataset.panm; changed(); renderTimeline(); renderProps(); draw(); return; }
     if (act === 'add') { const j = panSet(time); changed(); return select({ type: 'pan', i: j }); }
-    if (act === 'auto') { const j = panSet(time, { m: 'auto' }); changed(); return select({ type: 'pan', i: j }); }
+    if (act === 'auto') { const j = panSet(panPieceTime(time), { m: 'auto' }); changed(); return select({ type: 'pan', i: j }); }
     if (act === 'center' && E.pan[i]) { Object.assign(E.pan[i], { x: 0.5, y: 0.5 }); changed(); renderTimeline(); draw(); return; }
     if (act === 'del' && E.pan[i]) { E.pan.splice(i, 1); changed(); return select({ type: 'clip' }); }
     if (act === 'clear') {
