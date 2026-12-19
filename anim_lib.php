@@ -251,6 +251,10 @@ function anim_render(array $props, string $out, string $tmpDir, string $cancelFl
     $env = 'TMPDIR=' . sh_arg($tmp . '/') . ' TMP=' . sh_arg($tmp) . ' TEMP=' . sh_arg($tmp) . ' ';   // Mac/Linux: TMPDIR · Windows (Node): TMP / TEMP
     $cmd = 'cd ' . sh_arg(ANIM_DIR) . ' && ' . $env . $arch . sh_arg(anim_node()) . ' ' . sh_arg(ANIM_DIR . '/node_modules/@remotion/cli/remotion-cli.js')
         . ' render src/index.ts Anim ' . sh_arg($out) . ' --props=' . sh_arg($pj) . " --concurrency=$conc --gl=angle --codec=h264 --crf=20 --muted --log=info";
+    // run() di Mac/Linux menjalankan "exec <cmd>": "exec cd …" gagal tanpa pesan, jadi perintah dibungkus shell sendiri
+    if (!IS_WIN) {
+        $cmd = '/bin/sh -c ' . sh_arg($cmd);
+    }
     $tail = [];
     [$code] = run($cmd, function ($line) use ($onPct, &$tail) {
         $tail[] = $line;
