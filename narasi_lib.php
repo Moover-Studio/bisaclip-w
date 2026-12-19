@@ -1816,22 +1816,15 @@ function run_narasi_build(string $id, array $job, string $tmpDir, string $cancel
     $stage("Membuat voice over (suara $voice)…", 10);
     $script = implode("\n", array_column($scenes, 'text'));
     $vo = "$tmpDir/vo.wav";
-    art_tts($script, $voice, (string) $sc['tone'], $set['lang'], $vo, $cancelFlag,
-        'Narator video dokumenter pendek di TikTok/Reels yang bercerita dengan seru');
+    $wav16 = "$tmpDir/vo16.wav";
+    $words = art_vo_words($script, $vo, $wav16, $set['lang'], $tmpDir, $cancelFlag,
+        fn() => art_tts($script, $voice, (string) $sc['tone'], $set['lang'], $vo, $cancelFlag,
+            'Narator video dokumenter pendek di TikTok/Reels yang bercerita dengan seru'));
     $voDur = (float) cprobe($vo)['duration'];
     if ($voDur < 3) {
         throw new RuntimeException('Voice over terlalu pendek, coba lagi.');
     }
     $stage('Menyelaraskan adegan dengan suara…', 16);
-    $wav16 = "$tmpDir/vo16.wav";
-    sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($vo) . ' -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($wav16));
-    try {
-        $words = whisper_words($wav16, $set['lang'], $tmpDir, $cancelFlag);
-    } catch (Cancelled $e) {
-        throw $e;
-    } catch (Throwable $e) {
-        $words = [];
-    }
     $total = round($voDur + 0.7, 3);
     $times = art_scene_times($scenes, $words, $total);
     $need = array_map(fn($t) => round($t[1] - $t[0], 3), $times);

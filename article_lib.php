@@ -588,6 +588,80 @@ function art_tts(string $script, string $voice, string $tone, string $lang, stri
     }
 }
 
+/**
+ * Gemini TTS kadang ikut MEMBACAKAN instruksinya ("Audio profile… Director's notes… Ucapkan hanya teks transkrip…") sebelum naskah.
+ * Voice over dibuat + ditranskrip Whisper; kalau di depan naskah ada ucapan berisi kata-kata instruksi, audio dipotong tepat di awal
+ * naskah (kata Whisper digeser). Kalau awal naskah tidak ketemu, TTS diulang sekali; masih bocor = gagal (daripada video berisi instruksi).
+ * Mengembalikan kata Whisper voice over akhir ($vo & $wav16 sudah final).
+ */
+function art_vo_words(string $script, string $vo, string $wav16, string $lang, string $tmpDir, string $cancelFlag, callable $tts): array
+{
+    $tts();
+    for ($try = 0; ; $try++) {
+        sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($vo) . ' -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($wav16));
+        try {
+            $words = whisper_words($wav16, $lang, $tmpDir, $cancelFlag);
+        } catch (Cancelled $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            return [];
+        }
+        $k = art_vo_leak($script, $words);
+        if ($k === 0) {
+            return $words;
+        }
+        if ($k > 0) {
+            $cut = max($words[$k - 1][1], $words[$k][0] - 0.15);
+            $tmp = "$vo.cut.wav";
+            sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -ss ' . number_format($cut, 3, '.', '') . ' -i ' . sh_arg($vo)
+                . ' -af afade=t=in:d=0.03 -c:a pcm_s16le ' . sh_arg($tmp), $tail, $code);
+            if ($code === 0 && is_file($tmp)) {
+                rename($tmp, $vo);
+                sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($vo) . ' -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($wav16));
+                return array_map(function ($w) use ($cut) {
+                    $w[0] = max(0, round($w[0] - $cut, 3));
+                    $w[1] = max(0, round($w[1] - $cut, 3));
+                    return $w;
+                }, array_slice($words, $k));
+            }
+        }
+        if ($try >= 1) {
+            throw new RuntimeException('Voice over AI ikut membacakan instruksi gaya bicara. Coba buat ulang.');
+        }
+        $tts();   // awal naskah tidak ketemu: buat ulang suaranya sekali
+    }
+}
+
+/** Indeks kata Whisper tempat naskah mulai kalau ada instruksi TTS yang ikut terbaca di depannya; 0 = bersih, -1 = bocor tapi awal naskah tidak ketemu. */
+function art_vo_leak(string $script, array $words): int
+{
+    $norm = fn(string $w) => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($w));
+    $st = array_values(array_filter(array_map($norm, preg_split('/\s+/u', $script)), 'strlen'));
+    $ws = array_map(fn($w) => $norm((string) $w[2]), $words);
+    if (count($st) < 3 || count($ws) < 3) {
+        return 0;
+    }
+    $markers = array_diff(['audio', 'profile', 'director', 'directors', 'notes', 'transkrip', 'transcript', 'accent', 'aksen', 'pace', 'style'], $st);
+    $first = array_slice($st, 0, 8);
+    $best = null;
+    $bestScore = 0;
+    $lim = min(count($ws) - 1, 160);
+    for ($k = 0; $k <= $lim; $k++) {
+        $score = count(array_intersect(array_slice($ws, $k, 8), $first));
+        if ($score >= min(4, count($first)) && $score > $bestScore) {
+            [$best, $bestScore] = [$k, $score];
+        } elseif ($best !== null && $k > $best + 3) {
+            break;
+        }
+    }
+    $before = array_slice($ws, 0, $best ?? min(count($ws), 120));
+    $leak = count(array_unique(array_intersect($before, $markers))) >= 2;
+    if (!$leak) {
+        return 0;
+    }
+    return $best === null || $best === 0 ? -1 : $best;
+}
+
 /** Batas waktu tiap scene dari kata Whisper (pembagian proporsional jumlah kata naskah). */
 function art_scene_times(array $scenes, array $words, float $dur): array
 {
@@ -724,7 +798,9 @@ function run_article_build(string $id, array $job, string $tmpDir, string $cance
     $stage("Membuat voice over (suara $voice)…", 20);
     $script = implode("\n", array_column($sc['scenes'], 'text'));
     $vo = "$tmpDir/vo.wav";
-    art_tts($script, $voice, (string) $sc['tone'], $set['lang'], $vo, $cancelFlag);
+    $wav16 = "$tmpDir/vo16.wav";
+    $words = art_vo_words($script, $vo, $wav16, $set['lang'], $tmpDir, $cancelFlag,
+        fn() => art_tts($script, $voice, (string) $sc['tone'], $set['lang'], $vo, $cancelFlag));
     $voDur = (float) cprobe($vo)['duration'];
     if ($voDur < 3) {
         throw new RuntimeException('Voice over terlalu pendek, coba lagi.');
@@ -732,15 +808,6 @@ function run_article_build(string $id, array $job, string $tmpDir, string $cance
 
     // 3. Waktu tiap scene dari transkrip voice over
     $stage('Menyelaraskan visual dengan suara…', 35);
-    $wav16 = "$tmpDir/vo16.wav";
-    sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($vo) . ' -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($wav16));
-    try {
-        $words = whisper_words($wav16, $set['lang'], $tmpDir, $cancelFlag);
-    } catch (Cancelled $e) {
-        throw $e;
-    } catch (Throwable $e) {
-        $words = [];
-    }
     $total = round($voDur + 0.7, 3); // ekor singkat setelah kalimat terakhir
     $times = art_scene_times($sc['scenes'], $words, $total);
 
