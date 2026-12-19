@@ -1,0 +1,356 @@
+// Dunia diorama 3D: potongan melintang (langit, air, lapisan tanah) yang bertahan sepanjang video.
+// Objek dari semua adegan "world" menumpuk sesuai waktunya, kamera bergerak mulus antar fokus.
+import React, { useMemo } from "react";
+import { ThreeCanvas } from "@remotion/three";
+import { useThree } from "@react-three/fiber";
+import * as THREE from "three";
+import { AbsoluteFill } from "remotion";
+import { Focus, Item, Props, Shot } from "../types";
+import { Drill, Obj, rnd } from "./objects";
+import { Chip, clamp, ease } from "../ui";
+
+export const WW = 12;      // lebar dunia
+export const WD = 6;       // tebal area objek (depan–belakang)
+const WX = 80, ZB = -60;   // lapisan / air / darat melebar ke samping & ke belakang sampai cakrawala (muka depan di z = WD / 2)
+const ZC = (WD / 2 + ZB) / 2, ZL = WD / 2 - ZB;
+const FOV = 52;
+
+type Cam = { pos: [number, number, number]; look: [number, number, number] };
+
+function preset(f: Focus, fx: number, water: number, depth: number, portrait: boolean): Cam {
+  const X = clamp(fx, -1, 1) * (WW / 2 - 2);
+  const k = portrait ? 1 : 0.62;   // lanskap: kamera lebih dekat (bidang pandang lebih lebar)
+  switch (f) {
+    case "surface": return { pos: [X, 4.2 + water, 9 * k], look: [X, water - 1.6, -1] };
+    case "under": return { pos: [X, 0.8 + water * 0.5, 10.5 * k], look: [X, -depth * 0.45, 0] };
+    case "close": return { pos: [X, 2.4 + water, 6 * k], look: [X, water - 0.6, -1] };
+    case "top": return { pos: [X * 0.6, 16 * k, 6 * k], look: [X * 0.6, -1, -1] };
+    default: return { pos: [X * 0.4, 5.5 + water, 16 * k], look: [X * 0.4, -depth * 0.35, -1] };
+  }
+}
+const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
+
+/** Kamera pada detik t (fokus adegan world yang sedang / terakhir aktif). */
+export function camAt(p: Props, t: number): Cam {
+  const ws = p.shots.filter((s) => s.scene === "world");
+  const portrait = p.height > p.width;
+  const depth = p.world.layers.reduce((a, l) => a + l.depth, 0);
+  if (!ws.length) return preset("wide", 0, p.world.water, depth, portrait);
+  let i = ws.findIndex((s) => t < s.e);
+  if (i < 0) i = ws.length - 1;
+  if (t < ws[i].s && i > 0) i -= 1;
+  const cur = ws[i];
+  const c1 = preset(cur.focus ?? "wide", cur.fx ?? 0, p.world.water, depth, portrait);
+  const prev = i > 0 ? ws[i - 1] : null;
+  const c0 = prev ? preset(prev.focus ?? "wide", prev.fx ?? 0, p.world.water, depth, portrait) : c1;
+  const k = prev ? ease(t, cur.s, cur.s + 1.1) : 1;
+  // Dorong pelan selama adegan (kamera tidak pernah diam)
+  const drift = clamp((t - cur.s) / Math.max(1, cur.e - cur.s));
+  const pos = mix(c0.pos, c1.pos, k);
+  const look = mix(c0.look, c1.look, k);
+  const dir = [look[0] - pos[0], look[1] - pos[1], look[2] - pos[2]];
+  return { pos: [pos[0] + dir[0] * 0.06 * drift + Math.sin(t / 3) * 0.15, pos[1] + dir[1] * 0.06 * drift, pos[2] + dir[2] * 0.06 * drift], look };
+}
+
+/** Semua item dunia (dari semua adegan world) yang sudah muncul di detik t. */
+function itemsAt(p: Props): (Item & { key: string; until: number })[] {
+  const out: (Item & { key: string; until: number })[] = [];
+  p.shots.forEach((s, si) => {
+    if (s.scene !== "world") return;
+    (s.add ?? []).forEach((it, ii) => out.push({ ...it, at: it.at ?? s.s + 0.3, until: s.e, key: `${si}-${ii}` }));
+  });
+  return out;
+}
+
+const rise = (t: number, at: number, dur = 0.7) => clamp((t - at) / dur);
+const back = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2));
+
+/** Tinggi permukaan tanah di posisi X (urugan / pulau yang sedang naik). */
+function groundY(items: Item[], X: number, t: number, water: number): number {
+  let y = 0;
+  for (const it of items) {
+    if (it.kind !== "fill") continue;
+    const cx = it.x * (WW / 2), hw = ((it.w ?? 0.5) * WW) / 2;
+    if (Math.abs(X - cx) <= hw) y = Math.max(y, (water + 0.4) * ease(t, it.at, it.at + 2.6));
+  }
+  return y;
+}
+
+const CamRig: React.FC<{ cam: Cam }> = ({ cam }) => {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  camera.fov = FOV;
+  camera.near = 0.1;
+  camera.far = 200;
+  camera.position.set(...cam.pos);
+  camera.lookAt(...cam.look);
+  camera.updateProjectionMatrix();
+  return null;
+};
+
+export const SKY: Record<string, [string, string]> = {
+  day: ["#7cc8f2", "#e6f4fb"], dusk: ["#f3a77d", "#5b6c9e"], night: ["#0c1631", "#253867"],
+};
+
+export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
+  const { width, height, fps } = p;
+  const f = Math.round(t * fps);
+  const water = p.world.water;
+  const night = p.world.sky === "night";
+  const layers = p.world.layers.length ? p.world.layers : [{ name: "", color: "#a07a52", depth: 3 }];
+  const depth = layers.reduce((a, l) => a + l.depth, 0);
+  const all = useMemo(() => itemsAt(p), [p]);
+  // Semprotan & gelembung hanya selama adegannya (+ sebentar); objek lain bertahan sampai akhir video
+  const items = all.filter((it) => t >= it.at - 0.05 && (!(it.kind === "spray" || it.kind === "bubbles") || t < it.until + 0.6));
+  const cam = camAt(p, t);
+  const cur = p.shots.find((s) => s.scene === "world" && t >= s.s && t < s.e);
+
+  // Proyeksi titik 3D → layar untuk label
+  const proj = useMemo(() => new THREE.PerspectiveCamera(FOV, width / height, 0.1, 200), [width, height]);
+  proj.position.set(...cam.pos);
+  proj.lookAt(...cam.look);
+  proj.updateMatrixWorld();
+  proj.updateProjectionMatrix();
+  const toScreen = (x: number, y: number, z: number) => {
+    const v = new THREE.Vector3(x, y, z).project(proj);
+    return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, vis: v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 };
+  };
+
+  // Lapisan tanah (dari atas)
+  let acc = 0;
+  const bands = layers.map((l, i) => {
+    const top = -acc;
+    acc += l.depth;
+    return { ...l, top, mid: top - l.depth / 2, i };
+  });
+  const hlPulse = cur?.hl !== undefined ? 0.25 + 0.2 * Math.sin(t * 5) : 0;
+
+  const placed: React.ReactNode[] = [];
+  const labels: { text: string; x: number; y: number; at: number; until: number }[] = [];
+  for (const it of items) {
+    const g = rise(t, it.at, it.kind === "city" ? 1.6 : 0.6);
+    const cx = it.x * (WW / 2), w = (it.w ?? 0.2) * WW;
+    const seed = parseInt(it.key.replace(/\D/g, "") || "1", 10) + 1;
+    switch (it.kind) {
+      case "fill": {
+        const h = (water + 0.4) * ease(t, it.at, it.at + 2.6);
+        if (h > 0.01) placed.push(
+          <mesh key={it.key} position={[cx, h / 2, 0]}>
+            <boxGeometry args={[w, h, WD - 0.02]} />
+            <meshStandardMaterial color="#e3c88f" roughness={0.95} />
+          </mesh>);
+        break;
+      }
+      case "pile": {
+        const base = groundY(items, cx, t, water);
+        const h = 0.7 * ease(t, it.at, it.at + 1.4);
+        if (h > 0.01) placed.push(
+          <mesh key={it.key} position={[cx, base + h / 2, 0]}>
+            <boxGeometry args={[w, h, WD * 0.8]} />
+            <meshStandardMaterial color="#d9b977" roughness={1} />
+          </mesh>);
+        break;
+      }
+      case "rods": {
+        const n = Math.min(40, it.count ?? 22);
+        const base = groundY(items, cx, t, water);
+        const len = (depth * 0.75 + base) * ease(t, it.at, it.at + 2.2);
+        for (let i = 0; i < n; i++) {
+          const x = cx - w / 2 + (w * (i + 0.5)) / n;
+          placed.push(
+            <mesh key={`${it.key}-${i}`} position={[x, base - len / 2, WD / 2 + 0.03]}>
+              <boxGeometry args={[0.05, Math.max(0.01, len), 0.05]} />
+              <meshStandardMaterial color="#f5f7fa" emissive="#ffffff" emissiveIntensity={0.15} />
+            </mesh>);
+        }
+        break;
+      }
+      case "bubbles": {
+        const n = Math.min(40, it.count ?? 26);
+        const yTop = groundY(items, cx, t, water) - 0.1, yBot = -(bands[1]?.top !== undefined ? -bands[1].top + layers[1].depth : depth * 0.6);
+        for (let i = 0; i < n; i++) {
+          const ph = ((t - it.at) * 0.35 + rnd(seed * 13 + i)) % 1;
+          if (t < it.at) break;
+          const y = yBot + (yTop - yBot) * ph;
+          placed.push(
+            <mesh key={`${it.key}-${i}`} position={[cx - w / 2 + w * rnd(i * 7 + seed), y, WD / 2 + 0.02]}>
+              <sphereGeometry args={[0.05 + rnd(i) * 0.05, 8, 6]} />
+              <meshStandardMaterial color="#bfe9ff" transparent opacity={0.85 * Math.sin(ph * Math.PI)} emissive="#6fd0ff" emissiveIntensity={0.5} />
+            </mesh>);
+        }
+        break;
+      }
+      case "wall": {
+        const base = 0;
+        const n = Math.max(8, Math.round(WD / 0.5));
+        [cx - w / 2, cx + w / 2].forEach((ex, side) => {
+          for (let i = 0; i < n; i++) {
+            const k = clamp((t - it.at) * 4 - i * 0.12);
+            if (k <= 0) continue;
+            placed.push(
+              <group key={`${it.key}-${side}-${i}`} position={[ex, base + water * 0.5, -WD / 2 + (WD * (i + 0.5)) / n]} scale={back(k) * 1.6}>
+                <Obj kind="rock" f={f} seed={i + side * 31 + seed} />
+              </group>);
+          }
+        });
+        break;
+      }
+      case "city": {
+        const n = Math.min(30, it.count ?? 14);
+        const cols = Math.max(2, Math.round(Math.sqrt(n * (w / WD))));
+        const rows = Math.ceil(n / cols);
+        for (let i = 0; i < n; i++) {
+          const gx = cx - w / 2 + (w * ((i % cols) + 0.5)) / cols;
+          const gz = -WD / 2 + 0.6 + ((WD - 1.2) * (Math.floor(i / cols) + 0.5)) / rows;
+          const k = clamp((t - it.at) * 1.6 - rnd(i + seed) * 0.8);
+          if (k <= 0) continue;
+          placed.push(
+            <group key={`${it.key}-${i}`} position={[gx, groundY(items, gx, t, water), gz]} scale={[1, back(k), 1]}>
+              <Obj kind="building" f={f} seed={i * 3 + seed} night={night} />
+            </group>);
+        }
+        break;
+      }
+      case "spray": {
+        // Semprotan pasir melengkung dari kapal (x) ke arah urugan (x + w)
+        const n = 40;
+        if (t < it.at) break;
+        const x0 = cx, x1 = cx + (it.w ?? -0.3) * WW, y0 = water + 0.9;
+        for (let i = 0; i < n; i++) {
+          const ph = ((t - it.at) * 0.8 + i / n) % 1;
+          const x = x0 + (x1 - x0) * ph, y = y0 + Math.sin(ph * Math.PI) * 1.3 - ph * (y0 - water);
+          placed.push(
+            <mesh key={`${it.key}-${i}`} position={[x, y, 0.3 * Math.sin(i)]}>
+              <sphereGeometry args={[0.05, 6, 5]} />
+              <meshStandardMaterial color="#e8c886" />
+            </mesh>);
+        }
+        break;
+      }
+      default: {
+        const n = Math.min(12, it.count ?? 1);
+        for (let i = 0; i < n; i++) {
+          const x = n === 1 ? cx : cx - w / 2 + (w * (i + 0.5)) / n;
+          const z = n === 1 ? 0.6 : -1.4 + rnd(i * 5 + seed) * 2.8;
+          const gy = groundY(items, x, t, water);
+          const floats = it.kind === "ship" || it.kind === "boat" || it.kind === "drill";
+          const y = floats ? Math.max(water, gy) : gy;
+          const k = back(clamp((t - it.at) / 0.6 - i * 0.08));
+          if (k <= 0) continue;
+          placed.push(
+            <group key={`${it.key}-${i}`} position={[x, y, z]} scale={k}>
+              {it.kind === "drill" ? <Drill f={f} depth={y + depth * 0.55 * ease(t, it.at + 0.4, it.at + 2)} /> : <Obj kind={it.kind} f={f} seed={i + seed} night={night} />}
+            </group>);
+        }
+      }
+    }
+    if (it.label && g > 0.3 && t < it.until - 0.1) {
+      const gy = it.kind === "rods" ? -depth * 0.35 : groundY(items, cx, t, water) + (it.kind === "ship" ? 1.6 : 1.2);
+      const s = toScreen(cx, Math.max(gy, it.kind === "ship" ? water + 1.6 : gy), it.kind === "rods" ? WD / 2 : 0);
+      if (s.vis) labels.push({ text: it.label, x: s.x, y: s.y, at: it.at, until: it.until });
+    }
+  }
+
+  // Nama lapisan: di sisi kiri muka depan, terlihat saat kamera di bawah / lebar
+  const layerLabels = cur?.focus === "under" ? bands.filter((b) => b.name).map((b) => {
+    const s = toScreen(cam.look[0] - 2.3, b.mid, WD / 2);
+    return { ...b, sx: s.x, sy: s.y, vis: s.vis };
+  }) : [];
+
+  const [s0, s1] = SKY[p.world.sky] ?? SKY.day;
+  return (
+    <AbsoluteFill style={{ background: `linear-gradient(180deg, ${s0} 0%, ${s1} 55%)` }}>
+      <ThreeCanvas width={width} height={height} gl={{ alpha: true, antialias: true }} style={{ background: "transparent" }}>
+        <CamRig cam={cam} />
+        <ambientLight intensity={night ? 0.55 : 0.75} />
+        <hemisphereLight args={[night ? "#7f9cff" : "#ffffff", "#8a6a45", night ? 0.5 : 0.7]} />
+        <directionalLight position={[6, 12, 9]} intensity={night ? 0.6 : 1.5} color={p.world.sky === "dusk" ? "#ffd2a8" : "#ffffff"} />
+        {/* Lapisan tanah */}
+        {bands.map((b, i) => {
+          const d = b.depth + (i === bands.length - 1 ? 30 : 0);   // lapisan terakhir terus ke bawah (tidak ada tepi bawah)
+          return (
+            <mesh key={b.i} position={[0, b.top - d / 2, ZC]}>
+              <boxGeometry args={[WX, d, ZL]} />
+              <meshStandardMaterial color={b.color} roughness={1} emissive={cur?.hl === b.i ? b.color : "#000"} emissiveIntensity={cur?.hl === b.i ? hlPulse : 0} />
+            </mesh>
+          );
+        })}
+        {bands.slice(1).map((b) => (
+          <mesh key={`ln${b.i}`} position={[0, b.top, WD / 2 + 0.005]}>
+            <planeGeometry args={[WX, 0.04]} />
+            <meshBasicMaterial color="#000" transparent opacity={0.18} />
+          </mesh>
+        ))}
+        {/* Permukaan darat (tanpa air) */}
+        {water <= 0 && (
+          <mesh position={[0, 0.01, ZC]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[WX, ZL]} />
+            <meshStandardMaterial color={p.world.ground || "#7fbf5a"} roughness={1} />
+          </mesh>
+        )}
+        {placed}
+        {/* Air: kotak transparan + permukaan */}
+        {water > 0 && (
+          <group>
+            <mesh position={[0, water / 2, ZC]}>
+              <boxGeometry args={[WX, water, ZL]} />
+              <meshStandardMaterial color="#2f8fd0" transparent opacity={0.5} roughness={0.2} depthWrite={false} />
+            </mesh>
+            <mesh position={[0, water + 0.005, ZC]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[WX, ZL]} />
+              <meshStandardMaterial color="#5ab8e6" transparent opacity={0.85} roughness={0.15} metalness={0.1} depthWrite={false} />
+            </mesh>
+          </group>
+        )}
+        {/* Ombak: garis terang bergerak pelan di permukaan air (memberi kesan jarak) */}
+        {water > 0 && Array.from({ length: 22 }).map((_, i) => {
+          const z = WD / 2 - 0.6 - ((i * 2.4 + t * 0.6) % 52);
+          return (
+            <mesh key={`wv${i}`} position={[((i * 37) % 23) - 11, water + 0.02, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[3 + (i % 4), 0.08]} />
+              <meshBasicMaterial color="#e8f7ff" transparent opacity={0.55} />
+            </mesh>
+          );
+        })}
+        {/* Daratan & kota di kejauhan */}
+        {water > 0 && (
+          <group position={[0, 0, -34]}>
+            <mesh position={[0, water / 2 + 0.2, 0]}>
+              <boxGeometry args={[WX, water + 0.4, 8]} />
+              <meshStandardMaterial color="#8fae6a" roughness={1} />
+            </mesh>
+            {Array.from({ length: 26 }).map((_, i) => (
+              <group key={`fc${i}`} position={[-26 + i * 2.1 + rnd(i) * 0.8, water + 0.4, rnd(i + 9) * 3 - 1.5]} scale={[1.4, 0.6 + rnd(i + 4) * 1.6, 1.4]}>
+                <Obj kind="building" f={f} seed={i + 40} night={night} />
+              </group>
+            ))}
+          </group>
+        )}
+        <fog attach="fog" args={[s1, 22, 62]} />
+      </ThreeCanvas>
+      {/* Label objek & lapisan */}
+      {layerLabels.map((b) => b.vis && (
+        <div key={`ll${b.i}`} style={{ position: "absolute", left: `${clamp(b.sx, 0.16, 0.84) * 100}%`, top: `${b.sy * 100}%`, transform: "translate(-50%,-50%)", opacity: 0.92 }}>
+          <Chip t={p.theme} size={width * 0.026}>{b.name}</Chip>
+        </div>
+      ))}
+      {labels.map((l, i) => {
+        const k = Math.min(ease(t, l.at + 0.3, l.at + 0.7), 1 - ease(t, l.until - 0.35, l.until - 0.1));
+        return (
+          <div key={`lb${i}`} style={{ position: "absolute", left: `${clamp(l.x, 0.18, 0.82) * 100}%`, top: `${clamp(l.y, 0.12, 0.85) * 100}%`,
+            transform: `translate(-50%,-100%) scale(${0.85 + 0.15 * k})`, opacity: k }}>
+            <Chip t={p.theme} size={width * 0.03}>{l.text}</Chip>
+          </div>
+        );
+      })}
+      {(cur?.labels ?? []).map((l, i) => {
+        const k = ease(t, cur!.s + 0.35 + i * 0.25, cur!.s + 0.75 + i * 0.25);
+        return (
+          <div key={`fl${i}`} style={{ position: "absolute", left: `${clamp(l.x, 0.1, 0.9) * 100}%`, top: `${clamp(l.y, 0.12, 0.8) * 100}%`,
+            transform: `translate(-50%,-50%) translateY(${(1 - k) * 20}px)`, opacity: k }}>
+            <Chip t={p.theme} size={width * 0.032}>{l.text}</Chip>
+          </div>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};

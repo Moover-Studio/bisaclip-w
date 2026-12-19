@@ -7,6 +7,7 @@ require_once __DIR__ . '/editor_lib.php';
 require_once __DIR__ . '/narasi_styles.php';
 require_local();
 $styles = nar_styles_public();
+$anim = !empty($_GET['anim']);   // Clip animasi: alur sama dengan narasi, visual dirender sebagai animasi (anim_lib.php)
 $h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
 ensure_dirs();
 ?>
@@ -18,7 +19,7 @@ ensure_dirs();
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0b0d">
 <link rel="icon" type="image/png" href="assets/favicon-32.png">
-<title>Clip narasi · BisaClip</title>
+<title><?= $anim ? 'Clip animasi' : 'Clip narasi' ?> · BisaClip</title>
 <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
 <style>
   .wrap.nar { max-width: 1000px; }
@@ -145,6 +146,10 @@ ensure_dirs();
   .shape.on { border-color: #5B9BFF; background: var(--accent-soft); color: var(--accent-fg); }
   .shape small { font-weight: 500; font-size: 10.5px; color: var(--muted); }
   /* Style video: kartu dengan video contoh (diputar otomatis tanpa suara) */
+  .sw { display: flex; gap: 10px; }
+  .sw button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 2px rgba(0,0,0,.25); }
+  .sw button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--c); }
+  .anim-note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
   .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 12px; }
   .sty { display: grid; grid-template-rows: auto 1fr; padding: 0; border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
   .sty:hover { border-color: var(--border-strong); }
@@ -380,9 +385,15 @@ ensure_dirs();
 
   <div class="nhead">
     <div>
+      <?php if ($anim): ?>
+      <div class="eyebrow">Clip animasi</div>
+      <h1>Video animasi penjelasan</h1>
+      <p>Topik diriset di Google, naskah ditulis dari fakta, lalu tiap kalimat digambarkan dengan animasi 3D &amp; infografis.</p>
+      <?php else: ?>
       <div class="eyebrow">Clip narasi</div>
       <h1>Video narasi berbasis fakta</h1>
       <p>Topik diriset di Google, naskah ditulis dari fakta, lalu footage dicari per kalimat.</p>
+      <?php endif ?>
     </div>
     <button class="btn" id="new-btn" type="button" hidden><?= icon('plus') ?> Video baru</button>
   </div>
@@ -441,7 +452,15 @@ ensure_dirs();
     <div class="ph"><h2>Pengaturan</h2></div>
     <div class="setgrid">
       <div>
-        <div class="grp"><h3><?= icon('sparkles') ?> Style video</h3>
+        <?php if ($anim): ?>
+        <div class="grp"><h3><?= icon('sparkles') ?> Tampilan animasi</h3>
+          <div class="opt"><label>Warna aksen</label><div class="sw" id="o-accent"><?php foreach (['#FFC531', '#FF7A45', '#3DDC97', '#4DA3FF', '#FF5C8A'] as $col): ?>
+            <button type="button" data-v="<?= $col ?>" style="--c:<?= $col ?>" aria-label="Warna <?= $col ?>"></button><?php endforeach ?></div></div>
+          <div class="opt"><label for="o-brand">Teks merek</label><input class="input" id="o-brand" maxlength="14" placeholder="Mis. nama akun (opsional)" style="height:38px;font-size:13px"></div>
+          <p class="anim-note">Dunia diorama 3D, objek, peta, garis waktu, angka & grafik dipilih AI per kalimat. Penanda langkah otomatis di pojok kiri atas. Video selalu 9:16.</p>
+        </div>
+        <?php endif ?>
+        <div class="grp"<?= $anim ? ' hidden' : '' ?>><h3><?= icon('sparkles') ?> Style video</h3>
           <div class="styles" id="o-style"><?php foreach ($styles as $st): ?>
             <button type="button" class="sty" data-v="<?= $h($st['id']) ?>">
               <div class="pv"><?php if ($st['video']): ?><video src="<?= $h($st['video']) ?>" poster="<?= $h($st['poster']) ?>" muted loop playsinline autoplay preload="metadata"></video><?php endif ?>
@@ -452,12 +471,12 @@ ensure_dirs();
         </div>
         <div class="grp"><h3><?= icon('film') ?> Format</h3>
           <div class="opt"><label>Durasi</label><div class="pills" id="o-dur"><?php foreach ([30 => '30 dtk', 60 => '1 mnt', 90 => '1,5 mnt', 120 => '2 mnt', 150 => '2,5 mnt'] as $d => $n): ?><button type="button" class="pill" data-v="<?= $d ?>"><?= $n ?></button><?php endforeach ?></div></div>
-          <div class="opt"><label>Bentuk</label><div class="shapes" id="o-ratio">
+          <div class="opt"<?= $anim ? ' hidden' : '' ?>><label>Bentuk</label><div class="shapes" id="o-ratio">
             <button type="button" class="shape" data-v="1:1"><i style="width:30px;height:30px"></i>1:1 persegi<small>Footage tidak banyak terpotong</small></button>
             <button type="button" class="shape" data-v="full"><i style="width:20px;height:34px"></i>9:16 penuh<small>Gaya short / reel, footage dipotong mengikuti subjek</small></button></div></div>
           <div class="opt" id="o-fit-row"><label>Footage</label><div class="pills" id="o-fit"><button type="button" class="pill" data-v="crop">Penuhi bingkai</button><button type="button" class="pill" data-v="blur">Utuh + latar blur</button></div></div>
         </div>
-        <div class="grp safe-g"><h3><?= icon('lock') ?> Sumber & hak cipta</h3>
+        <div class="grp safe-g"<?= $anim ? ' hidden' : '' ?>><h3><?= icon('lock') ?> Sumber & hak cipta</h3>
           <div class="safe-note"><p>Footage diambil dari YouTube, Magnific, foto, dan bahan sendiri. Potongan dari YouTube diberi label <b>Rawan klaim</b> di layar Cek footage &amp; hasil, karena bisa kena klaim hak cipta saat diunggah.</p></div>
           <label class="switch-row" style="margin-top:12px"><input type="checkbox" id="o-outro"> <span><b>Outro sumber</b><small>Penutup ala credit film di akhir video: daftar situs riset fakta, channel / foto / stock footage, dan bahan sendiri yang dipakai.</small></span></label>
         </div>
@@ -467,12 +486,12 @@ ensure_dirs();
           <div class="opt"><label for="o-music">Musik latar</label><select class="input" id="o-music"><option value="">Tanpa musik</option></select></div>
           <div class="opt"><label>SFX</label><label class="switch-row"><input type="checkbox" id="o-sfx"> Bunyi "pop" saat teks label muncul</label></div>
         </div>
-        <div class="grp"><h3><?= icon('image') ?> Bahan sendiri <span style="font-weight:500;color:var(--muted)">(opsional)</span></h3>
+        <div class="grp"<?= $anim ? ' hidden' : '' ?>><h3><?= icon('image') ?> Bahan sendiri <span style="font-weight:500;color:var(--muted)">(opsional)</span></h3>
           <label class="ua-drop" id="ua-drop"><input type="file" id="ua-file" multiple accept="image/jpeg,image/png,image/webp,video/*">
             <?= icon('upload') ?><span><b>Tambah poster, foto, atau video</b><small>Ikut dinarasikan dan tampil utuh. Isi keterangannya.</small></span></label>
           <div class="ua-list" id="ua-list"></div>
         </div>
-        <div class="grp"><h3><?= icon('eye') ?> Cek footage</h3>
+        <div class="grp"<?= $anim ? ' hidden' : '' ?>><h3><?= icon('eye') ?> Cek footage</h3>
           <label class="switch-row"><input type="checkbox" id="o-review"> Cek sumber footage sebelum dirender</label>
         </div>
         <div class="grp"><h3><?= icon('pencil') ?> Arahan untuk AI <span style="font-weight:500;color:var(--muted)">(opsional)</span></h3>
@@ -500,8 +519,12 @@ const S = { step: 1, maxStep: 1, topic: '', titles: [], pick: -1, sel: null, ite
   draft: '', assets: [], up: [], dec: {}, rvOpen: -1, rvJob: '' };
 const hex16 = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
 S.draft = hex16();   // bahan yang diunggah sebelum video dibuat (dipindah ke video saat "Buat video")
-try { Object.assign(S.set, JSON.parse(localStorage.getItem('nar-set2') || '{}')); } catch {}
-const saveSet = () => { try { localStorage.setItem('nar-set2', JSON.stringify({ ...S.set, note: '' })); } catch {} };
+const ANIM = <?= $anim ? 'true' : 'false' ?>;   // halaman Clip animasi
+const SET_KEY = ANIM ? 'nar-set-anim' : 'nar-set2';
+try { Object.assign(S.set, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch {}
+if (ANIM) Object.assign(S.set, { visual: 'anim', ratio: 'full', review: false, outro: false, anim_accent: S.set.anim_accent || '#FFC531', anim_brand: S.set.anim_brand || '' });
+else S.set.visual = 'footage';
+const saveSet = () => { try { localStorage.setItem(SET_KEY, JSON.stringify({ ...S.set, note: '' })); } catch {} };
 // Mode Brand oriented: isian produk diingat di browser (mode selalu mulai dari "Topik video bebas")
 S.mode = 'free'; S.brandUsed = null;
 S.brand = { sell: 'soft', product: '', brand: '', points: '', url: '', price: '', audience: '', cta: 'cart', cta_text: '' };
@@ -512,7 +535,7 @@ const brandPayload = () => brandOn() ? { on: 1, ...S.brand } : null;
 const SELL_NAME = { soft: 'Soft selling', hard: 'Hard selling' };
 const busyBtn = (b, on, html) => { b.disabled = on; if (on) { b.dataset.html = b.innerHTML; b.innerHTML = `<span class="spin"></span> ${html}`; } else if (b.dataset.html) b.innerHTML = b.dataset.html; };
 const DUR = { 30: '30 detik', 45: '45 detik', 60: '1 menit', 90: '1,5 menit', 120: '2 menit', 150: '2,5 menit' };
-const estMin = d => Math.round(4 + d * 0.085);   // perkiraan lama proses (menit), dari uji coba
+const estMin = d => ANIM ? Math.round(3 + d * 0.03) : Math.round(4 + d * 0.085);   // perkiraan lama proses (menit), dari uji coba
 const fmtMin = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m ? `${m} mnt ${String(s % 60).padStart(2, '0')} dtk` : `${s} dtk`; };
 
 /* ---------- Stepper & navigasi ---------- */
@@ -649,6 +672,7 @@ function paintSet() {
   $('o-fit-row').hidden = S.set.ratio !== '1:1';   // 9:16 selalu penuh layar (potongan mengikuti subjek)
   $('o-voice').value = S.set.voice; $('o-music').value = S.set.music; $('o-sfx').checked = !!S.set.sfx; $('o-review').checked = !!S.set.review;
   $('o-outro').checked = S.set.outro !== false;
+  if (ANIM) { $('o-accent').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.set.anim_accent)); $('o-brand').value = S.set.anim_brand || ''; }
   if (S.step === 3) paintSum();
 }
 function paintSum() {
@@ -656,10 +680,10 @@ function paintSum() {
   $('sum').innerHTML = `<h4>Ringkasan</h4><dl>
     ${S.brandUsed ? `<dt>Mode</dt><dd><b>${SELL_NAME[S.brandUsed.sell]}</b> · ${esc(S.brandUsed.product || S.brandUsed.brand)}</dd>` : ''}
     <dt>${S.brandUsed ? 'Sudut' : 'Topik'}</dt><dd>${esc(S.topic)}</dd><dt>Judul</dt><dd><b>${esc(chosenTitle())}</b></dd>
-    <dt>Style</dt><dd>${esc(STYLES[S.set.style] || '')}</dd><dt>Durasi</dt><dd>${DUR[S.set.dur]}</dd><dt>Bentuk</dt><dd>${S.set.ratio === '1:1' ? '1:1 persegi' : '9:16 penuh'}</dd>
-    <dt>Suara</dt><dd>${esc(voice)} · ${S.set.lang === 'en' ? 'English' : 'Indonesia'}</dd><dt>Musik</dt><dd>${esc(music)}</dd><dt>Outro</dt><dd>${S.set.outro !== false ? 'Credit sumber di akhir video' : 'Tanpa outro'}</dd>
+    ${ANIM ? `<dt>Visual</dt><dd>Animasi 3D &amp; infografis · 9:16</dd>` : `<dt>Style</dt><dd>${esc(STYLES[S.set.style] || '')}</dd>`}<dt>Durasi</dt><dd>${DUR[S.set.dur]}</dd>${ANIM ? '' : `<dt>Bentuk</dt><dd>${S.set.ratio === '1:1' ? '1:1 persegi' : '9:16 penuh'}</dd>`}
+    <dt>Suara</dt><dd>${esc(voice)} · ${S.set.lang === 'en' ? 'English' : 'Indonesia'}</dd><dt>Musik</dt><dd>${esc(music)}</dd>${ANIM ? '' : `<dt>Outro</dt><dd>${S.set.outro !== false ? 'Credit sumber di akhir video' : 'Tanpa outro'}</dd>`}
     ${S.assets.length ? `<dt>Bahan</dt><dd>${S.assets.length} file sendiri</dd>` : ''}</dl>
-    <div class="est">Perkiraan <b>± ${estMin(S.set.dur)} menit</b>${S.set.review ? ' + cek footage' : ''}. Halaman boleh ditutup.</div>`;
+    <div class="est">Perkiraan <b>± ${estMin(S.set.dur)} menit</b>${S.set.review && !ANIM ? ' + cek footage' : ''}. Halaman boleh ditutup.</div>`;
 }
 for (const [id, k] of Object.entries(groups)) $(id).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set[k] = k === 'dur' ? +b.dataset.v : b.dataset.v; saveSet(); paintSet(); };
 $('o-voice').onchange = e => { S.set.voice = e.target.value; saveSet(); paintSet(); };
@@ -667,6 +691,10 @@ $('o-music').onchange = e => { S.set.music = e.target.value; saveSet(); paintSet
 $('o-sfx').onchange = e => { S.set.sfx = e.target.checked; saveSet(); };
 $('o-review').onchange = e => { S.set.review = e.target.checked; saveSet(); };
 $('o-outro').onchange = e => { S.set.outro = e.target.checked; saveSet(); paintSet(); };
+if (ANIM) {
+  $('o-accent').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set.anim_accent = b.dataset.v; saveSet(); paintSet(); };
+  $('o-brand').oninput = e => { S.set.anim_brand = e.target.value.slice(0, 14); saveSet(); };
+}
 
 /* ---------- Bahan sendiri (poster / foto / video) ---------- */
 const uaThumb = (owner, aid) => `api.php?action=narasi_asset_thumb&owner=${owner}&aid=${aid}`;
@@ -964,7 +992,8 @@ async function load() {
   clearTimeout(S.timer);
   try {
     const r = await api('narasi_list');
-    S.items = r.items; S.skew = Date.now() / 1000 - r.now;
+    // Halaman Clip animasi hanya menampilkan video animasi, halaman Clip narasi hanya video footage
+    S.items = r.items.filter(x => (x.settings?.visual === 'anim') === ANIM); S.skew = Date.now() / 1000 - r.now;
     if (!S.meta) {
       S.meta = r;
       $('o-voice').insertAdjacentHTML('beforeend', r.voices.map(v => `<option value="${esc(v.k)}">${esc(v.n)}</option>`).join(''));

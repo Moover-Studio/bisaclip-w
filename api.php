@@ -4747,6 +4747,15 @@ switch ($action) {
                 respond(['error' => 'Isi topik dan pilih salah satu judul dulu.'], 400);
             }
             $set = nar_settings_clean($in['settings'] ?? []);
+            if ($set['visual'] === 'anim') {
+                // Clip animasi: 9:16, tanpa cek footage / outro sumber; mesin render (Node + Remotion) harus terpasang
+                require_once __DIR__ . '/anim_lib.php';
+                $ready = anim_ready();
+                if (!$ready['ok']) {
+                    respond(['error' => $ready['error']], 400);
+                }
+                $set = ['ratio' => 'full', 'review' => false, 'outro' => false] + $set;
+            }
             $brand = nar_brand_clean($in['brand'] ?? null);
             $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'narasi', 'title' => $title, 'topic' => $topic, 'url' => '', 'niche' => 'narasi', 'angle' => '',
                 'target' => $set['dur'], 'lang' => $set['lang'], 'account_id' => '', 'files' => [], 'plan' => null, 'builds' => [], 'variants' => [],

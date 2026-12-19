@@ -107,6 +107,9 @@ $must = @("$Bin\ffmpeg.exe", "$Bin\ffprobe.exe", "$Bin\yt-dlp.exe", "$Bin\whispe
     "$App\storage\models\ggml-large-v3-turbo-q5_0.bin", "$App\storage\models\face_detection_yunet.onnx", "$App\storage\cacert.pem")
 $miss = @($must | Where-Object { -not (Test-Path $_) } | ForEach-Object { Split-Path $_ -Leaf })
 if ($miss.Count -gt 0) { $need += ('tool belum ada: ' + ($miss -join ', ')) }
+# Mesin Clip animasi: Node.js + paket anim (dipasang ulang kalau package-lock.json berubah)
+if (-not (Test-Path "$App\storage\node\node.exe") -or -not (Test-Path "$App\anim\node_modules\@remotion\cli\remotion-cli.js")) { $need += 'mesin Clip animasi belum terpasang' }
+elseif ((Get-Content "$App\storage\anim.stamp" -ErrorAction SilentlyContinue | Select-Object -First 1) -ne (Get-FileHash "$App\anim\package-lock.json" -Algorithm SHA1).Hash) { $need += 'mesin Clip animasi diperbarui' }
 
 if ($need.Count -eq 0) {
     # Jalur cepat: yt-dlp diperbarui maks. sekali sehari (YouTube sering berubah), sisanya tidak perlu disentuh

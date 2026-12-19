@@ -26,6 +26,9 @@ $ass = str_contains((string) sh_out(sh_arg(FFMPEG_FULL) . ' -hide_banner -filter
 $row($ass, 'subtitle (libass)', $ass ? FFMPEG_FULL : 'ffmpeg tanpa libass: subtitle tidak bisa dibakar');
 $row(is_executable(YTDLP), 'yt-dlp', YTDLP . ' · ' . $ver(sh_arg(YTDLP) . ' --version'));
 $row(is_file(tool_path('deno')) || is_executable('/usr/local/bin/deno'), 'deno', 'runtime JS untuk yt-dlp (YouTube)');
+require_once APP_DIR . '/anim_lib.php';
+$an = anim_ready();
+$row($an['ok'], 'Clip animasi', $an['ok'] ? 'Node.js + Remotion (anim/)' : $an['error']);
 sh_exec(sh_arg(WHISPER_CLI) . ' -h 2>&1', $o, $wc);
 $row(is_executable(WHISPER_CLI) && $wc === 0, 'whisper-cli', WHISPER_CLI . ($wc === 0 ? '' : ' (gagal dijalankan, cek library CUDA)'));
 $row(is_file(WHISPER_MODEL), 'model whisper', basename(WHISPER_MODEL));

@@ -211,6 +211,38 @@ if (-not (Test-Path "$Bin\deno.exe")) {
 }
 Ok ('deno ' + ((& "$Bin\deno.exe" --version | Select-Object -First 1) -replace '^deno\s+', ''))
 
+# Node.js (portable, LTS) + mesin Clip animasi (Remotion + Three.js di folder anim). Gagal = fitur Clip animasi saja yang belum bisa dipakai.
+$NodeDir = "$App\storage\node"
+if (-not (Test-Path "$NodeDir\node.exe")) {
+    try {
+        $lts = (Invoke-RestMethod 'https://nodejs.org/dist/index.json' -UseBasicParsing) | Where-Object { $_.lts -and ($_.files -contains 'win-x64-zip') } | Select-Object -First 1
+        $nv = $lts.version
+        if ((Fetch "https://nodejs.org/dist/$nv/node-$nv-win-x64.zip" "$Tmp\node.zip" -Quiet)) {
+            Expand-Archive -Force "$Tmp\node.zip" "$Tmp\node"
+            if (Test-Path $NodeDir) { Remove-Item -Recurse -Force $NodeDir }
+            Move-Item "$Tmp\node\node-$nv-win-x64" $NodeDir
+        }
+    } catch { }
+}
+if (Test-Path "$NodeDir\node.exe") {
+    Ok ('Node.js ' + (& "$NodeDir\node.exe" --version))
+    $env:Path = "$NodeDir;$env:Path"
+    $lockHash = (Get-FileHash "$App\anim\package-lock.json" -Algorithm SHA1).Hash
+    if (-not (Test-Path "$App\anim\node_modules\@remotion\cli\remotion-cli.js") -or (Get-Content "$App\storage\anim.stamp" -ErrorAction SilentlyContinue | Select-Object -First 1) -ne $lockHash) {
+        Push-Location "$App\anim"
+        & "$NodeDir\npm.cmd" ci --no-audit --no-fund --loglevel=error 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
+        Pop-Location
+    }
+    if (Test-Path "$App\anim\node_modules\@remotion\cli\remotion-cli.js") {
+        # Browser render Remotion (Chrome Headless Shell) diunduh sekali
+        Push-Location "$App\anim"
+        & "$NodeDir\node.exe" "node_modules\@remotion\cli\remotion-cli.js" browser ensure 2>&1 | Select-Object -Last 1 | ForEach-Object { Write-Host "    $_" }
+        Pop-Location
+        Set-Content -Path "$App\storage\anim.stamp" -Value $lockHash -Encoding ASCII
+        Ok 'Mesin Clip animasi (Remotion)'
+    } else { Warn 'Mesin Clip animasi gagal dipasang (fitur Clip animasi belum bisa dipakai). Jalankan update -Full lagi nanti.' }
+} else { Warn 'Node.js gagal diunduh (fitur Clip animasi belum bisa dipakai). Jalankan update -Full lagi nanti.' }
+
 # rclone untuk "Kirim ke Drive" (upload clip langsung ke Google Drive). Gagal = fitur Drive saja yang belum bisa dipakai.
 $Rclone = "$App\tools\rclone.exe"
 if (-not (Test-Path $Rclone)) {

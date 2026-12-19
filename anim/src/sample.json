@@ -1,0 +1,20 @@
+{
+  "fps": 30, "width": 1080, "height": 1920, "duration": 30,
+  "theme": { "accent": "#FFC531", "accent2": "#3E7BFA", "ink": "#111111", "panel": "#1B2340", "bg1": "#0E1430", "bg2": "#24306A" },
+  "world": { "sky": "dusk", "water": 1.6, "ground": "#7fbf5a",
+    "layers": [ { "name": "lumpur lunak", "color": "#8a7a68", "depth": 2.2 }, { "name": "lempung", "color": "#a0805c", "depth": 1.8 }, { "name": "pasir padat", "color": "#c9a46c", "depth": 1.6 } ] },
+  "shots": [
+    { "s": 0, "e": 3, "scene": "title", "title": "Dulu laut, kok sekarang jadi kota?", "icon": "?" },
+    { "s": 3, "e": 6, "scene": "map", "place": "Pantai Indah Kapuk", "region": "Utara Jakarta" },
+    { "s": 6, "e": 9, "scene": "list", "title": "Ada 4 langkah", "items": [ { "label": "Periksa" }, { "label": "Urug pasir" }, { "label": "Sedotan" }, { "label": "Bangun kota" } ] },
+    { "s": 9, "e": 12.5, "scene": "world", "focus": "wide", "fx": 0, "add": [ { "kind": "drill", "x": 0.1, "at": 9.6, "label": "bor dasar laut" } ] },
+    { "s": 12.5, "e": 16, "scene": "world", "focus": "under", "fx": 0.1, "hl": 0, "labels": [ { "text": "air > tanah", "x": 0.5, "y": 0.3 } ] },
+    { "s": 16, "e": 20, "scene": "world", "focus": "surface", "fx": -0.2, "add": [ { "kind": "ship", "x": 0.6, "at": 16.2, "label": "kapal keruk" }, { "kind": "spray", "x": 0.55, "w": -0.35, "at": 17 }, { "kind": "fill", "x": -0.25, "w": 0.5, "at": 17.2 } ] },
+    { "s": 20, "e": 23, "scene": "world", "focus": "under", "fx": -0.25, "add": [ { "kind": "rods", "x": -0.25, "w": 0.45, "count": 20, "at": 20.2, "label": "sedotan plastik" }, { "kind": "bubbles", "x": -0.25, "w": 0.45, "at": 21 } ] },
+    { "s": 23, "e": 26, "scene": "number", "value": 30, "suffix": "cm", "title": "sisa amblas", "caption": "dalam 50 tahun" },
+    { "s": 26, "e": 30, "scene": "world", "focus": "wide", "fx": -0.2, "add": [ { "kind": "wall", "x": -0.25, "w": 0.52, "at": 26.1 }, { "kind": "city", "x": -0.25, "w": 0.42, "count": 12, "at": 26.6 } ] }
+  ],
+  "steps": { "names": ["Periksa", "Urug", "Sedotan", "Kota"], "ranges": [[9, 16], [16, 20], [20, 23], [26, 30]] },
+  "brand": "BisaClip",
+  "note": "Ilustrasi animasi, skala disederhanakan"
+}

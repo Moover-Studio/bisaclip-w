@@ -359,7 +359,7 @@ ensure_dirs();
   /* Aksi utama beranda: tenang dengan aksen biru brand.
      Hover premium: semua perubahan memudar perlahan (kurva ease-out panjang), sorotan biru mengikuti kursor,
      kotak ikon terisi gradasi biru secara halus, kartu terangkat sedikit. */
-  .acts3 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; --ease: cubic-bezier(.22, 1, .36, 1); }
+  .acts3 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; --ease: cubic-bezier(.22, 1, .36, 1); }
   .act3 { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 28px;
     padding: 18px 18px 16px; border: 1px solid rgba(255, 255, 255, .08); border-radius: 16px; cursor: pointer; overflow: hidden;
     font: inherit; color: var(--text); text-decoration: none; text-align: left;
@@ -523,6 +523,7 @@ ensure_dirs();
     <a class="act3" href="film.php"><span class="ic"><?= icon('film') ?></span><b>Clip film</b><span class="go"><?= icon('arrow-right') ?></span></a>
     <a class="act3" href="article.php"><span class="ic"><?= icon('book-open') ?></span><b>Clip artikel</b><span class="go"><?= icon('arrow-right') ?></span></a>
     <a class="act3" href="narasi"><span class="ic"><?= icon('mic') ?></span><b>Clip narasi</b><span class="go"><?= icon('arrow-right') ?></span></a>
+    <a class="act3" href="narasi.php?anim=1"><span class="ic"><?= icon('sparkles') ?></span><b>Clip animasi</b><span class="go"><?= icon('arrow-right') ?></span></a>
     <a class="act3" href="project.php"><span class="ic"><?= icon('layers') ?></span><b>Edit manual</b><span class="go"><?= icon('arrow-right') ?></span></a>
   </div>
   <!-- More tools: alat pendukung -->

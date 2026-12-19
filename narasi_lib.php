@@ -22,7 +22,7 @@ const NAR_MIN_SCORE = 5;                // skor kecocokan minimal (1–10) supay
 function nar_defaults(): array
 {
     return ['dur' => 150, 'ratio' => '1:1', 'lang' => 'id', 'voice' => 'auto', 'fit' => 'crop', 'music' => '', 'music_vol' => 15, 'sfx' => true, 'note' => '',
-        'review' => true, 'style' => NAR_STYLE_DEFAULT, 'safe' => false, 'outro' => true];
+        'review' => true, 'style' => NAR_STYLE_DEFAULT, 'safe' => false, 'outro' => true, 'visual' => 'footage', 'anim_accent' => '#FFC531', 'anim_brand' => ''];
 }
 
 function nar_settings_clean($in, array $cur = []): array
@@ -47,6 +47,10 @@ function nar_settings_clean($in, array $cur = []): array
         // Kodenya tetap ada untuk build lama yang tersimpan dengan safe = true.
         'safe' => false,
         'outro' => !empty($v('outro')),   // outro credit ala akhir film: sumber riset & footage
+        // Clip animasi: visual = animasi (Remotion, anim_lib.php) dengan warna aksen & teks merek sendiri, bukan footage
+        'visual' => $v('visual') === 'anim' ? 'anim' : 'footage',
+        'anim_accent' => in_array(strtoupper((string) $v('anim_accent')), ['#FFC531', '#FF7A45', '#3DDC97', '#4DA3FF', '#FF5C8A'], true) ? strtoupper((string) $v('anim_accent')) : '#FFC531',
+        'anim_brand' => mb_substr(trim((string) $v('anim_brand')), 0, 14),
     ];
 }
 
@@ -545,7 +549,7 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
     $lang = $set['lang'] === 'en' ? 'English' : 'Bahasa Indonesia santai ala kreator konten (pakai "kamu")';
     $prev = array_map(fn($v) => '"' . $v['headline'] . '"', $c['variants'] ?? []);
     $brand = nar_brand_clean(($c['brand'] ?? null) ? ['on' => 1] + $c['brand'] : null);
-    $steps = !empty(nar_style($set['style'] ?? '')['steps']);   // style Penjelasan Langkah
+    $steps = !empty(nar_style($set['style'] ?? '')['steps']) || ($set['visual'] ?? '') === 'anim';   // style Penjelasan Langkah / Clip animasi
     $prompt = ($brand
         ? 'Kamu adalah penulis naskah video jualan pendek faceless untuk TikTok Shop / Reels (voice over + footage + foto / video produk dari brand). '
           . nar_brand_brief($brand, $set['lang']) . nar_brand_rules($brand, $set['lang'])
@@ -2020,6 +2024,12 @@ function run_narasi_build(string $id, array $job, string $tmpDir, string $cancel
     $stage('Menyelaraskan adegan dengan suara…', 16);
     $total = round($voDur + 0.7, 3);
     $times = art_scene_times($scenes, $words, $total);
+    if ($set['visual'] === 'anim') {
+        // Clip animasi: visual dirender dari storyboard (tanpa cari footage / cek footage)
+        require_once __DIR__ . '/anim_lib.php';
+        anim_build($id, $job, $tmpDir, $cancelFlag, compact('set', 'sc', 'scenes', 'research', 'voice', 'script', 'total', 'times', 'vo'));
+        return;
+    }
     $need = array_map(fn($t) => round($t[1] - $t[0], 3), $times);
 
     // Potongan footage ± 2,5–5 detik dengan panjang bervariasi (ritme tidak konstan): kalimat pendek (< 2,2 dtk) menyambung potongan
