@@ -244,18 +244,24 @@ function anim_render(array $props, string $out, string $tmpDir, string $cancelFl
     $conc = max(1, min(8, intdiv($cpu ?: 4, 2)));   // separuh inti CPU: Chrome + WebGL per tab cukup berat
     // Mac Apple Silicon: PHP XAMPP berjalan sebagai Intel (Rosetta), jadi Node dipaksa ARM supaya cocok dengan esbuild / Chrome terpasang
     $arch = IS_MAC && trim((string) sh_out('/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null')) === '1' ? '/usr/bin/arch -arm64 ' : '';
-    $cmd = 'cd ' . sh_arg(ANIM_DIR) . ' && ' . $arch . sh_arg(anim_node()) . ' ' . sh_arg(ANIM_DIR . '/node_modules/@remotion/cli/remotion-cli.js')
+    // Folder sementara milik aplikasi: proses Apache bisa mewarisi TMPDIR user lain (tidak bisa ditulis) → Chrome gagal dibuka
+    $tmp = TMP_DIR . '/remotion';
+    @mkdir($tmp, 0777, true);
+    @chmod($tmp, 0777);
+    $env = 'TMPDIR=' . sh_arg($tmp . '/') . ' TMP=' . sh_arg($tmp) . ' TEMP=' . sh_arg($tmp) . ' ';   // Mac/Linux: TMPDIR · Windows (Node): TMP / TEMP
+    $cmd = 'cd ' . sh_arg(ANIM_DIR) . ' && ' . $env . $arch . sh_arg(anim_node()) . ' ' . sh_arg(ANIM_DIR . '/node_modules/@remotion/cli/remotion-cli.js')
         . ' render src/index.ts Anim ' . sh_arg($out) . ' --props=' . sh_arg($pj) . " --concurrency=$conc --gl=angle --codec=h264 --crf=20 --muted --log=info";
     $tail = [];
     [$code] = run($cmd, function ($line) use ($onPct, &$tail) {
         $tail[] = $line;
-        $tail = array_slice($tail, -12);
+        $tail = array_slice($tail, -40);
         if (preg_match('/Rendered (\d+)\/(\d+)/', $line, $m) && (int) $m[2] > 0) {
             $onPct(100 * (int) $m[1] / (int) $m[2]);
         }
     }, $cancelFlag, 7200);
     if ($code !== 0 || !is_file($out) || filesize($out) < 1000) {
-        $err = trim(implode(' ', array_filter($tail, fn($l) => stripos($l, 'error') !== false))) ?: trim(implode(' ', array_slice($tail, -3)));
+        $lines = array_values(array_filter(array_map('trim', $tail), fn($l) => $l !== ''));
+        $err = current(array_filter($lines, fn($l) => preg_match('/\b\w*Error\b|EACCES|ENOENT|failed/i', $l))) ?: implode(' ', array_slice($lines, -3));
         throw new RuntimeException('Render animasi gagal: ' . mb_substr($err, 0, 300));
     }
 }

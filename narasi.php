@@ -757,13 +757,15 @@ $('build-go').onclick = async () => {
 
 /* ---------- 4. Proses ---------- */
 // Tahap pembuatan (rentang persen sesuai narasi_lib.php)
-const PHASES = [[0, 10, 'Naskah'], [10, 20, 'Voice over'], [20, 26, 'Cari footage'], [26, 60, 'Analisis footage'], [60, 90, 'Unduh & cek'], [90, 101, 'Render']];
+// Tahap proses (persen dari worker): Clip animasi tidak mencari footage, visualnya dirender dari storyboard
+const PHASES = ANIM ? [[0, 10, 'Naskah'], [10, 20, 'Voice over'], [20, 25, 'Storyboard'], [25, 94, 'Render animasi'], [94, 101, 'Gabung suara']]
+  : [[0, 10, 'Naskah'], [10, 20, 'Voice over'], [20, 26, 'Cari footage'], [26, 60, 'Analisis footage'], [60, 90, 'Unduh & cek'], [90, 101, 'Render']];
 const RUN = ['queued', 'converting', 'downloading', 'analyzing'];
 const ratioName = r => r === '1:1' ? '1:1' : '9:16';
 const progTop = (c, b) => `<div class="prog-top">
       <div class="prog-th${c.settings.ratio !== '1:1' ? ' v916' : ''}" style="${b.thumb ? `background-image:url('${esc(b.thumb)}')` : ''}">${b.thumb ? '' : ic('film')}</div>
       <div class="prog-h"><b>${esc(b.title || c.title)}</b>
-        <div class="prog-meta"><span>${esc(STYLES[c.settings.style] || 'Berita')}</span><span>${DUR[c.settings.dur] || c.settings.dur + ' dtk'}</span><span>${ratioName(c.settings.ratio)}</span>
+        <div class="prog-meta"><span>${ANIM ? 'Animasi' : esc(STYLES[c.settings.style] || 'Berita')}</span><span>${DUR[c.settings.dur] || c.settings.dur + ' dtk'}</span><span>${ratioName(c.settings.ratio)}</span>
           ${c.builds.length > 1 ? `<span>Versi ${c.builds.length}</span>` : ''}<span>${fmtDate(b.started)}</span></div></div>
       <div class="prog-acts">${RUN.includes(b.status) ? '' : `<button class="btn ghost icon-btn rm" type="button" data-del="${c.id}" title="Hapus video narasi" aria-label="Hapus video narasi">${ic('trash')}</button>`}</div></div>`;
 
