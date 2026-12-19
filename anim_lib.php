@@ -6,7 +6,7 @@
 const ANIM_DIR = APP_DIR . '/anim';
 const ANIM_SCENES = ['world', 'object', 'number', 'timeline', 'bars', 'list', 'map', 'compare', 'title'];
 const ANIM_FOCUS = ['wide', 'surface', 'under', 'close', 'top'];
-const ANIM_WORLD_KINDS = ['fill', 'pile', 'rods', 'wall', 'city', 'spray', 'bubbles'];
+const ANIM_WORLD_KINDS = ['fill', 'pile', 'rods', 'wall', 'city', 'spray', 'bubbles', 'tunnel', 'shaft'];
 const ANIM_OBJ_KINDS = ['building', 'house', 'tree', 'ship', 'boat', 'crane', 'truck', 'car', 'person', 'factory', 'tower', 'drill', 'rock', 'coin', 'phone', 'rocket'];
 const ANIM_LAYER_COLORS = ['lumpur' => '#8a7a68', 'lempung' => '#a0805c', 'pasir' => '#c9a46c', 'batu' => '#7d7f86', 'tanah' => '#8b6a4a',
     'kapur' => '#d8d2c2', 'gambut' => '#4f3f30', 'tanah liat merah' => '#a4583e', 'kerikil' => '#9a948a'];
@@ -52,10 +52,11 @@ function anim_storyboard(array $c, array $sc, array $times, float $total, array 
         . "geologi, kota, pertanian, pantai, laut, banjir. SEMUA shot world dalam satu video memakai SATU dunia yang sama dan objek yang sudah ditambahkan tetap ada "
         . "(jadi tambahkan objek bertahap mengikuti cerita, jangan menambah ulang). Isi: focus (wide = seluruh dunia, surface = permukaan dekat, under = lapisan tanah "
         . "dari samping, close = dekat sekali, top = dari atas), fx (-1 kiri … 1 kanan, posisi kamera), add = objek baru yang muncul di shot ini "
-        . "[{kind, x (-1…1), w (lebar 0,05…1), count, label}], labels = teks keterangan di layar [{text, x 0…1, y 0,15…0,6}], hl = nomor lapisan tanah yang disorot (0 = paling atas).\n"
+        . "[{kind, x (-1…1), w (lebar 0,05…1), count, label, layer}], labels = teks keterangan di layar [{text, x 0…1, y 0,15…0,6}], hl = nomor lapisan tanah yang disorot (0 = paling atas).\n"
         . "  kind khusus dunia: fill (urugan / pulau yang naik dari dasar sampai di atas air), pile (tumpukan pasir tambahan di atas urugan), rods (tiang / sedotan vertikal "
         . "masuk ke tanah), wall (tanggul batu di tepi area), city (banyak gedung tumbuh di area), spray (semprotan pasir dari x ke arah x + w), bubbles (air keluar "
-        . "dari tanah naik ke atas). kind objek: " . implode(', ', ANIM_OBJ_KINDS) . ".\n"
+        . "dari tanah naik ke atas), tunnel (terowongan horizontal dibor mesin bor di dalam lapisan tanah nomor layer, maju dari x ke x + w), shaft (lubang / sumur vertikal "
+        . "dari permukaan sampai lapisan nomor layer). kind objek: " . implode(', ', ANIM_OBJ_KINDS) . ".\n"
         . "- object: satu objek 3D berputar di panggung (kind, count 1–5, title, caption).\n"
         . "- number: angka besar yang menghitung naik (value angka murni, prefix, suffix satuan, title, caption). HANYA angka yang ada di kalimat / fakta.\n"
         . "- timeline: garis waktu (points [{label = tahun / waktu, note}], active = indeks yang disorot, title).\n"
@@ -64,7 +65,11 @@ function anim_storyboard(array $c, array $sc, array $times, float $total, array 
         . "- map: penanda lokasi di peta bergaya (place, region, caption).\n"
         . "- compare: dua kolom perbandingan (left {title, lines}, right {title, lines}, title).\n"
         . "- title: teks besar + ikon (title maks. 7 kata, icon 1 karakter seperti ? ! atau angka, caption). Cocok untuk hook / pertanyaan / kesimpulan.\n"
-        . "Aturan:\n- Variasikan: jangan lebih dari 3 shot non-world berturut-turut dengan type sama. Kalau topik cocok dengan dunia diorama, sebagian besar shot = world "
+        . "Aturan:\n"
+        . "- WAJIB untuk tiap shot world: add berisi objek baru ATAU labels berisi keterangan, dan focus / fx berbeda dari shot world sebelumnya "
+        . "(gambar harus memperlihatkan apa yang diucapkan, mis. kalimat tentang mengebor → tunnel / drill, tentang tanah lunak → focus under + hl lapisan itu).\n"
+        . "- WAJIB untuk tiap shot: title (judul pendek) & caption; list → items; number → value; timeline → points.\n"
+        . "- Variasikan: jangan lebih dari 3 shot non-world berturut-turut dengan type sama. Kalau topik cocok dengan dunia diorama, sebagian besar shot = world "
         . "(kamera berpindah fokus mengikuti cerita) diselingi number / list / timeline / map.\n"
         . "- Kalau topik TIDAK cocok dengan dunia diorama (mis. tokoh, sejarah politik, keuangan, kesehatan), world.use = false dan pakai object, number, timeline, bars, "
         . "list, map, compare, title.\n"
@@ -73,7 +78,8 @@ function anim_storyboard(array $c, array $sc, array $times, float $total, array 
         . "- world: sky (day / dusk / night), water (0 = daratan, 0,5–2,5 tinggi air laut / sungai), ground (rumput / pasir / tanah / beton, kalau water = 0), "
         . "layers = 2–4 lapisan tanah dari atas [{name (2–3 kata, mis. \"lumpur lunak\"), color (" . implode(' / ', array_keys(ANIM_LAYER_COLORS)) . "), depth 0,8–2,5}].";
     $item = ['type' => 'OBJECT', 'properties' => ['kind' => ['type' => 'STRING', 'enum' => array_merge(ANIM_WORLD_KINDS, ANIM_OBJ_KINDS)],
-        'x' => ['type' => 'NUMBER'], 'w' => ['type' => 'NUMBER'], 'count' => ['type' => 'INTEGER'], 'label' => ['type' => 'STRING']], 'required' => ['kind', 'x']];
+        'x' => ['type' => 'NUMBER'], 'w' => ['type' => 'NUMBER'], 'count' => ['type' => 'INTEGER'], 'label' => ['type' => 'STRING'], 'layer' => ['type' => 'INTEGER']],
+        'required' => ['kind', 'x', 'w', 'label']];
     $pt = ['type' => 'OBJECT', 'properties' => ['label' => ['type' => 'STRING'], 'note' => ['type' => 'STRING'], 'value' => ['type' => 'NUMBER']], 'required' => ['label']];
     $col = ['type' => 'OBJECT', 'properties' => ['title' => ['type' => 'STRING'], 'lines' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']]], 'required' => ['title', 'lines']];
     $schema = ['type' => 'OBJECT', 'properties' => [
@@ -92,10 +98,12 @@ function anim_storyboard(array $c, array $sc, array $times, float $total, array 
             'points' => ['type' => 'ARRAY', 'items' => $pt], 'items' => ['type' => 'ARRAY', 'items' => $pt], 'active' => ['type' => 'INTEGER'], 'unit' => ['type' => 'STRING'],
             'left' => $col, 'right' => $col, 'title' => ['type' => 'STRING'], 'caption' => ['type' => 'STRING'],
             'place' => ['type' => 'STRING'], 'region' => ['type' => 'STRING'], 'icon' => ['type' => 'STRING'],
-        ], 'required' => ['i', 'type']]],
+        // Gemini cenderung melewati field opsional (storyboard jadi kosong): field inti dibuat wajib, isinya boleh kosong kalau tidak relevan
+        ], 'required' => ['i', 'type', 'title', 'caption', 'focus', 'fx', 'add', 'labels', 'items']]],
     ], 'required' => ['world', 'shots']];
     $stage('Menyusun storyboard animasi…', 20);
     [$r] = gemini_generate([['text' => $prompt]], $schema, $cancelFlag, fn($x) => $stage('Storyboard: ' . $x, 20), 0.6);
+    $GLOBALS['ANIM_RAW_STORYBOARD'] = $r;   // disimpan anim_build untuk diagnosa
     return anim_props($r, $sc, $times, $total, $set);
 }
 
@@ -144,7 +152,8 @@ function anim_props(array $r, array $sc, array $times, float $total, array $set)
                     }
                     $sh['add'][] = array_filter(['kind' => $kind, 'x' => round($num($it['x'] ?? 0, -1, 1, 0), 2), 'w' => round($num($it['w'] ?? 0.25, 0.05, 1, 0.25), 2),
                         'count' => (int) $num($it['count'] ?? 1, 1, 40, 1), 'at' => round(min($b - 0.3, $a + 0.35 + $j * 0.55), 3),
-                        'label' => $str($it['label'] ?? '', 26)], fn($v) => $v !== '');
+                        'label' => $str($it['label'] ?? '', 26), 'layer' => isset($it['layer']) && is_numeric($it['layer']) ? max(0, min(count($layers) - 1, (int) $it['layer'])) : ''],
+                        fn($v) => $v !== '');
                 }
                 $sh['labels'] = [];
                 foreach (array_slice((array) ($s['labels'] ?? []), 0, 2) as $j => $l) {
@@ -154,6 +163,32 @@ function anim_props(array $r, array $sc, array $times, float $total, array $set)
                 }
                 if (isset($s['hl']) && (int) $s['hl'] >= 0 && (int) $s['hl'] < count($layers)) {
                     $sh['hl'] = (int) $s['hl'];
+                }
+                // Shot kosong (tanpa objek / label): jangan diam di gambar yang sama. Kamera pindah fokus & label dari naskah
+                if (!$sh['add'] && !$sh['labels']) {
+                    $prevW = null;
+                    foreach (array_reverse($shots) as $ps) {
+                        if ($ps['scene'] === 'world') {
+                            $prevW = $ps;
+                            break;
+                        }
+                    }
+                    if ($prevW && $prevW['focus'] === $sh['focus'] && abs($prevW['fx'] - $sh['fx']) < 0.3) {
+                        // Tur kamera: lebar → bawah tanah → permukaan → dekat, bergantian kiri / kanan
+                        $tour = ['under', 'surface', 'close', 'under', 'wide'];
+                        $nw = count(array_filter($shots, fn($x) => $x['scene'] === 'world'));
+                        $sh['focus'] = $tour[$nw % count($tour)] === $prevW['focus'] ? $tour[($nw + 1) % count($tour)] : $tour[$nw % count($tour)];
+                        $sh['fx'] = $nw % 2 ? -0.35 : 0.35;
+                    }
+                    $words = preg_split('/\s+/u', trim(preg_replace('/^(satu|dua|tiga|empat|lima|enam|tujuh|one|two|three|four|five|six|seven)[,.:]\s*/iu', '', $scene['text'])));
+                    $lt = $str(($scene['label'] ?? '') ?: (($scene['callout'] ?? '') ?: (($s['title'] ?? '') ?: ((int) ($scene['step'] ?? 0) && isset($sc['steps'][$scene['step'] - 1])
+                        ? $sc['steps'][$scene['step'] - 1] : array_reduce(array_slice($words, 0, 4), fn($a, $w) => mb_strlen(trim("$a $w")) <= 24 ? trim("$a $w") : $a, '')))), 26);
+                    if ($lt !== '') {
+                        $sh['labels'][] = ['text' => $lt, 'x' => 0.5, 'y' => 0.24];
+                    }
+                    if ($sh['focus'] === 'under' && !isset($sh['hl'])) {
+                        $sh['hl'] = min(1, count($layers) - 1);
+                    }
                 }
                 break;
             case 'object':
@@ -282,6 +317,7 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
     $stage = fn(string $s, int $p) => update_job($id, ['status' => 'converting', 'stage' => $s, 'progress' => $p]);
     $props = anim_storyboard($c, $sc, $times, $total, $set, $stage, $cancelFlag, $research);
     file_put_contents("$tmpDir/storyboard.json", json_encode($props, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    file_put_contents("$tmpDir/storyboard_raw.json", json_encode($GLOBALS['ANIM_RAW_STORYBOARD'] ?? null, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     if (file_exists($cancelFlag)) {
         throw new Cancelled();
     }
@@ -357,6 +393,7 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
         'clip_count' => 1, 'out_lang_used' => $set['lang'], 'campaign_id' => $cid, 'account_id' => '', 'source_label' => 'Clip animasi']);
     // Storyboard disimpan untuk render ulang / perbaikan nanti
     @copy("$tmpDir/storyboard.json", STORAGE_DIR . "/analyses/{$aid}_storyboard.json");
+    @copy("$tmpDir/storyboard_raw.json", STORAGE_DIR . "/analyses/{$aid}_storyboard_raw.json");
     $variant = ['job' => $id, 'headline' => $headline, 'title' => $title, 'voice' => $voice, 'dur' => round($dur, 1), 'at' => time(),
         'safe' => false, 'credits' => $credits, 'anim' => true, 'scenes' => [],
         'research' => ['subject' => $research['subject'], 'facts' => $research['facts'], 'sources' => $research['sources']],

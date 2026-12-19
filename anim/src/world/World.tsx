@@ -9,23 +9,45 @@ import { Focus, Item, Props, Shot } from "../types";
 import { Drill, Obj, rnd } from "./objects";
 import { Chip, clamp, ease } from "../ui";
 
-export const WW = 12;      // lebar dunia
+export const WW = 12;      // lebar area objek
 export const WD = 6;       // tebal area objek (depan–belakang)
-const WX = 80, ZB = -60;   // lapisan / air / darat melebar ke samping & ke belakang sampai cakrawala (muka depan di z = WD / 2)
+// Balok diorama: potongan dunia yang "melayang" di tengah layar, muka depan (z = WD / 2) memperlihatkan lapisan tanah
+const WX = 14, ZB = -WD / 2 - 1;
 const ZC = (WD / 2 + ZB) / 2, ZL = WD / 2 - ZB;
 const FOV = 52;
 
 type Cam = { pos: [number, number, number]; look: [number, number, number] };
 
-function preset(f: Focus, fx: number, water: number, depth: number, portrait: boolean): Cam {
-  const X = clamp(fx, -1, 1) * (WW / 2 - 2);
-  const k = portrait ? 1 : 0.62;   // lanskap: kamera lebih dekat (bidang pandang lebih lebar)
+/** Titik yang dibahas shot ini: objek pertama yang ditambahkan (x, dan y kalau di bawah tanah). */
+function target(p: Props, s: Shot, depth: number): { x: number; y: number } | null {
+  // Objek berlabel (yang sedang dibahas) didahulukan, lalu terowongan / bor, lalu objek pertama
+  const adds = s.add ?? [];
+  const it = adds.find((a) => a.label) ?? adds.find((a) => a.kind === "tunnel" || a.kind === "drill") ?? adds[0];
+  if (!it) return null;
+  const x = clamp(it.x, -1, 1) * (WW / 2);
+  const L = Math.min(p.world.layers.length - 1, Math.max(0, it.layer ?? Math.min(1, p.world.layers.length - 1)));
+  let top = 0;
+  for (let i = 0; i < L; i++) top += p.world.layers[i]?.depth ?? 0;
+  const mid = -(top + (p.world.layers[L]?.depth ?? 1) / 2);
+  if (it.kind === "tunnel") return { x: x + ((it.w ?? 0.5) * WW) / 4, y: mid };
+  if (it.kind === "shaft" || it.kind === "rods" || it.kind === "drill" || it.kind === "bubbles") return { x, y: Math.max(-depth * 0.5, mid) };
+  return { x, y: p.world.water };
+}
+
+function preset(f: Focus, fx: number, water: number, depth: number, portrait: boolean, tg: { x: number; y: number } | null): Cam {
+  // Kamera mengikuti objek yang dibahas; kalau tidak ada, posisi fx
+  const X = tg ? clamp(tg.x, -WW / 2 + 1.5, WW / 2 - 1.5) : clamp(fx, -1, 1) * (WW / 2 - 2);
+  const k = portrait ? 1 : 0.55;   // lanskap: bidang pandang lebih lebar → kamera lebih dekat
+  const ug = tg && tg.y < 0 ? tg.y : -depth * 0.45;
   switch (f) {
-    case "surface": return { pos: [X, 4.2 + water, 9 * k], look: [X, water - 1.6, -1] };
-    case "under": return { pos: [X, 0.8 + water * 0.5, 10.5 * k], look: [X, -depth * 0.45, 0] };
-    case "close": return { pos: [X, 2.4 + water, 6 * k], look: [X, water - 0.6, -1] };
-    case "top": return { pos: [X * 0.6, 16 * k, 6 * k], look: [X * 0.6, -1, -1] };
-    default: return { pos: [X * 0.4, 5.5 + water, 16 * k], look: [X * 0.4, -depth * 0.35, -1] };
+    case "surface": return { pos: [X, 5 + water, 11 * k], look: [X, water - 0.4, -0.5] };
+    case "under": return { pos: [X * 0.8, ug + 0.6, 12.5 * k], look: [X * 0.8, ug, 0] };     // lurus ke potongan tanah
+    case "close": {
+      const y = tg ? tg.y : water;
+      return { pos: [X, y + 1.6, 9.5 * k], look: [X, y - 0.1, 0] };
+    }
+    case "top": return { pos: [X * 0.5, 21 * k, 9 * k], look: [X * 0.5, -0.5, -0.5] };
+    default: return { pos: [X * 0.25, 7 + water, 25 * k], look: [X * 0.25, -depth * 0.3 + water * 0.3, 0] };   // seluruh balok terlihat
   }
 }
 const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
@@ -35,14 +57,22 @@ export function camAt(p: Props, t: number): Cam {
   const ws = p.shots.filter((s) => s.scene === "world");
   const portrait = p.height > p.width;
   const depth = p.world.layers.reduce((a, l) => a + l.depth, 0);
-  if (!ws.length) return preset("wide", 0, p.world.water, depth, portrait);
+  if (!ws.length) return preset("wide", 0, p.world.water, depth, portrait, null);
   let i = ws.findIndex((s) => t < s.e);
   if (i < 0) i = ws.length - 1;
   if (t < ws[i].s && i > 0) i -= 1;
   const cur = ws[i];
-  const c1 = preset(cur.focus ?? "wide", cur.fx ?? 0, p.world.water, depth, portrait);
+  // Shot tanpa objek baru tetap menyorot objek terakhir yang dibahas
+  const tgAt = (j: number) => {
+    for (let q = j; q >= 0; q--) {
+      const tg = target(p, ws[q], depth);
+      if (tg) return tg;
+    }
+    return null;
+  };
+  const c1 = preset(cur.focus ?? "wide", cur.fx ?? 0, p.world.water, depth, portrait, tgAt(i));
   const prev = i > 0 ? ws[i - 1] : null;
-  const c0 = prev ? preset(prev.focus ?? "wide", prev.fx ?? 0, p.world.water, depth, portrait) : c1;
+  const c0 = prev ? preset(prev.focus ?? "wide", prev.fx ?? 0, p.world.water, depth, portrait, tgAt(i - 1)) : c1;
   const k = prev ? ease(t, cur.s, cur.s + 1.1) : 1;
   // Dorong pelan selama adegan (kamera tidak pernah diam)
   const drift = clamp((t - cur.s) / Math.max(1, cur.e - cur.s));
@@ -128,6 +158,7 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
   const labels: { text: string; x: number; y: number; at: number; until: number }[] = [];
   for (const it of items) {
     const g = rise(t, it.at, it.kind === "city" ? 1.6 : 0.6);
+    let lab: [number, number, number] | null = null;   // posisi label khusus (terowongan / shaft)
     const cx = it.x * (WW / 2), w = (it.w ?? 0.2) * WW;
     const seed = parseInt(it.key.replace(/\D/g, "") || "1", 10) + 1;
     switch (it.kind) {
@@ -226,6 +257,100 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
         }
         break;
       }
+      case "tunnel": {
+        // Terowongan horizontal di dalam lapisan tanah (potongan melintang): lubang gelap memanjang, cincin beton
+        // di belakang mesin bor (TBM) yang maju dari kiri ke kanan dengan kepala pemotong berputar
+        const L = Math.min(bands.length - 1, Math.max(0, it.layer ?? Math.min(1, bands.length - 1)));
+        const yc = bands[L].mid, r = Math.min(0.62, Math.max(0.3, bands[L].depth * 0.36));
+        const x0 = cx - w / 2, k = ease(t, it.at, it.at + 3.4), len = w * k;
+        const zf = WD / 2;
+        if (len > 0.02) {
+          placed.push(
+            <group key={it.key}>
+              <mesh position={[x0 + len / 2, yc, zf + 0.012]}>
+                <planeGeometry args={[len, r * 2]} />
+                <meshBasicMaterial color="#2a211b" />
+              </mesh>
+              {[yc + r, yc - r].map((y, j) => (
+                <mesh key={j} position={[x0 + len / 2, y, zf + 0.02]}>
+                  <planeGeometry args={[len, 0.11]} />
+                  <meshStandardMaterial color="#c9ced6" />
+                </mesh>
+              ))}
+              {Array.from({ length: Math.max(0, Math.floor((len - 0.5) / 0.42)) }).map((_, j) => (
+                <mesh key={`r${j}`} position={[x0 + 0.25 + j * 0.42, yc, zf + 0.018]}>
+                  <planeGeometry args={[0.06, r * 2]} />
+                  <meshStandardMaterial color="#9aa1ab" />
+                </mesh>
+              ))}
+              {Array.from({ length: Math.max(0, Math.floor((len - 0.8) / 1.1)) }).map((_, j) => (
+                <mesh key={`l${j}`} position={[x0 + 0.5 + j * 1.1, yc + r * 0.72, zf + 0.025]}>
+                  <circleGeometry args={[0.05, 10]} />
+                  <meshBasicMaterial color="#ffd86b" />
+                </mesh>
+              ))}
+            </group>);
+        }
+        if (k > 0 && k < 1) {
+          // Mesin bor: badan silinder kuning + kepala pemotong berputar di ujung depan
+          placed.push(
+            <group key={`${it.key}-tbm`} position={[x0 + len - 0.45, yc, zf - r * 0.35]}>
+              <mesh rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[r * 0.92, r * 0.92, 0.9, 24]} />
+                <meshStandardMaterial color={p.theme.accent} roughness={0.5} metalness={0.2} />
+              </mesh>
+              <group position={[0.48, 0, 0]} rotation={[f * 0.12, 0, 0]}>
+                <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[r * 0.98, r * 0.98, 0.08, 24]} />
+                  <meshStandardMaterial color="#5b6470" metalness={0.4} />
+                </mesh>
+                {Array.from({ length: 6 }).map((_, j) => (
+                  <mesh key={j} position={[0.07, Math.cos((j * Math.PI) / 3) * r * 0.6, Math.sin((j * Math.PI) / 3) * r * 0.6]}>
+                    <boxGeometry args={[0.1, 0.1, 0.1]} />
+                    <meshStandardMaterial color="#e8ebef" />
+                  </mesh>
+                ))}
+              </group>
+            </group>);
+          // Serpihan tanah di depan kepala bor
+          for (let j = 0; j < 10; j++) {
+            const ph = (t * 1.6 + j / 10) % 1;
+            placed.push(
+              <mesh key={`${it.key}-d${j}`} position={[x0 + len + 0.05 - ph * 0.5, yc + (rnd(j + seed) - 0.5) * r * 1.4, zf + 0.06]}>
+                <sphereGeometry args={[0.035 + rnd(j) * 0.03, 6, 5]} />
+                <meshStandardMaterial color={bands[L].color} />
+              </mesh>);
+          }
+        }
+        lab = [x0 + Math.max(len, 0.5) - 0.3, yc + r + 0.45, zf];
+        break;
+      }
+      case "shaft": {
+        // Lubang vertikal (sumur kerja) dari permukaan sampai lapisan tujuan, dinding beton di kiri-kanan
+        const L = Math.min(bands.length - 1, Math.max(0, it.layer ?? Math.min(1, bands.length - 1)));
+        const top = groundY(items, cx, t, water), bot = bands[L].mid - 0.6;
+        const sw = Math.max(0.7, Math.min(2.2, w));
+        const h = (top - bot) * ease(t, it.at, it.at + 2.4);
+        if (h > 0.02) placed.push(
+          <group key={it.key}>
+            <mesh position={[cx, top - h / 2, WD / 2 + 0.012]}>
+              <planeGeometry args={[sw, h]} />
+              <meshBasicMaterial color="#2a211b" />
+            </mesh>
+            {[cx - sw / 2, cx + sw / 2].map((x, j) => (
+              <mesh key={j} position={[x, top - h / 2, WD / 2 + 0.02]}>
+                <planeGeometry args={[0.12, h]} />
+                <meshStandardMaterial color="#c9ced6" />
+              </mesh>
+            ))}
+            <mesh position={[cx, top + 0.04, 0.4]}>
+              <boxGeometry args={[sw + 0.3, 0.08, WD * 0.5]} />
+              <meshStandardMaterial color="#b9bec6" />
+            </mesh>
+          </group>);
+        lab = [cx, top + 0.9, WD / 2];
+        break;
+      }
       default: {
         const n = Math.min(12, it.count ?? 1);
         for (let i = 0; i < n; i++) {
@@ -243,7 +368,10 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
         }
       }
     }
-    if (it.label && g > 0.3 && t < it.until - 0.1) {
+    if (it.label && g > 0.3 && t < it.until - 0.1 && lab) {
+      const s = toScreen(...lab);
+      if (s.vis) labels.push({ text: it.label, x: s.x, y: s.y, at: it.at, until: it.until });
+    } else if (it.label && g > 0.3 && t < it.until - 0.1) {
       const gy = it.kind === "rods" ? -depth * 0.35 : groundY(items, cx, t, water) + (it.kind === "ship" ? 1.6 : 1.2);
       const s = toScreen(cx, Math.max(gy, it.kind === "ship" ? water + 1.6 : gy), it.kind === "rods" ? WD / 2 : 0);
       if (s.vis) labels.push({ text: it.label, x: s.x, y: s.y, at: it.at, until: it.until });
@@ -266,7 +394,7 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
         <directionalLight position={[6, 12, 9]} intensity={night ? 0.6 : 1.5} color={p.world.sky === "dusk" ? "#ffd2a8" : "#ffffff"} />
         {/* Lapisan tanah */}
         {bands.map((b, i) => {
-          const d = b.depth + (i === bands.length - 1 ? 30 : 0);   // lapisan terakhir terus ke bawah (tidak ada tepi bawah)
+          const d = b.depth + (i === bands.length - 1 ? 0.6 : 0);   // dasar balok sedikit di bawah lapisan terakhir
           return (
             <mesh key={b.i} position={[0, b.top - d / 2, ZC]}>
               <boxGeometry args={[WX, d, ZL]} />
@@ -303,29 +431,14 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
         )}
         {/* Ombak: garis terang bergerak pelan di permukaan air (memberi kesan jarak) */}
         {water > 0 && Array.from({ length: 22 }).map((_, i) => {
-          const z = WD / 2 - 0.6 - ((i * 2.4 + t * 0.6) % 52);
+          const z = WD / 2 - 0.4 - ((i * 0.9 + t * 0.5) % (ZL - 0.8));
           return (
-            <mesh key={`wv${i}`} position={[((i * 37) % 23) - 11, water + 0.02, z]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[3 + (i % 4), 0.08]} />
+            <mesh key={`wv${i}`} position={[((i * 37) % 11) - 5.5, water + 0.02, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[1.2 + (i % 3) * 0.6, 0.06]} />
               <meshBasicMaterial color="#e8f7ff" transparent opacity={0.55} />
             </mesh>
           );
         })}
-        {/* Daratan & kota di kejauhan */}
-        {water > 0 && (
-          <group position={[0, 0, -34]}>
-            <mesh position={[0, water / 2 + 0.2, 0]}>
-              <boxGeometry args={[WX, water + 0.4, 8]} />
-              <meshStandardMaterial color="#8fae6a" roughness={1} />
-            </mesh>
-            {Array.from({ length: 26 }).map((_, i) => (
-              <group key={`fc${i}`} position={[-26 + i * 2.1 + rnd(i) * 0.8, water + 0.4, rnd(i + 9) * 3 - 1.5]} scale={[1.4, 0.6 + rnd(i + 4) * 1.6, 1.4]}>
-                <Obj kind="building" f={f} seed={i + 40} night={night} />
-              </group>
-            ))}
-          </group>
-        )}
-        <fog attach="fog" args={[s1, 22, 62]} />
       </ThreeCanvas>
       {/* Label objek & lapisan */}
       {layerLabels.map((b) => b.vis && (

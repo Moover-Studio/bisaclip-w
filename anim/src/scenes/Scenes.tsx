@@ -209,7 +209,7 @@ export const ObjectScene: React.FC<SP> = ({ p, s, t }) => {
   return (
     <Bg p={p}>
       <div style={{ position: "absolute", left: 0, right: 0, top: H > W ? H * 0.1 : H * 0.03, height: H > W ? H * 0.44 : H * 0.7 }}>
-        <ThreeCanvas width={W} height={H > W ? H * 0.44 : H * 0.7} gl={{ alpha: true, antialias: true }} style={{ background: "transparent" }}>
+        <ThreeCanvas width={W} height={Math.round(H > W ? H * 0.44 : H * 0.7)} gl={{ alpha: true, antialias: true }} style={{ background: "transparent" }}>
           <ObjCam t={t - s.s} />
           <ambientLight intensity={0.8} />
           <directionalLight position={[4, 8, 6]} intensity={1.4} />
