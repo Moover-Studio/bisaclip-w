@@ -237,7 +237,10 @@ ensure_dirs();
   .cm-f .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cm-f .st { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .cm-f.done .st { color: var(--text-2, var(--text)); }
-  .cm-f.err .st { color: var(--err, #ff6b6b); white-space: normal; text-align: right; max-width: 260px; }
+  /* Pesan error di baris kedua (lebar penuh, maks 3 baris) supaya nama file tetap terbaca */
+  .cm-f.err .st { color: var(--err, #ff6b6b); white-space: normal; grid-column: 2 / 4; grid-row: 2; font-size: 12.5px; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .cm-f.err .x { grid-column: 4; grid-row: 1; }
   .cm-f .x { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
   .cm-f .x .i { width: 13px; height: 13px; }
   .cm-sum { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px;

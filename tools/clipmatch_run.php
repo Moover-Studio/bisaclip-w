@@ -49,11 +49,34 @@ try {
         $stage('Mengunduh suara video YouTube…');
         $tmpA = CM_DIR . '/src/' . md5($url) . '.dl';
         array_map('unlink', glob("$tmpA.*") ?: []);
-        [$code, $out] = run_with_timeout(ytdlp_cmd() . ' --no-warnings --no-playlist --socket-timeout 20 -f ' . sh_arg('ba[abr<=96]/ba/b')
-            . ' -o ' . sh_arg("$tmpA.%(ext)s") . ' -- ' . sh_arg($url), 900);
-        $got = glob("$tmpA.*") ?: [];
-        if ($code !== 0 || !$got) {
-            throw new RuntimeException(ytdlp_error(trim(substr($out, -600))) ?: 'Suara video YouTube gagal diunduh.');
+        // Dicoba beberapa cara: format suara kecil → format apa saja → klien YouTube lain (kalau klien bawaan ditolak / formatnya kosong)
+        $tries = [
+            '-f ' . sh_arg('ba[abr<=96]/ba/b'),
+            '-f ' . sh_arg('ba/b/bv*+ba') . ' --retries 5 --fragment-retries 5',
+            '-f ' . sh_arg('ba/b/bv*+ba') . ' --retries 5 --fragment-retries 5 --extractor-args ' . sh_arg('youtube:player_client=web_safari,mweb,default'),
+        ];
+        $got = [];
+        $err = '';
+        foreach ($tries as $i => $fmt) {
+            if ($i) {
+                $stage('Mengunduh suara video YouTube (percobaan ' . ($i + 1) . ')…');
+            }
+            array_map('unlink', glob("$tmpA.*") ?: []);
+            [$code, $out] = run_with_timeout(ytdlp_cmd() . ' --no-warnings --no-playlist --socket-timeout 20 ' . $fmt
+                . ' --ffmpeg-location ' . sh_arg(dirname(FFMPEG)) . ' -o ' . sh_arg("$tmpA.%(ext)s") . ' -- ' . sh_arg($url), 900);
+            $got = array_values(array_filter(glob("$tmpA.*") ?: [], fn($p) => !preg_match('/\.(part|ytdl|temp)$/', $p) && filesize($p) > 1000));
+            if ($code === 0 && $got) {
+                break;
+            }
+            $err = ytdlp_tail_error((string) $out, 'Suara video YouTube gagal diunduh.');
+            $got = [];
+            if (preg_match('/login|cookies|bot|private|privat|unavailable|tidak tersedia|members/i', $err)) {
+                break; // percobaan lain tidak akan menolong
+            }
+        }
+        if (!$got) {
+            array_map('unlink', glob("$tmpA.*") ?: []);
+            throw new RuntimeException('Suara video YouTube gagal diunduh: ' . $err);
         }
         $stage('Menyiapkan suara video…');
         [$code, $out] = run_with_timeout(cm_audio_cmd($got[0], "$src.tmp"), 600);

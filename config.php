@@ -257,6 +257,19 @@ function ytdlp_cmd(): string
     return $cmd;
 }
 
+/** Baris "ERROR:" terakhir dari keluaran yt-dlp (log [youtube] … dibuang), sudah diterjemahkan untuk user. */
+function ytdlp_tail_error(string $out, string $fallback): string
+{
+    $lines = preg_split('/\R/', trim($out)) ?: [];
+    foreach (array_reverse($lines) as $line) {
+        if (stripos($line, 'ERROR') !== false) {
+            return ytdlp_error(trim(preg_replace('/^.*?ERROR:\s*(\[[^\]]*\]\s*[\w-]+:\s*)?/', '', $line)));
+        }
+    }
+    $all = implode("\n", $lines);
+    return ($msg = ytdlp_error($all)) !== $all ? $msg : $fallback;
+}
+
 /** Pesan error yt-dlp yang lebih jelas untuk user (mis. diblokir sebagai bot oleh YouTube). */
 function ytdlp_error(string $msg): string
 {
