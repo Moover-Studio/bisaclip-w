@@ -4684,8 +4684,11 @@ switch ($action) {
         require_once __DIR__ . '/narasi_lib.php';
         $in = input();
         try {
-            respond(['ideas' => nar_ideas(mb_substr(trim((string) ($in['hint'] ?? '')), 0, 120), ($in['lang'] ?? '') === 'en' ? 'en' : 'id',
-                array_slice(array_filter((array) ($in['seen'] ?? []), 'is_string'), -40))]);
+            $seen = array_slice(array_filter((array) ($in['seen'] ?? []), 'is_string'), -40);
+            $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'id';
+            $brand = nar_brand_clean($in['brand'] ?? null);
+            respond(['ideas' => $brand ? nar_brand_ideas($brand, $lang, $seen)
+                : nar_ideas(mb_substr(trim((string) ($in['hint'] ?? '')), 0, 120), $lang, $seen)]);
         } catch (Throwable $e) {
             respond(['error' => $e->getMessage()], 502);
         }
@@ -4695,10 +4698,24 @@ switch ($action) {
         require_once __DIR__ . '/narasi_lib.php';
         $in = input();
         $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 400);
+        $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'id';
+        $brand = nar_brand_clean($in['brand'] ?? null);
+        if ($brand) {
+            // Mode brand: fakta = isian brand + riset produk (topik / sudut konten opsional)
+            $topic = nar_brand_topic($brand, $topic);
+            try {
+                $res = nar_brand_research($brand, $lang);
+                if (!$res['ok']) {
+                    respond(['error' => 'Info produk terlalu sedikit. Isi minimal 2 keunggulan produk, atau tambahkan link produk.'], 422);
+                }
+                respond(['titles' => nar_titles($topic, $lang, $res, $brand), 'research' => $res, 'topic' => $topic]);
+            } catch (Throwable $e) {
+                respond(['error' => $e->getMessage()], 502);
+            }
+        }
         if (mb_strlen($topic) < 4) {
             respond(['error' => 'Tulis topiknya dulu (minimal beberapa kata).'], 400);
         }
-        $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'id';
         try {
             // Riset fakta dulu (Google Search): topik yang tidak terbukti nyata tidak diteruskan, judul dibuat dari fakta
             $res = nar_research($topic, $lang, !empty($in['fresh']));
@@ -4730,9 +4747,10 @@ switch ($action) {
                 respond(['error' => 'Isi topik dan pilih salah satu judul dulu.'], 400);
             }
             $set = nar_settings_clean($in['settings'] ?? []);
+            $brand = nar_brand_clean($in['brand'] ?? null);
             $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'narasi', 'title' => $title, 'topic' => $topic, 'url' => '', 'niche' => 'narasi', 'angle' => '',
                 'target' => $set['dur'], 'lang' => $set['lang'], 'account_id' => '', 'files' => [], 'plan' => null, 'builds' => [], 'variants' => [],
-                'narasi_set' => $set, 'created_at' => time()];
+                'narasi_set' => $set, 'brand' => $brand, 'created_at' => time()];
             @mkdir(campaign_dir($c['id']), 0777, true);
             @chmod(campaign_dir($c['id']), 0777);
             write_campaign($c);
@@ -4781,7 +4799,7 @@ switch ($action) {
                     'render_error' => ($j['status'] ?? '') === 'review' ? (string) ($j['render_error'] ?? '') : ''];
             }
             $list[] = ['id' => $c['id'], 'title' => $c['title'], 'topic' => $c['topic'], 'settings' => nar_settings_clean($c['narasi_set'] ?? []),
-                'assets' => nar_assets($c['id']),
+                'brand' => ($c['brand'] ?? null) ?: null, 'assets' => nar_assets($c['id']),
                 'builds' => array_reverse($builds), 'updated_at' => $c['updated_at'] ?? $c['created_at'] ?? 0];
         }
         usort($list, fn($a, $b) => $b['updated_at'] <=> $a['updated_at']);

@@ -218,6 +218,141 @@ function nar_ideas(string $hint, string $lang, array $exclude = []): array
         array_slice((array) $r['ideas'], 0, 10)), fn($x) => $x['topic'] !== ''));
 }
 
+/* ---------- Mode Brand / Jualan (soft selling / hard selling) ---------- */
+// Campaign narasi bisa punya 'brand' = {sell: soft|hard, brand, product, url, points, price, audience, cta, cta_text}. Tanpa 'brand' = topik bebas.
+// Fakta naskah = isian user (sumber utama) + riset Google tentang produknya (opsional, kalau ketemu). Klaim di luar itu tidak boleh.
+const NAR_SELL = ['soft', 'hard'];
+const NAR_CTAS = ['cart' => 'Keranjang kuning', 'bio' => 'Link di bio', 'shopee' => 'Shopee', 'custom' => 'Tulis sendiri'];
+
+function nar_brand_clean($in): ?array
+{
+    if (!is_array($in) || empty($in['on'])) {
+        return null;
+    }
+    $t = fn($k, $n) => mb_substr(trim(preg_replace('/[ \t]+/u', ' ', (string) ($in[$k] ?? ''))), 0, $n);
+    $b = ['sell' => in_array($in['sell'] ?? '', NAR_SELL, true) ? $in['sell'] : 'soft', 'brand' => $t('brand', 60), 'product' => $t('product', 100),
+        'url' => preg_match('~^https?://\S+$~i', trim((string) ($in['url'] ?? ''))) ? mb_substr(trim((string) $in['url']), 0, 300) : '',
+        'points' => $t('points', 800), 'price' => $t('price', 120), 'audience' => $t('audience', 120),
+        'cta' => isset(NAR_CTAS[$in['cta'] ?? '']) ? $in['cta'] : 'cart', 'cta_text' => $t('cta_text', 120)];
+    if ($b['cta'] === 'custom' && $b['cta_text'] === '') {
+        $b['cta'] = 'cart';
+    }
+    return $b['product'] !== '' || $b['brand'] !== '' ? $b : null;
+}
+
+/** Nama yang disebut di video: "Produk dari Brand" / salah satunya. */
+function nar_brand_name(array $b): string
+{
+    if ($b['product'] === '') {
+        return $b['brand'];
+    }
+    return $b['brand'] !== '' && mb_stripos($b['product'], $b['brand']) === false ? "{$b['product']} dari {$b['brand']}" : $b['product'];
+}
+
+/** Kalimat ajakan (CTA) yang harus muncul di naskah. */
+function nar_brand_cta(array $b, string $lang): string
+{
+    $en = $lang === 'en';
+    return match ($b['cta']) {
+        'bio' => $en ? 'check the link in bio' : 'cek link di bio',
+        'shopee' => $en ? 'get it on Shopee (link in bio)' : 'checkout di Shopee, link-nya ada di bio',
+        'custom' => $b['cta_text'],
+        default => $en ? 'tap the yellow basket' : 'klik keranjang kuning',
+    };
+}
+
+/** Topik default mode brand kalau user tidak menulis sudut konten. */
+function nar_brand_topic(array $b, string $topic): string
+{
+    $topic = trim($topic);
+    return $topic !== '' ? $topic : 'Konten ' . ($b['sell'] === 'hard' ? 'hard selling' : 'soft selling') . ' untuk ' . nar_brand_name($b);
+}
+
+/** Ringkasan brief brand untuk prompt. */
+function nar_brand_brief(array $b, string $lang): string
+{
+    return "\nBRIEF BRAND:\n- Produk: " . ($b['product'] ?: '-') . "\n- Brand: " . ($b['brand'] ?: '-') . "\n"
+        . ($b['audience'] !== '' ? "- Target pembeli: {$b['audience']}\n" : '')
+        . ($b['price'] !== '' ? "- Harga / promo dari user: {$b['price']}\n" : "- Harga / promo: TIDAK ADA (jangan sebut harga, diskon, promo, atau stok terbatas)\n")
+        . '- Ajakan (CTA) yang wajib dipakai: "' . nar_brand_cta($b, $lang) . "\"\n"
+        . '- Gaya: ' . ($b['sell'] === 'hard' ? 'HARD SELLING' : 'SOFT SELLING') . "\n";
+}
+
+/** Aturan format soft / hard selling untuk naskah & judul. */
+function nar_brand_rules(array $b, string $lang): string
+{
+    $name = nar_brand_name($b);
+    $cta = nar_brand_cta($b, $lang);
+    return $b['sell'] === 'hard'
+        ? "FORMAT HARD SELLING: hook langsung menyebut produk / manfaat terbesar / promo (kalau ada) → 3–5 manfaat utama beruntun, konkret → harga / promo "
+          . "(HANYA kalau ada di brief) → ajakan tegas. Sebut nama \"$name\" minimal 3 kali (termasuk di hook atau scene ke-2). Ajakan \"$cta\" muncul di "
+          . "tengah naskah DAN sebagai kalimat penutup. Rasa mendesak hanya boleh kalau brief menyebut promo / batas waktu.\n"
+        : "FORMAT SOFT SELLING: mulai dari masalah / cerita / edukasi yang relate dengan target pembeli (belum jualan) → bangun rasa penasaran → produk "
+          . "\"$name\" baru muncul sebagai solusi di sekitar 50–70% naskah → 1–2 manfaat yang paling nyambung dengan masalahnya → penutup santai dengan ajakan "
+          . "lembut \"$cta\" (mis. \"kalau penasaran, $cta ya\"). Sebut nama produk / brand 1–2 kali saja, jangan terasa iklan.\n";
+}
+
+/**
+ * Fakta produk: isian user dulu (dianggap benar), ditambah riset Google tentang produk / brand kalau ketemu. Bentuk sama dengan nar_research().
+ * ok = false kalau fakta terlalu sedikit untuk menulis naskah yang jujur.
+ */
+function nar_brand_research(array $b, string $lang): array
+{
+    $facts = [];
+    $add = function (string $t) use (&$facts) {
+        $facts[] = ['t' => mb_substr($t, 0, 300), 'src' => 'info brand'];
+    };
+    $name = nar_brand_name($b);
+    $add("Produk yang dipromosikan: $name.");
+    foreach (preg_split('/\r?\n|;|•/u', $b['points']) as $p) {
+        $p = trim($p, " \t-*·");
+        if (mb_strlen($p) >= 3) {
+            $add($p);
+        }
+    }
+    if ($b['price'] !== '') {
+        $add("Harga / promo: {$b['price']}.");
+    }
+    if ($b['audience'] !== '') {
+        $add("Cocok untuk: {$b['audience']}.");
+    }
+    $own = count($facts) - 1;   // tanpa baris nama produk
+    $web = [];
+    try {
+        $web = nar_research("Produk $name" . ($b['url'] !== '' ? " ({$b['url']})" : '')
+            . ': deskripsi resmi, kandungan / spesifikasi, keunggulan, cara pakai, harga', $lang);
+    } catch (Throwable $e) {
+    }
+    $webOk = !empty($web['ok']);
+    if ($webOk) {
+        array_push($facts, ...$web['facts']);
+    }
+    $ok = $own >= 2 || $webOk;
+    return ['ok' => $ok, 'brand' => true, 'subject' => $name, 'summary' => $webOk ? (string) $web['summary'] : '',
+        'facts' => array_slice($facts, 0, 40), 'sources' => $webOk ? $web['sources'] : [],
+        'missing' => $ok ? '' : 'info produk', 'suggest' => [], 'at' => time()];
+}
+
+/** Ide sudut konten untuk produk (mode brand). */
+function nar_brand_ideas(array $b, string $lang, array $exclude = []): array
+{
+    require_once __DIR__ . '/gemini.php';
+    $exclude = array_slice(array_values(array_filter(array_map(fn($x) => mb_substr(trim((string) $x), 0, 120), $exclude))), -40);
+    $r = gemini_quick('Kamu perencana konten affiliate / brand untuk TikTok Shop & Reels (video faceless: voice over + footage).' . nar_brand_brief($b, $lang)
+        . ($b['points'] !== '' ? "- Keunggulan dari user: {$b['points']}\n" : '')
+        . 'Berikan 8 ide sudut konten ' . ($b['sell'] === 'hard' ? 'hard selling' : 'soft selling') . ' yang berbeda-beda (mis. masalah sehari-hari target pembeli, '
+        . 'kesalahan umum, tips / edukasi, rutinitas, momen / musim, review jujur). Jangan mengarang klaim produk. '
+        . ($exclude ? "JANGAN mengulang ide ini:\n- " . implode("\n- ", $exclude) . "\n" : '')
+        . 'Tulis dalam ' . ($lang === 'en' ? 'English' : 'Bahasa Indonesia') . ': topic (1 kalimat, maks. 90 karakter) + why (maks. 80 karakter).',
+        ['type' => 'OBJECT', 'properties' => ['ideas' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT',
+            'properties' => ['topic' => ['type' => 'STRING'], 'why' => ['type' => 'STRING']], 'required' => ['topic', 'why']]]], 'required' => ['ideas']], 0.95);
+    if (!$r) {
+        throw new RuntimeException('AI sedang sibuk, coba lagi sebentar.');
+    }
+    return array_values(array_filter(array_map(fn($x) => ['topic' => mb_substr(trim((string) ($x['topic'] ?? '')), 0, 160), 'why' => mb_substr(trim((string) ($x['why'] ?? '')), 0, 160)],
+        array_slice((array) $r['ideas'], 0, 10)), fn($x) => $x['topic'] !== ''));
+}
+
 /* ---------- Riset fakta (Google Search) ---------- */
 
 const NAR_WEAK_SRC = '/(^|\.)(quora|reddit|kaskus|youtube|youtu|tiktok|facebook|instagram|twitter|x|pinterest|medium|blogspot|wordpress)\.(com|be|net|co\.id)$/i';
@@ -331,7 +466,8 @@ function nar_facts_text(array $res): string
     foreach ($res['facts'] as $i => $f) {
         $l[] = 'F' . ($i + 1) . '. ' . $f['t'];
     }
-    return "Pokok bahasan: {$res['subject']}\nRingkasan: {$res['summary']}\nFakta terverifikasi (dari Google Search):\n" . implode("\n", $l);
+    return "Pokok bahasan: {$res['subject']}\nRingkasan: {$res['summary']}\n"
+        . (!empty($res['brand']) ? "Fakta produk (\"info brand\" = isian brand sendiri; lainnya dari Google Search):\n" : "Fakta terverifikasi (dari Google Search):\n") . implode("\n", $l);
 }
 
 /** Pesan untuk user kalau riset tidak menemukan fakta. */
@@ -343,10 +479,15 @@ function nar_research_error(array $res): string
 }
 
 /** Topik → beberapa judul hook berbeda angle, user memilih satu. */
-function nar_titles(string $topic, string $lang, ?array $research = null): array
+function nar_titles(string $topic, string $lang, ?array $research = null, ?array $brand = null): array
 {
     require_once __DIR__ . '/gemini.php';
-    $prompt = 'Kamu adalah penulis judul / hook video pendek viral (TikTok / Reels / Shorts) bergaya narasi dokumenter. '
+    $prompt = ($brand
+        ? 'Kamu adalah penulis hook video jualan pendek (TikTok Shop / Reels) yang tidak terasa seperti iklan murahan. ' . nar_brand_brief($brand, $lang)
+          . nar_brand_rules($brand, $lang) . ($brand['sell'] === 'hard'
+            ? 'Judul hook HARD SELLING: langsung menyebut produk / manfaat / promo (kalau ada di brief), tegas, bikin ingin beli. '
+            : 'Judul hook SOFT SELLING: berangkat dari masalah / rasa penasaran target pembeli, JANGAN menyebut nama produk di judul. ')
+        : 'Kamu adalah penulis judul / hook video pendek viral (TikTok / Reels / Shorts) bergaya narasi dokumenter. ')
         . "Topik: \"$topic\".\n"
         . ($research ? nar_facts_text($research) . "\nJudul & gambaran isi HANYA boleh memuat hal yang ada di fakta di atas (nama, angka, tahun, tempat persis seperti di fakta); "
             . "jangan menambah klaim, misteri, atau dramatisasi yang tidak didukung fakta. Angka harus persis (fakta \"30.000 hingga hampir 100.000\" "
@@ -403,7 +544,13 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
     $words = (int) round($set['dur'] * ART_WPS);
     $lang = $set['lang'] === 'en' ? 'English' : 'Bahasa Indonesia santai ala kreator konten (pakai "kamu")';
     $prev = array_map(fn($v) => '"' . $v['headline'] . '"', $c['variants'] ?? []);
-    $prompt = "Kamu adalah penulis naskah video pendek faceless bergaya narasi dokumenter (voice over + potongan footage dari YouTube). "
+    $brand = nar_brand_clean(($c['brand'] ?? null) ? ['on' => 1] + $c['brand'] : null);
+    $prompt = ($brand
+        ? 'Kamu adalah penulis naskah video jualan pendek faceless untuk TikTok Shop / Reels (voice over + footage + foto / video produk dari brand). '
+          . nar_brand_brief($brand, $set['lang']) . nar_brand_rules($brand, $set['lang'])
+          . "Larangan jualan: jangan mengarang klaim (khasiat, hasil, testimoni, angka, sertifikasi, \"paling\", \"100%\", \"menyembuhkan\") yang tidak ada di fakta; "
+          . "jangan menyebut / menjelekkan brand lain; jangan mengarang promo, diskon, stok, atau batas waktu.\n"
+        : "Kamu adalah penulis naskah video pendek faceless bergaya narasi dokumenter (voice over + potongan footage dari YouTube). ")
         . "Buat SATU naskah voice over ± {$set['dur']} detik (± $words kata total, jangan lebih dari " . (int) ($words * 1.12) . " kata) dalam $lang.\n\n"
         . "Topik: \"{$c['topic']}\"\nJudul / hook yang dipilih user (pakai sebagai arah utama & kalimat pembuka): \"{$c['title']}\"\n"
         . ($research ? "\n" . nar_facts_text($research) . "\n\n" : '')
@@ -416,8 +563,11 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
         . ($prev ? 'Versi yang sudah pernah dibuat (versi baru harus terasa berbeda): ' . implode('; ', $prev) . "\n" : '')
         . "\nAturan naskah:\n"
         . "- Scene pertama = hook 1 kalimat pendek (maks. 14 kata) sesuai judul yang dipilih.\n"
-        . '- ' . max(8, (int) round($set['dur'] / 4)) . '–' . max(14, (int) round($set['dur'] / 2.6)) . " scene. Tiap scene 1–2 kalimat pendek yang enak diucapkan. Alur bercerita: hook → konteks → fakta / kejadian inti → twist / dampak → penutup "
-        . "dengan ajakan ringan (komentar / simpan / follow).\n"
+        . '- ' . max(8, (int) round($set['dur'] / 4)) . '–' . max(14, (int) round($set['dur'] / 2.6)) .  ' scene. Tiap scene 1–2 kalimat pendek yang enak diucapkan. '
+        . ($brand ? 'Alur mengikuti FORMAT ' . ($brand['sell'] === 'hard' ? 'HARD' : 'SOFT') . ' SELLING di atas; scene terakhir = ajakan "' . nar_brand_cta($brand, $set['lang']) . "\".\n"
+            . "- Fakta produk bersumber \"info brand\" adalah isian brand sendiri dan boleh dipakai apa adanya. Kalimat masalah / situasi umum target pembeli "
+            . "(tanpa klaim produk) dan ajakan membeli boleh tanpa nomor fakta (facts = []).\n"
+            : "Alur bercerita: hook → konteks → fakta / kejadian inti → twist / dampak → penutup dengan ajakan ringan (komentar / simpan / follow).\n")
         . "- WAJIB BERDASARKAN FAKTA: setiap kalimat yang menyatakan sesuatu (kejadian, nama, angka, tanggal, tempat, sebab, akibat, motif, vonis) HARUS "
         . "didukung fakta bernomor di atas, dan tulis nomornya di facts (mis. [3, 4]). Jangan menambah detail apa pun yang tidak ada di fakta: tidak ada adegan "
         . "rekaan, dialog / kutipan karangan, isi pikiran / perasaan tokoh, suasana yang tidak tercatat (\"bau menyengat\", \"warga ketakutan\"), atau "
@@ -437,9 +587,12 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
         . "- search: 2–3 kata kunci pencarian YouTube untuk liputan berita / dokumenter utama tentang topik ini secara keseluruhan "
         . "(sumber footage paling relevan, mis. \"China duck army locust Xinjiang news\"). Topik / peristiwa di Indonesia: Bahasa Indonesia, sebut nama kasus / "
         . "tempat + kata \"berita\" / \"liputan\" (mis. \"kasus pembunuhan Subang berita\"), supaya yang ketemu liputan TV Indonesia, bukan kasus luar negeri.\n"
+        . ($brand ? "- Mode jualan: visual / query / query2 menggambarkan situasi & suasana (orang memakai / membutuhkan produk sejenis, b-roll gaya hidup), "
+            . "TANPA nama brand lain. Foto / video produk asli datang dari bahan user (U) kalau ada.\n" : '')
         . "- callout: teks layar sangat singkat (maks. 4 kata) untuk angka / poin penting scene itu; kosongkan kalau tidak perlu. Jangan isi callout di scene pertama.\n"
         . "- headline: teks besar di layar saat hook (maks. 60 karakter, boleh sama dengan judul).\n"
-        . "- title: judul posting (maks. 70 karakter); caption: 1–3 kalimat; hashtags: 4–8 tanpa spasi.\n"
+        . "- title: judul posting (maks. 70 karakter); caption: 1–3 kalimat" . ($brand ? ' (akhiri dengan ajakan "' . nar_brand_cta($brand, $set['lang']) . '")' : '')
+        . "; hashtags: 4–8 tanpa spasi.\n"
         . "- tone: nada baca voice over yang cocok.";
     $schema = ['type' => 'OBJECT', 'properties' => [
         'title' => ['type' => 'STRING'], 'headline' => ['type' => 'STRING'], 'caption' => ['type' => 'STRING'],
@@ -475,7 +628,7 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
     }
     if ($research) {
         $stage('Mengecek fakta naskah…', 8);
-        $scenes = nar_factcheck($scenes, $research, $set['lang']);
+        $scenes = nar_factcheck($scenes, $research, $set['lang'], (bool) $brand);
     }
     if (count($scenes) < 3) {
         throw new RuntimeException('AI gagal menyusun naskah. Coba lagi.');
@@ -489,7 +642,7 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
  * Cek fakta naskah: tiap kalimat dibandingkan dengan daftar fakta riset. Kalimat yang memuat klaim tidak didukung fakta diperbaiki
  * (dibuat sesuai fakta) atau dibuang. AI gagal dipanggil = naskah ditolak (lebih baik gagal daripada menayangkan karangan).
  */
-function nar_factcheck(array $scenes, array $research, string $lang): array
+function nar_factcheck(array $scenes, array $research, string $lang, bool $brand = false): array
 {
     $list = [];
     foreach ($scenes as $k => $sc) {
@@ -498,6 +651,9 @@ function nar_factcheck(array $scenes, array $research, string $lang): array
     $prompt = nar_facts_text($research) . "\n\nNaskah voice over:\n" . implode("\n", $list) . "\n\n"
         . 'Kamu pemeriksa fakta yang ketat. Untuk tiap kalimat S, tentukan apakah SEMUA klaimnya (kejadian, nama, angka, tanggal, tempat, sebab, motif, suasana, '
         . 'perasaan / pikiran tokoh, kutipan) didukung fakta di atas. Hook / pertanyaan retoris / ajakan komentar tanpa klaim baru = didukung, '
+        . ($brand ? 'ajakan membeli / klik keranjang / link di bio dan kalimat masalah sehari-hari target pembeli tanpa klaim produk juga = didukung, '
+            . 'tapi klaim produk (khasiat, hasil, harga, promo, testimoni) harus ada di fakta, '
+            : '')
         . 'tapi angka / nama / tahun di kalimat mana pun (termasuk hook) harus persis sesuai fakta (mis. fakta "30.000 hingga hampir 100.000" tidak boleh '
         . 'ditulis "100.000"). '
         . 'Untuk kalimat yang ada klaim tidak didukung: action = "fix" dengan text = kalimat pengganti yang HANYA memakai fakta di atas (gaya bahasa sama, '
@@ -1795,10 +1951,11 @@ function run_narasi_build(string $id, array $job, string $tmpDir, string $cancel
     }
 
     // 1. Riset fakta (Google Search) → naskah hanya dari fakta itu → cek fakta
-    $stage('Riset fakta di Google…', 2);
-    $research = nar_research($c['topic'], $set['lang']);
+    $brand = nar_brand_clean(($c['brand'] ?? null) ? ['on' => 1] + $c['brand'] : null);
+    $stage($brand ? 'Mengumpulkan info produk…' : 'Riset fakta di Google…', 2);
+    $research = $brand ? nar_brand_research($brand, $set['lang']) : nar_research($c['topic'], $set['lang']);
     if (!$research['ok']) {
-        throw new RuntimeException(nar_research_error($research));
+        throw new RuntimeException($brand ? 'Info produk terlalu sedikit. Isi minimal 2 keunggulan produk, atau tambahkan link produk.' : nar_research_error($research));
     }
     $check();
     // Bahan dari user (poster / foto / video): ikut dinarasikan & tampil di video

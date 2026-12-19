@@ -55,6 +55,24 @@ ensure_dirs();
   .lbl { display: block; margin: 0 0 7px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 
   /* 1. Topik */
+  .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .modes button { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s; }
+  .modes button b { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+  .modes button b .i { width: 16px; height: 16px; }
+  .modes button small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .modes button:hover { border-color: rgba(61, 139, 255, .55); }
+  .modes button.on { border-color: #5B9BFF; background: var(--accent-soft); }
+  .brandbox { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255, 255, 255, .015); }
+  .brandbox .opt > label .req { color: #ff8a8a; }
+  .brandbox textarea.input { min-height: 76px; resize: vertical; padding: 9px 11px; font-size: 13px; line-height: 1.5; height: auto; }
+  .brandbox .hint { padding-left: 134px; margin-top: -4px; font-size: 11.5px; color: var(--muted); }
+  .sells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sells button { display: grid; gap: 2px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .sells button b { font-size: 13px; }
+  .sells button small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+  .sells button.on { border-color: #5B9BFF; background: var(--accent-soft); }
+  .hc .sell { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 5px; background: rgba(255, 196, 0, .16); color: #ffd25a; font-size: 10.5px; font-weight: 700; }
+  @media (max-width: 640px) { .modes, .sells { grid-template-columns: 1fr; } .brandbox .hint { padding-left: 0; } }
   .topic-in { width: 100%; min-height: 96px; resize: vertical; font-size: 15px; line-height: 1.5; padding: 12px 14px; }
   .count { margin-top: 6px; font-size: 11.5px; color: var(--muted); text-align: right; }
   .ideabox { margin-top: 18px; padding: 16px; border: 1px dashed var(--border-strong); border-radius: 14px; background: rgba(255, 255, 255, .015); }
@@ -374,6 +392,25 @@ ensure_dirs();
   <!-- 1. Topik -->
   <section class="card panel" data-step="1">
     <div class="ph"><h2>Topik video</h2></div>
+    <div class="modes" id="mode">
+      <button type="button" data-m="free"><b><?= icon('film') ?> Topik video bebas</b><small>Narasi dokumenter dari riset fakta di Google</small></button>
+      <button type="button" data-m="brand"><b><?= icon('sparkles') ?> Brand oriented</b><small>Video jualan produk: soft selling / hard selling + ajakan beli</small></button>
+    </div>
+    <div class="brandbox" id="brand-box" hidden>
+      <div class="opt"><label>Gaya jualan</label><div class="sells" id="b-sell">
+        <button type="button" data-v="soft"><b>Soft selling</b><small>Cerita / masalah dulu, produk muncul sebagai solusi, ajakan lembut</small></button>
+        <button type="button" data-v="hard"><b>Hard selling</b><small>Langsung ke produk & manfaat, sebut brand berulang, ajakan tegas</small></button></div></div>
+      <div class="opt"><label for="b-product">Nama produk <span class="req">*</span></label><input class="input" id="b-product" data-b="product" maxlength="100" placeholder="Mis. Serum Vitamin C 20ml"></div>
+      <div class="opt"><label for="b-brand">Nama brand</label><input class="input" id="b-brand" data-b="brand" maxlength="60" placeholder="Mis. Glowku"></div>
+      <div class="opt"><label for="b-points">Keunggulan produk</label><textarea class="input" id="b-points" data-b="points" maxlength="800" placeholder="Satu poin per baris, mis.&#10;Mengandung 10% vitamin C&#10;Tekstur ringan, cepat meresap&#10;Sudah BPOM"></textarea></div>
+      <div class="hint">Naskah hanya memakai info dari sini (dan dari link produk). AI tidak akan mengarang khasiat, testimoni, atau promo.</div>
+      <div class="opt"><label for="b-url">Link produk</label><input class="input" id="b-url" data-b="url" maxlength="300" placeholder="https://… (opsional, untuk riset info produk)"></div>
+      <div class="opt"><label for="b-price">Harga / promo</label><input class="input" id="b-price" data-b="price" maxlength="120" placeholder="Opsional, mis. Rp89.000, diskon 20% sampai akhir bulan"></div>
+      <div class="opt"><label for="b-aud">Target pembeli</label><input class="input" id="b-aud" data-b="audience" maxlength="120" placeholder="Opsional, mis. mahasiswa kos, ibu muda"></div>
+      <div class="opt"><label>Ajakan (CTA)</label><div class="pills" id="b-cta"><?php foreach (['cart' => 'Keranjang kuning', 'bio' => 'Link di bio', 'shopee' => 'Shopee', 'custom' => 'Tulis sendiri'] as $k => $n): ?><button type="button" class="pill" data-v="<?= $k ?>"><?= $n ?></button><?php endforeach ?></div></div>
+      <div class="opt" id="b-cta-row" hidden><label for="b-cta-text">Teks ajakan</label><input class="input" id="b-cta-text" data-b="cta_text" maxlength="120" placeholder="Mis. DM kami untuk order"></div>
+    </div>
+    <label class="lbl" id="topic-lbl" for="topic" hidden>Sudut konten (opsional)</label>
     <textarea class="input topic-in" id="topic" maxlength="400" aria-label="Topik" placeholder="Contoh: China membasmi wabah belalang pakai pasukan bebek"></textarea>
     <div class="count" id="topic-count">0 / 400</div>
     <div class="ideabox">
@@ -465,6 +502,14 @@ const hex16 = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.to
 S.draft = hex16();   // bahan yang diunggah sebelum video dibuat (dipindah ke video saat "Buat video")
 try { Object.assign(S.set, JSON.parse(localStorage.getItem('nar-set2') || '{}')); } catch {}
 const saveSet = () => { try { localStorage.setItem('nar-set2', JSON.stringify({ ...S.set, note: '' })); } catch {} };
+// Mode Brand oriented: isian produk diingat di browser (mode selalu mulai dari "Topik video bebas")
+S.mode = 'free'; S.brandUsed = null;
+S.brand = { sell: 'soft', product: '', brand: '', points: '', url: '', price: '', audience: '', cta: 'cart', cta_text: '' };
+try { Object.assign(S.brand, JSON.parse(localStorage.getItem('nar-brand') || '{}')); } catch {}
+const saveBrand = () => { try { localStorage.setItem('nar-brand', JSON.stringify(S.brand)); } catch {} };
+const brandOn = () => S.mode === 'brand';
+const brandPayload = () => brandOn() ? { on: 1, ...S.brand } : null;
+const SELL_NAME = { soft: 'Soft selling', hard: 'Hard selling' };
 const busyBtn = (b, on, html) => { b.disabled = on; if (on) { b.dataset.html = b.innerHTML; b.innerHTML = `<span class="spin"></span> ${html}`; } else if (b.dataset.html) b.innerHTML = b.dataset.html; };
 const DUR = { 30: '30 detik', 45: '45 detik', 60: '1 menit', 90: '1,5 menit', 120: '2 menit', 150: '2,5 menit' };
 const estMin = d => Math.round(4 + d * 0.085);   // perkiraan lama proses (menit), dari uji coba
@@ -498,17 +543,47 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
 $('new-btn').onclick = () => { S.sel = null; go(1); paintList(); $('topic').focus(); };
 
 /* ---------- 1. Topik ---------- */
+function paintMode() {
+  const on = brandOn();
+  $('mode').querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
+  $('brand-box').hidden = !on;
+  $('topic-lbl').hidden = !on;
+  $('topic').placeholder = on ? (S.brand.sell === 'hard' ? 'Opsional, mis. promo akhir bulan, manfaat utama untuk kulit berminyak' : 'Opsional, mis. kulit kusam karena sering begadang')
+    : 'Contoh: China membasmi wabah belalang pakai pasukan bebek';
+  $('hint').closest('.row').querySelector('.input').hidden = on;
+  $('ideas-go').lastChild.textContent = on ? ' Cari ide konten' : ' Cari ide topik';
+  $('to2').firstChild.textContent = on ? 'Buat hook ' : 'Riset & buat judul ';
+  $('b-sell').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.brand.sell));
+  $('b-cta').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.brand.cta));
+  $('b-cta-row').hidden = S.brand.cta !== 'custom';
+  $('brand-box').querySelectorAll('[data-b]').forEach(el => { if (document.activeElement !== el) el.value = S.brand[el.dataset.b] || ''; });
+}
+$('mode').onclick = e => {
+  const b = e.target.closest('[data-m]');
+  if (!b || b.dataset.m === S.mode) return;
+  S.mode = b.dataset.m;
+  S.set.outro = !brandOn();   // video jualan: tanpa credit sumber di akhir (bisa dinyalakan lagi di Pengaturan)
+  if (brandOn() && S.set.dur > 60) S.set.dur = 60;   // video jualan idealnya pendek (bisa diubah di Pengaturan)
+  $('ideas').innerHTML = ''; ideaSeen = { hint: '', list: [] };
+  paintMode();
+  if (brandOn() && !S.brand.product) $('b-product').focus();
+};
+$('b-sell').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { S.brand.sell = b.dataset.v; saveBrand(); paintMode(); } };
+$('b-cta').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { S.brand.cta = b.dataset.v; saveBrand(); paintMode(); if (b.dataset.v === 'custom') $('b-cta-text').focus(); } };
+$('brand-box').oninput = e => { const k = e.target.dataset.b; if (k) { S.brand[k] = e.target.value; saveBrand(); } };
+const needProduct = () => { if (brandOn() && !S.brand.product.trim()) { toast('Isi nama produk dulu.'); $('b-product').focus(); return true; } return false; };
 const syncCount = () => { $('topic-count').textContent = `${$('topic').value.length} / 400`; };
 $('topic').oninput = syncCount;
 let ideaSeen = { hint: '', list: [] };   // ide yang sudah tampil, dikirim supaya klik berikutnya tidak mengulang
 $('ideas-go').onclick = async () => {
+  if (needProduct()) return;
   const b = $('ideas-go');
   busyBtn(b, true, 'Mencari ide…');
   $('ideas').innerHTML = '<div class="skel"></div>'.repeat(4);
   try {
-    const hint = $('hint').value.trim();
+    const hint = brandOn() ? 'brand:' + S.brand.product + '|' + S.brand.sell : $('hint').value.trim();
     if (hint !== ideaSeen.hint) ideaSeen = { hint, list: [] };   // tema baru → riwayat ide dimulai lagi
-    const r = await api('narasi_ideas', { hint, lang: S.set.lang, seen: ideaSeen.list });
+    const r = await api('narasi_ideas', { hint: brandOn() ? '' : hint, lang: S.set.lang, seen: ideaSeen.list, brand: brandPayload() });
     ideaSeen.list = [...ideaSeen.list, ...r.ideas.map(x => x.topic)].slice(-40);
     $('ideas').innerHTML = r.ideas.map(x => `<button type="button" class="idea" data-topic="${esc(x.topic)}"><b>${esc(x.topic)}</b><small>${esc(x.why)}</small></button>`).join('');
   } catch (e) { $('ideas').innerHTML = ''; toast(e.message); }
@@ -521,14 +596,15 @@ $('ideas').onclick = e => {
   $('ideas').querySelectorAll('.idea').forEach(x => x.classList.toggle('on', x === b));
 };
 async function makeTitles(btn) {
-  const topic = $('topic').value.trim();
-  if (topic.length < 4) { toast('Tulis topiknya dulu.'); return $('topic').focus(); }
-  busyBtn(btn, true, S.step === 2 ? 'Mengolah judul…' : 'Riset fakta di Google…');
+  const topic = $('topic').value.trim(), brand = brandPayload();
+  if (needProduct()) return;
+  if (!brand && topic.length < 4) { toast('Tulis topiknya dulu.'); return $('topic').focus(); }
+  busyBtn(btn, true, S.step === 2 ? 'Mengolah judul…' : brand ? 'Mengumpulkan info produk…' : 'Riset fakta di Google…');
   if (S.step === 2) $('titles').innerHTML = '<div class="skel"></div>'.repeat(5);
   $('rs-err').innerHTML = '';
   try {
-    const r = await api('narasi_titles', { topic, lang: S.set.lang });
-    S.topic = topic; S.titles = r.titles; S.pick = 0; S.research = r.research;
+    const r = await api('narasi_titles', { topic, lang: S.set.lang, brand });
+    S.topic = r.topic || topic; S.titles = r.titles; S.pick = 0; S.research = r.research; S.brandUsed = brand;
     paintTitles();
     if (S.step !== 2) go(2);
   } catch (e) {
@@ -578,7 +654,8 @@ function paintSet() {
 function paintSum() {
   const voice = S.set.voice === 'auto' ? 'Otomatis' : S.set.voice, music = S.meta?.music.find(m => m.file === S.set.music)?.name || 'Tanpa musik';
   $('sum').innerHTML = `<h4>Ringkasan</h4><dl>
-    <dt>Topik</dt><dd>${esc(S.topic)}</dd><dt>Judul</dt><dd><b>${esc(chosenTitle())}</b></dd>
+    ${S.brandUsed ? `<dt>Mode</dt><dd><b>${SELL_NAME[S.brandUsed.sell]}</b> · ${esc(S.brandUsed.product || S.brandUsed.brand)}</dd>` : ''}
+    <dt>${S.brandUsed ? 'Sudut' : 'Topik'}</dt><dd>${esc(S.topic)}</dd><dt>Judul</dt><dd><b>${esc(chosenTitle())}</b></dd>
     <dt>Style</dt><dd>${esc(STYLES[S.set.style] || '')}</dd><dt>Durasi</dt><dd>${DUR[S.set.dur]}</dd><dt>Bentuk</dt><dd>${S.set.ratio === '1:1' ? '1:1 persegi' : '9:16 penuh'}</dd>
     <dt>Suara</dt><dd>${esc(voice)} · ${S.set.lang === 'en' ? 'English' : 'Indonesia'}</dd><dt>Musik</dt><dd>${esc(music)}</dd><dt>Outro</dt><dd>${S.set.outro !== false ? 'Credit sumber di akhir video' : 'Tanpa outro'}</dd>
     ${S.assets.length ? `<dt>Bahan</dt><dd>${S.assets.length} file sendiri</dd>` : ''}</dl>
@@ -641,7 +718,7 @@ $('build-go').onclick = async () => {
       const aid = t.closest('[data-aid]').dataset.aid, a = S.assets.find(x => x.aid === aid);
       if (a && a.note !== t.value.trim()) await api('narasi_asset_note', { owner: 'd' + S.draft, aid, note: t.value.trim() });
     }
-    const r = await api('narasi_create', { topic: S.topic, title, draft: S.draft, settings: { ...S.set, note: $('o-note').value.trim() } });
+    const r = await api('narasi_create', { topic: S.topic, title, draft: S.draft, brand: S.brandUsed, settings: { ...S.set, note: $('o-note').value.trim() } });
     S.sel = r.id;
     S.draft = hex16(); S.assets = []; renderUa();
     await load();
@@ -861,7 +938,7 @@ function paintList() {
     return `<div class="hc has-del${S.sel === c.id && S.step === 4 ? ' sel' : ''}" data-c="${c.id}" role="button" tabindex="0"><div class="th" style="${b.thumb ? `background-image:url('${esc(b.thumb)}')` : ''}">${b.thumb ? '' : ic('film')}${badge}
         ${run ? `<span class="mini"><i style="width:${Math.max(3, b.progress || 0)}%"></i></span>` : ''}</div>
       ${run ? '' : cardDelBtn(c.id, 'Hapus video narasi')}
-      <div class="bd"><b>${esc(b.title || c.title)}</b><small>${DUR[c.settings.dur] || ''} · ${ratioName(c.settings.ratio)}${c.builds.length > 1 ? ` · ${c.builds.length} versi` : ''}${b.started ? ' · ' + fmtDate(b.started) : ''}</small></div></div>`;
+      <div class="bd"><b>${esc(b.title || c.title)}</b><small>${c.brand ? `<span class="sell">${c.brand.sell === 'hard' ? 'Hard' : 'Soft'} selling</span>` : ''}${DUR[c.settings.dur] || ''} · ${ratioName(c.settings.ratio)}${c.builds.length > 1 ? ` · ${c.builds.length} versi` : ''}${b.started ? ' · ' + fmtDate(b.started) : ''}</small></div></div>`;
   }).join('') : `<div class="empty">${S.items.length ? 'Tidak ada video di filter ini.' : 'Belum ada video narasi.'}</div>`;
 }
 const openCard = h => { S.sel = h.dataset.c; S.tab = 'src'; go(4); paintList(); };
@@ -905,6 +982,7 @@ async function load() {
 // Waktu berjalan diperbarui tiap detik tanpa menunggu polling
 setInterval(() => { if (S.step === 4 && RUN.includes(lastBuild(cur())?.status)) paintProg(); }, 1000);
 paintSet();
+paintMode();
 go(1);
 load();
 </script>
