@@ -15,6 +15,8 @@
 //   callout              label kuning untuk angka / poin penting
 //   photos               ikut memakai foto HD (artikel berita sumber riset, Wikimedia Commons) selain video
 //   sfx_vol              volume SFX transisi
+//   steps                naskah penjelasan bertahap ("Ada 5 langkah…"): penanda langkah di kiri atas, daftar langkah, label keterangan,
+//                        subtitle kotak kuning per kata (semua jadi lapisan teks yang bisa diedit di editor)
 
 const NAR_STYLES = [
     'berita' => [
@@ -39,6 +41,14 @@ const NAR_STYLES = [
         'trans' => ['slideleft', 'zoomin', 'fadewhite'], 'tdur' => 0.35,
         'tr_sfx' => ['slideleft' => 'whoosh.wav', 'zoomin' => 'whoosh_rev.wav', 'fadewhite' => 'camera_shutter.wav'],
         'push' => 0.08, 'grain' => 0, 'callout' => false, 'photos' => true, 'sfx_vol' => 35,
+    ],
+    'langkah' => [
+        'name' => 'Penjelasan Langkah',
+        'desc' => 'Gaya explainer: naskah dipecah jadi langkah bernomor, penanda langkah di pojok, label keterangan & angka, subtitle kotak kuning.',
+        'tags' => ['Langkah bernomor', 'Label & angka', 'Subtitle kotak'],
+        'shot_min' => 2.6, 'merge_max' => 6.0, 'split' => [6.5, 10.5],
+        'trans' => [], 'tdur' => 0, 'tr_sfx' => [], 'push' => 0.05, 'grain' => 0, 'callout' => true, 'photos' => false, 'sfx_vol' => 0,
+        'steps' => true,
     ],
 ];
 const NAR_STYLE_DEFAULT = 'berita';

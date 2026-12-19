@@ -545,6 +545,7 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
     $lang = $set['lang'] === 'en' ? 'English' : 'Bahasa Indonesia santai ala kreator konten (pakai "kamu")';
     $prev = array_map(fn($v) => '"' . $v['headline'] . '"', $c['variants'] ?? []);
     $brand = nar_brand_clean(($c['brand'] ?? null) ? ['on' => 1] + $c['brand'] : null);
+    $steps = !empty(nar_style($set['style'] ?? '')['steps']);   // style Penjelasan Langkah
     $prompt = ($brand
         ? 'Kamu adalah penulis naskah video jualan pendek faceless untuk TikTok Shop / Reels (voice over + footage + foto / video produk dari brand). '
           . nar_brand_brief($brand, $set['lang']) . nar_brand_rules($brand, $set['lang'])
@@ -567,7 +568,18 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
         . ($brand ? 'Alur mengikuti FORMAT ' . ($brand['sell'] === 'hard' ? 'HARD' : 'SOFT') . ' SELLING di atas; scene terakhir = ajakan "' . nar_brand_cta($brand, $set['lang']) . "\".\n"
             . "- Fakta produk bersumber \"info brand\" adalah isian brand sendiri dan boleh dipakai apa adanya. Kalimat masalah / situasi umum target pembeli "
             . "(tanpa klaim produk) dan ajakan membeli boleh tanpa nomor fakta (facts = []).\n"
-            : "Alur bercerita: hook → konteks → fakta / kejadian inti → twist / dampak → penutup dengan ajakan ringan (komentar / simpan / follow).\n")
+            : ($steps
+                ? "Alur PENJELASAN LANGKAH (explainer): hook paradoks / pertanyaan (\"Dulu laut, kok sekarang jadi kota?\") → konteks singkat (tempat, tahun) "
+                  . "→ satu scene pengantar yang menyebut jumlah langkah (\"Ada 5 langkah.\") → langkah 1 sampai N berurutan → twist / fakta yang tidak disangka "
+                  . "→ sisi lain / dampak kalau ada di fakta → kesimpulan 1 kalimat + pertanyaan ajakan (\"Mau dibedah proyek apa lagi? Follow…\").\n"
+                  . "- Langkah: 3–7 langkah (sesuai fakta & durasi), tiap langkah 1–4 scene. Scene pertama tiap langkah DIBUKA dengan nomor + kata kerja "
+                  . "singkat (\"Satu, periksa dasar laut.\" / \"Dua, cari pasir.\"). Tiap langkah: 1 fakta konkret (angka / ukuran / alat) + kalau bisa 1 analogi "
+                  . "sehari-hari yang gampang dibayangkan (\"kayak bubur\", \"kayak menekan spons\"). Analogi boleh tanpa nomor fakta asal tidak menambah klaim.\n"
+                  . "- steps: daftar nama langkah sesuai urutan, tiap nama 1–2 kata (mis. [\"Periksa\", \"Cari pasir\", \"Urug\"]). step di tiap scene: nomor "
+                  . "langkah (1..N) untuk scene yang membahas langkah itu, 0 untuk scene di luar langkah (hook, konteks, pengantar, twist, penutup).\n"
+                  . "- label: keterangan singkat di layar (maks. 4 kata, huruf kecil) untuk benda / istilah yang sedang dijelaskan (mis. \"lempung sangat lunak\", "
+                  . "\"sumber pasir: Banten\"); kosongkan kalau tidak perlu. callout khusus angka besar (mis. \"400 pelat\", \"30 cm\", \"sejak 2012\").\n"
+                : "Alur bercerita: hook → konteks → fakta / kejadian inti → twist / dampak → penutup dengan ajakan ringan (komentar / simpan / follow).\n"))
         . "- WAJIB BERDASARKAN FAKTA: setiap kalimat yang menyatakan sesuatu (kejadian, nama, angka, tanggal, tempat, sebab, akibat, motif, vonis) HARUS "
         . "didukung fakta bernomor di atas, dan tulis nomornya di facts (mis. [3, 4]). Jangan menambah detail apa pun yang tidak ada di fakta: tidak ada adegan "
         . "rekaan, dialog / kutipan karangan, isi pikiran / perasaan tokoh, suasana yang tidak tercatat (\"bau menyengat\", \"warga ketakutan\"), atau "
@@ -604,6 +616,12 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
             'callout' => ['type' => 'STRING'], 'facts' => ['type' => 'ARRAY', 'items' => ['type' => 'INTEGER']], 'asset' => ['type' => 'STRING'],
         ], 'required' => ['text', 'visual', 'query', 'query2', 'callout', 'facts', 'asset']]],
     ], 'required' => ['title', 'headline', 'caption', 'hashtags', 'search', 'tone', 'scenes']];
+    if ($steps) {
+        $schema['properties']['steps'] = ['type' => 'ARRAY', 'items' => ['type' => 'STRING']];
+        $schema['required'][] = 'steps';
+        $schema['properties']['scenes']['items']['properties'] += ['step' => ['type' => 'INTEGER'], 'label' => ['type' => 'STRING']];
+        array_push($schema['properties']['scenes']['items']['required'], 'step', 'label');
+    }
     $stage('Menulis naskah narasi…', 4);
     [$s] = gemini_generate([['text' => $prompt], ...$uaParts], $schema, $cancelFlag, fn($x) => $stage('Naskah: ' . $x, 4));
     $scenes = [];
@@ -619,6 +637,10 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
             'callout' => $k > 0 ? mb_substr(trim((string) ($sc['callout'] ?? '')), 0, 30) : '',
             'facts' => array_values(array_filter(array_map('intval', (array) ($sc['facts'] ?? [])), fn($n) => $n >= 1 && $n <= count($research['facts'] ?? []))),
             'asset' => ''];
+        if ($steps) {
+            $scenes[count($scenes) - 1]['step'] = max(0, min(7, (int) ($sc['step'] ?? 0)));
+            $scenes[count($scenes) - 1]['label'] = $k > 0 ? mb_substr(trim((string) ($sc['label'] ?? '')), 0, 34) : '';
+        }
         // Bahan user: "U2" → aid (sekali per bahan)
         if (preg_match('/^U(\d+)$/i', trim((string) ($sc['asset'] ?? '')), $m) && isset($assets[$m[1] - 1]) && !isset($usedU[$m[1]])) {
             $usedU[$m[1]] = true;
@@ -634,6 +656,20 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
         throw new RuntimeException('AI gagal menyusun naskah. Coba lagi.');
     }
     $s['scenes'] = $scenes;
+    if ($steps) {
+        // Nama langkah: 1–2 kata; nomor langkah di scene yang tidak ada di daftar = 0. Kurang dari 2 langkah = tanpa penanda langkah.
+        $s['steps'] = array_values(array_slice(array_filter(array_map(fn($x) => mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $x)), 0, 18),
+            (array) ($s['steps'] ?? []))), 0, 7));
+        foreach ($s['scenes'] as &$x) {
+            if (($x['step'] ?? 0) > count($s['steps'])) {
+                $x['step'] = 0;
+            }
+        }
+        unset($x);
+        if (count($s['steps']) < 2) {
+            $s['steps'] = [];
+        }
+    }
     $s['search'] = array_values(array_filter(array_map(fn($q) => trim(mb_substr((string) $q, 0, 90)), array_slice((array) ($s['search'] ?? []), 0, 3))));
     return $s;
 }
@@ -2345,6 +2381,77 @@ function run_narasi_build(string $id, array $job, string $tmpDir, string $cancel
 }
 
 /** Tahap 2: rakit potongan (setelah dicek user kalau mode cek footage aktif), gabung dengan voice over, jadikan room + proyek. */
+/**
+ * Style Penjelasan Langkah: lapisan teks editor untuk penanda langkah (kiri atas, "3/5 · Urug"), daftar semua langkah di scene pengantar,
+ * dan label keterangan per scene. $times = [scene => [mulai, selesai]] detik. Mengembalikan [teks, scene pengantar (-1 = tidak ada)].
+ */
+function nar_step_texts(array $scenes, array $steps, array $times, string $ratio): array
+{
+    $sq = $ratio === '1:1';
+    $base = ['bold' => false, 'italic' => false, 'underline' => false, 'spacing' => 0, 'opacity' => 100, 'stroke' => '#000000', 'stroke_w' => 0];
+    $id = fn($p, $k) => $p . $k . bin2hex(random_bytes(2));
+    $texts = [];
+    $N = count($steps);
+    $intro = -1;
+    if ($N >= 2) {
+        // Rentang tiap langkah: scene pertama s/d scene terakhir bernomor langkah itu
+        $rng = [];
+        foreach ($scenes as $k => $sc) {
+            $n = (int) ($sc['step'] ?? 0);
+            if ($n >= 1 && isset($times[$k])) {
+                $rng[$n] = [min($rng[$n][0] ?? INF, $times[$k][0]), max($rng[$n][1] ?? 0, $times[$k][1])];
+            }
+        }
+        ksort($rng);
+        foreach ($rng as $n => [$a, $b]) {
+            $texts[] = $base + ['id' => $id('st', $n), 'text' => $n . '/' . $N . '  ·  ' . $steps[$n - 1], 's' => round($a, 3), 'e' => round($b, 3),
+                'x' => 0.06, 'y' => $sq ? 0.226 : 0.075, 'font' => 'montserrat', 'size' => 60, 'weight' => 800, 'align' => 'left',
+                'color' => '#FFFFFF', 'bg' => '#1B2340', 'bg_opacity' => 92, 'anim' => ['in' => 'left', 'out' => 'fade', 'din' => 0.3, 'dout' => 0.2]];
+        }
+        // Scene pengantar ("Ada 5 langkah"): scene tanpa nomor tepat sebelum langkah 1 → daftar semua langkah, muncul bergantian
+        $first = null;
+        foreach ($scenes as $k => $sc) {
+            if ((int) ($sc['step'] ?? 0) === 1) {
+                $first = $k;
+                break;
+            }
+        }
+        if ($first !== null && $first > 0 && (int) ($scenes[$first - 1]['step'] ?? 0) === 0 && isset($times[$first - 1])) {
+            [$a, $b] = $times[$first - 1];
+            if ($b - $a >= 1.2) {
+                $intro = $first - 1;
+                $y0 = $sq ? 0.3 : 0.27;
+                foreach ($steps as $i => $name) {
+                    $t = $a + 0.1 + $i * min(0.18, ($b - $a - 0.6) / $N);
+                    $texts[] = $base + ['id' => $id('sl', $i), 'text' => ($i + 1) . '  ' . $name, 's' => round($t, 3), 'e' => round($b - 0.05, 3),
+                        'x' => $i % 2 ? 0.73 : 0.27, 'y' => round($y0 + intdiv($i, 2) * ($sq ? 0.06 : 0.066), 4), 'font' => 'montserrat', 'size' => 58,
+                        'weight' => 800, 'align' => 'center', 'color' => '#FFFFFF', 'bg' => '#1B2340', 'bg_opacity' => 92,
+                        'anim' => ['in' => 'pop', 'out' => 'fade', 'din' => 0.3, 'dout' => 0.2]];
+                }
+            }
+        }
+    }
+    // Label keterangan (benda / istilah yang dijelaskan): chip gelap kecil di tengah layar
+    foreach ($scenes as $k => $sc) {
+        $lb = trim((string) ($sc['label'] ?? ''));
+        if ($lb === '' || $k === $intro || !isset($times[$k]) || $times[$k][1] - $times[$k][0] < 1.2) {
+            continue;
+        }
+        [$a, $b] = $times[$k];
+        $texts[] = $base + ['id' => $id('lb', $k), 'text' => $lb, 's' => round($a + 0.3, 3), 'e' => round($b - 0.1, 3),
+            'x' => 0.5, 'y' => $sq ? 0.6 : 0.56, 'font' => 'montserrat', 'size' => 56, 'weight' => 700, 'align' => 'center',
+            'color' => '#FFFFFF', 'bg' => '#1B2340', 'bg_opacity' => 88, 'anim' => ['in' => 'up', 'out' => 'fade', 'din' => 0.3, 'dout' => 0.2]];
+    }
+    return [$texts, $intro];
+}
+
+/** Subtitle style Penjelasan Langkah: 2–3 kata, huruf biasa, kata yang diucapkan diberi kotak kuning (bisa diubah di editor). */
+function nar_step_sub_style(): array
+{
+    return ['font' => 'montserrat', 'weight' => 800, 'size' => 84, 'uppercase' => false, 'chunk' => 3, 'color' => '#FFFFFF', 'highlight' => '#FFD400',
+        'stroke' => '#000000', 'stroke_w' => 6, 'hl' => true, 'hl_style' => 'box', 'hl_tc' => '#111111', 'hl_pop' => false, 'fx' => 'none'];
+}
+
 function nar_build_render(string $id, array $job, string $tmpDir, string $cancelFlag, array $st): void
 {
     require_once __DIR__ . '/gemini.php';
@@ -2643,9 +2750,13 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
     $coY = $set['ratio'] === '1:1' ? 0.29 : 0.2;
     $texts = [];
     $sfx = [];
+    $stepIntro = -1;
+    if (!empty($sty['steps'])) {
+        [$texts, $stepIntro] = nar_step_texts($scenes, (array) ($sc['steps'] ?? []), $times, $set['ratio']);
+    }
     foreach ($scenes as $k => $s) {
         [$a, $b] = $times[$k];
-        if (!empty($sty['callout']) && $s['callout'] !== '' && $b - $a > 1.2) {
+        if (!empty($sty['callout']) && $s['callout'] !== '' && $b - $a > 1.2 && $k !== $stepIntro) {
             $texts[] = ['id' => 'co' . $k . bin2hex(random_bytes(2)), 'text' => $s['callout'], 's' => round($a + 0.15, 3), 'e' => round($b - 0.1, 3),
                 'x' => 0.5, 'y' => $coY, 'font' => 'archivo-black', 'size' => 88, 'bold' => false, 'weight' => 400, 'italic' => false, 'underline' => false,
                 'spacing' => 0, 'align' => 'center', 'color' => '#111111', 'opacity' => 100, 'stroke' => '#000000', 'stroke_w' => 0,
@@ -2691,7 +2802,8 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
         'video' => ['id' => $aid, 'url' => '', 'title' => $title, 'uploader' => 'Clip narasi · ' . mb_substr($c['topic'], 0, 60), 'duration' => round($dur, 3), 'thumbnail' => $thumbRel],
         'source' => 'film', 'style' => 'film', 'source_label' => 'Clip narasi', 'language' => $set['lang'],
         'summary' => 'Clip narasi', 'campaign_id' => $cid, 'clips' => $clips,
-        'film' => ['ratio' => $set['ratio'], 'bg' => 'blur', 'texts' => $texts, 'cut_sfx' => $sfx, 'bgm' => $music, 'layers' => $mediaLayers],
+        'film' => ['ratio' => $set['ratio'], 'bg' => 'blur', 'texts' => $texts, 'cut_sfx' => $sfx, 'bgm' => $music, 'layers' => $mediaLayers]
+            + (!empty($sty['steps']) ? ['sub_style' => nar_step_sub_style()] : []),
         'created_at' => time(),
     ];
     @mkdir(STORAGE_DIR . '/analyses', 0777, true);

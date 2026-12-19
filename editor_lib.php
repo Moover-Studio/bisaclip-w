@@ -200,7 +200,7 @@ function film_edit_extras($film, float $t0 = 0, float $t1 = 0): array
             'dur' => (float) $bgm['dur'], 's' => round($t0, 3), 'e' => round(min($t1, $t0 + (float) $bgm['dur']), 3), 'off' => 0,
             'vol' => (int) max(0, min(100, (int) ($bgm['vol'] ?? 15))), 'fin' => 0.5, 'fout' => 1.5, 'kf' => []];
     }
-    foreach (array_slice((array) ($film['texts'] ?? []), 0, 30) as $tx) {
+    foreach (array_slice((array) ($film['texts'] ?? []), 0, 60) as $tx) {
         if (is_array($tx) && trim((string) ($tx['text'] ?? '')) !== '') {
             $out['texts'][] = ['anim' => anim_sanitize($tx['anim'] ?? null)] + $tx;
         }
@@ -687,7 +687,8 @@ function prepare_edit(string $jobId, array $job, string $cancelFlag): array
         'src' => ['w' => $srcW, 'h' => $srcH],
         'layout' => $layout,
         'subtitles' => !empty($job['subtitles']),
-        'style' => default_sub_style($layout),
+        // Clip narasi style tertentu membawa gaya subtitle sendiri (mis. kotak kuning per kata), sisanya gaya bawaan
+        'style' => (is_array($job['film']['sub_style'] ?? null) ? $job['film']['sub_style'] : []) + default_sub_style($layout),
         'lines' => [],
         'segments' => [],
         'hook' => ['enabled' => trim((string) ($job['hook_text'] ?? '')) !== '', 'text' => (string) ($job['hook_text'] ?? ''), 'duration' => 3.5, 'font' => 'arial-black'],
@@ -1683,7 +1684,7 @@ function sanitize_edit(array $in, array $current): array
     usort($edit['media'], fn($a, $b) => (int) empty($a['main']) <=> (int) empty($b['main']));
     // Teks tambahan bebas (panel Teks): waktu absolut, posisi jangkar x & tepi atas y (pecahan layar), gaya teks sendiri
     $edit['texts'] = [];
-    foreach (array_slice((array) ($in['texts'] ?? []), 0, 30) as $tx) {
+    foreach (array_slice((array) ($in['texts'] ?? []), 0, 60) as $tx) {
         $text = trim(mb_substr((string) ($tx['text'] ?? ''), 0, 200));
         if ($text === '') {
             continue;

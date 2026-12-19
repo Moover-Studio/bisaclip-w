@@ -55,6 +55,17 @@ $plans = [
     'berita' => [['soldier', 1.5], ['archive', 1.4], ['library', 1.6], ['book', 1.4], ['judge', 1.6]],
     'minimal' => [['soldier', 2.6], ['library', 2.6], ['judge', 2.4]],
     'sinematik' => [['soldier', 2.1, 'photo'], ['archive', 1.9], ['book', 2.0, 'photo'], ['judge', 1.9]],
+    'langkah' => [['archive', 2.2], ['library', 2.0], ['book', 2.2], ['meeting', 2.0]],
+];
+// Style Penjelasan Langkah: naskah bertahap + penanda langkah / daftar langkah / label, dirender lewat ASS yang sama dengan editor
+$stepDemo = [
+    'steps' => ['Kumpulkan', 'Periksa', 'Simpan'],
+    'scenes' => [
+        ['text' => 'Ada tiga langkah.', 'step' => 0, 'label' => '', 'callout' => ''],
+        ['text' => 'Satu, kumpulkan arsipnya.', 'step' => 1, 'label' => 'arsip asli 1944', 'callout' => ''],
+        ['text' => 'Dua, periksa tiap halaman.', 'step' => 2, 'label' => '', 'callout' => '1.200 halaman'],
+        ['text' => 'Tiga, simpan dengan aman.', 'step' => 3, 'label' => 'ruang suhu 18°C', 'callout' => ''],
+    ],
 ];
 
 $only = $argv[1] ?? '';
@@ -99,6 +110,46 @@ foreach ($plans as $id => $plan) {
         sh_exec(sh_arg(FFMPEG) . ' -hide_banner -loglevel error -y -f concat -safe 0 -i ' . sh_arg("$tmp/list.txt") . ' -c copy ' . sh_arg($joined));
     }
     $total = array_sum($frames) / PV_FPS;
+
+    if (!empty($sty['steps'])) {
+        // Waktu scene = panjang shot; kata dibagi rata dalam scene
+        $times = [];
+        $words = [];
+        $acc = 0;
+        foreach ($stepDemo['scenes'] as $k => $scn) {
+            $len = $frames[$k] / PV_FPS;
+            $times[$k] = [$acc, $acc + $len];
+            $ws = explode(' ', $scn['text']);
+            foreach ($ws as $i => $w) {
+                $words[] = [$acc + 0.15 + $i * ($len - 0.4) / count($ws), $acc + 0.15 + ($i + 1) * ($len - 0.4) / count($ws), $w];
+            }
+            $acc += $len;
+        }
+        [$texts] = nar_step_texts($stepDemo['scenes'], $stepDemo['steps'], $times, 'full');
+        foreach ($stepDemo['scenes'] as $k => $scn) {
+            if ($scn['callout'] !== '') {
+                $texts[] = ['id' => "co$k", 'text' => $scn['callout'], 's' => $times[$k][0] + 0.15, 'e' => $times[$k][1] - 0.1, 'x' => 0.5, 'y' => 0.2,
+                    'font' => 'archivo-black', 'size' => 88, 'bold' => false, 'weight' => 400, 'italic' => false, 'underline' => false, 'spacing' => 0,
+                    'align' => 'center', 'color' => '#111111', 'opacity' => 100, 'stroke' => '#000000', 'stroke_w' => 0, 'bg' => '#FFD400', 'bg_opacity' => 100,
+                    'anim' => ['in' => 'pop', 'out' => 'fade', 'din' => 0.35, 'dout' => 0.25]];
+            }
+        }
+        $texts = array_map(fn($t) => ['anim' => anim_sanitize($t['anim'])] + $t, $texts);
+        $style = sub_style_clean(nar_step_sub_style() + ['pos' => 0.71]);
+        $chunks = array_map(fn($l) => array_map(fn($w) => [$w['s'], $w['e'], $w['w']], $l['words']), sub_words_to_lines($words, 3));
+        file_put_contents("$tmp/$id.ass", build_ass_lines($chunks, $style, 'full', ['enabled' => false], $total, $texts));
+        sh_exec(sh_arg(FFMPEG_FULL) . ' -hide_banner -loglevel error -y -i ' . sh_arg($joined) . ' -vf ' . sh_arg('ass=filename=' . ff_path("$tmp/$id.ass") . ':fontsdir=' . ff_path(SUB_FONTS_DIR))
+            . ' -an -c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p -movflags +faststart ' . sh_arg("$dir/$id.mp4"), $o, $code);
+        if ($code !== 0) {
+            fwrite(STDERR, "Gagal render $id: " . implode("\n", $o) . "\n");
+            exit(1);
+        }
+        sh_exec(sh_arg(FFMPEG) . ' -hide_banner -loglevel error -y -ss ' . sprintf('%.2f', $times[1][0] + 1.2) . ' -i ' . sh_arg("$dir/$id.mp4") . ' -frames:v 1 -q:v 4 ' . sh_arg("$dir/$id.jpg"));
+        @chmod("$dir/$id.mp4", 0666);
+        @chmod("$dir/$id.jpg", 0666);
+        printf("%s: %.1f dtk, %d shot, %.0f KB\n", $id, $total, count($plan), filesize("$dir/$id.mp4") / 1024);
+        continue;
+    }
 
     // Teks: subtitle per kalimat (dibagi rata sepanjang video) + label kuning (style dengan callout)
     $ovl = [];
