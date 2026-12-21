@@ -41,7 +41,9 @@ if [ ! -x "$BIN/ffmpeg" ] || [ ! -x "$BIN/ffprobe" ]; then
     chmod +x "$BIN/$t"
   done
 fi
-"$BIN/ffmpeg" -hide_banner -filters 2>/dev/null | grep -qE '^\s*\S+\s+(ass|subtitles)\s' || { echo "ffmpeg tanpa libass (subtitle tidak bisa dibakar)."; exit 1; }
+# Catatan: output ditampung dulu. "cmd | grep -q" + pipefail = gagal palsu (grep berhenti duluan → cmd kena SIGPIPE).
+FILTERS="$("$BIN/ffmpeg" -hide_banner -filters 2>/dev/null || true)"
+grep -qE '^ *[^ ]+ +ass ' <<<"$FILTERS" || { echo "ffmpeg tanpa libass (subtitle tidak bisa dibakar)."; exit 1; }
 
 # ---------- yt-dlp + deno ----------
 if [ ! -x "$BIN/yt-dlp" ]; then
@@ -93,7 +95,7 @@ if [ ! -x "$BIN/whisper-cli" ]; then
   cmake --build "$WORK/whisper.cpp/build" --config Release -j 8 --target whisper-cli >/dev/null
   cp "$WORK/whisper.cpp/build/bin/whisper-cli" "$BIN/whisper-cli"
 fi
-if otool -L "$BIN/whisper-cli" | grep -qE '/opt/homebrew|@rpath'; then echo "whisper-cli masih bergantung pada library luar."; exit 1; fi
+if grep -qE '/opt/homebrew|@rpath' <<<"$(otool -L "$BIN/whisper-cli")"; then echo "whisper-cli masih bergantung pada library luar."; exit 1; fi
 
 # ---------- Model deteksi wajah ----------
 mkdir -p "$BIN/models"
@@ -106,7 +108,7 @@ fi
 say "Cek ketergantungan library"
 bad=0
 for f in php ffmpeg ffprobe node whisper-cli deno; do
-  if otool -L "$BIN/$f" 2>/dev/null | tail -n +2 | grep -qE '/opt/homebrew|/usr/local|/Applications/XAMPP'; then echo "  $f bergantung pada library luar:"; otool -L "$BIN/$f" | grep -E '/opt/homebrew|/usr/local|XAMPP'; bad=1; fi
+  if grep -qE '/opt/homebrew|/usr/local|/Applications/XAMPP' <<<"$(otool -L "$BIN/$f" 2>/dev/null | tail -n +2)"; then echo "  $f bergantung pada library luar:"; otool -L "$BIN/$f" | grep -E '/opt/homebrew|/usr/local|XAMPP'; bad=1; fi
 done
 [ $bad = 0 ] || exit 1
 du -sh "$BIN"/* | sort -h
