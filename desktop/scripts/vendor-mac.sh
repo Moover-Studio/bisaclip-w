@@ -46,11 +46,6 @@ FILTERS="$("$BIN/ffmpeg" -hide_banner -filters 2>/dev/null || true)"
 grep -qE '^ *[^ ]+ +ass ' <<<"$FILTERS" || { echo "ffmpeg tanpa libass (subtitle tidak bisa dibakar)."; exit 1; }
 
 # ---------- yt-dlp + deno ----------
-if [ ! -x "$BIN/yt-dlp" ]; then
-  say "yt-dlp"
-  fetch "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos" "$BIN/yt-dlp"
-  chmod +x "$BIN/yt-dlp"
-fi
 if [ ! -x "$BIN/deno" ]; then
   say "deno (dipakai yt-dlp untuk tantangan JavaScript YouTube)"
   fetch "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip" "$WORK/deno.zip"
@@ -79,6 +74,24 @@ if [ ! -x "$BIN/python/bin/python3" ]; then
   find "$BIN/python" -name '__pycache__' -type d -prune -exec rm -rf {} +
 fi
 "$BIN/python/bin/python3" -c 'import cv2, numpy, fontTools' || { echo "Python bawaan tidak lengkap."; exit 1; }
+
+# ---------- yt-dlp (paket Python, dijalankan lewat Python bawaan) ----------
+# Bukan yt-dlp_macos: versi satu-file itu membongkar dirinya tiap dijalankan (±9 detik per panggilan → "Proses" link
+# YouTube bisa > 60 detik). Paket Python mulai < 1 detik. [default] = termasuk yt-dlp-ejs (pemecah tantangan JS YouTube, pakai deno).
+if ! "$BIN/python/bin/python3" -c 'import yt_dlp, yt_dlp_ejs' 2>/dev/null || [ ! -f "$BIN/yt-dlp" ] || ! grep -q 'python3" -m yt_dlp' "$BIN/yt-dlp"; then
+  say "yt-dlp (paket Python)"
+  "$BIN/python/bin/python3" -m pip install -q --disable-pip-version-check --no-warn-script-location -U "yt-dlp[default]"
+  find "$BIN/python" -name '__pycache__' -type d -prune -exec rm -rf {} +
+  rm -f "$BIN/yt-dlp"
+  cat > "$BIN/yt-dlp" <<'SH'
+#!/bin/sh
+# yt-dlp bawaan BisaClip: paket Python di Python bawaan aplikasi (lihat desktop/scripts/vendor-mac.sh)
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec "$DIR/python/bin/python3" -m yt_dlp "$@"
+SH
+  chmod +x "$BIN/yt-dlp"
+fi
+"$BIN/yt-dlp" --version >/dev/null || { echo "yt-dlp bawaan tidak jalan."; exit 1; }
 
 # ---------- whisper-cli (Metal, tanpa dylib luar) ----------
 if [ ! -x "$BIN/whisper-cli" ]; then
