@@ -4757,7 +4757,14 @@ switch ($action) {
                 $set = ['ratio' => 'full', 'review' => false, 'outro' => false] + $set;
             }
             $brand = nar_brand_clean($in['brand'] ?? null);
-            $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'narasi', 'title' => $title, 'topic' => $topic, 'url' => '', 'niche' => 'narasi', 'angle' => '',
+            // Input user disimpan apa adanya supaya bisa dicek ulang di halaman hasil: teks topik yang diketik, hook yang dipilih
+            // (judul asli dari AI + sudut + alur), dan semua pilihan hook yang ditawarkan saat itu
+            $hk = fn($x) => is_array($x) ? ['title' => mb_substr(trim((string) ($x['title'] ?? '')), 0, 160), 'angle' => mb_substr(trim((string) ($x['angle'] ?? '')), 0, 80),
+                'outline' => mb_substr(trim((string) ($x['outline'] ?? '')), 0, 600)] : null;
+            $inp = is_array($in['input'] ?? null) ? $in['input'] : [];
+            $input = ['raw' => mb_substr(trim((string) ($inp['raw'] ?? '')), 0, 400), 'hook' => $hk($inp['hook'] ?? null),
+                'options' => array_values(array_filter(array_map($hk, array_slice(is_array($inp['options'] ?? null) ? $inp['options'] : [], 0, 12)), fn($x) => $x && $x['title'] !== ''))];
+            $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'narasi', 'title' => $title, 'topic' => $topic, 'input' => $input, 'url' => '', 'niche' => 'narasi', 'angle' => '',
                 'target' => $set['dur'], 'lang' => $set['lang'], 'account_id' => '', 'files' => [], 'plan' => null, 'builds' => [], 'variants' => [],
                 'narasi_set' => $set, 'brand' => $brand, 'created_at' => time()];
             @mkdir(campaign_dir($c['id']), 0777, true);
@@ -4803,11 +4810,12 @@ switch ($action) {
                     'error' => $j['error'] ?? '', 'project_id' => $b['project_id'] ?? '', 'thumb' => $pr['video']['thumbnail'] ?? '',
                     'title' => $v['title'] ?? '', 'dur' => $v['dur'] ?? 0, 'scenes' => $v['scenes'] ?? [], 'research' => $v['research'] ?? null,
                     'safe' => !empty($v['safe']), 'credits' => (string) ($v['credits'] ?? ''),
+                    'headline' => (string) ($v['headline'] ?? ''), 'script' => array_values(array_map(fn($x) => (string) ($x['text'] ?? ''), $v['script'] ?? [])),
                     'started' => (int) ($j['created_at'] ?? $b['at']), 'updated' => (int) ($j['updated_at'] ?? 0),
                     'review' => ($j['status'] ?? '') === 'review' ? nar_review_get($b['job']) : null,
                     'render_error' => ($j['status'] ?? '') === 'review' ? (string) ($j['render_error'] ?? '') : ''];
             }
-            $list[] = ['id' => $c['id'], 'title' => $c['title'], 'topic' => $c['topic'], 'settings' => nar_settings_clean($c['narasi_set'] ?? []),
+            $list[] = ['id' => $c['id'], 'title' => $c['title'], 'topic' => $c['topic'], 'input' => $c['input'] ?? null, 'settings' => nar_settings_clean($c['narasi_set'] ?? []),
                 'brand' => ($c['brand'] ?? null) ?: null, 'assets' => nar_assets($c['id']),
                 'builds' => array_reverse($builds), 'updated_at' => $c['updated_at'] ?? $c['created_at'] ?? 0];
         }

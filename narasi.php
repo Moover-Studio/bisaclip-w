@@ -200,6 +200,30 @@ ensure_dirs();
   .prog-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 5px; font-size: 12px; color: var(--muted); }
   .prog-meta span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; margin: 0 12px 2px -6px; border-radius: 50%; background: currentColor; opacity: .6; vertical-align: middle; }
   .prog-acts { display: flex; gap: 6px; }
+  /* Input & hook: data yang dimasukkan user untuk video ini (bisa dicek ulang / dipakai lagi) */
+  .inp { margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .inp > summary { display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 700; color: var(--text); }
+  .inp > summary::-webkit-details-marker { display: none; }
+  .inp > summary svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+  .inp > summary small { font-weight: 500; color: var(--muted); font-size: 12px; }
+  .inp > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; }
+  .inp[open] > summary::after { transform: rotate(180deg); }
+  .inp-b { padding: 2px 14px 14px; border-top: 1px solid var(--border); }
+  .inp dl { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 9px 14px; margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; }
+  .inp dt { color: var(--muted); font-weight: 600; }
+  .inp dd { margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .inp dd b { color: var(--text); }
+  .inp dd small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .inp dd .tag { display: inline-block; margin: 3px 6px 0 0; padding: 1px 7px; border-radius: 6px; background: var(--surface-3); font-size: 11px; font-weight: 600; color: var(--text-2); }
+  .inp .sub { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 8px; }
+  .inp .sub > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text-2); padding: 4px 0; }
+  .inp .sub ol { margin: 6px 0 0; padding-left: 20px; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+  .inp .sub li { margin: 4px 0; }
+  .inp .sub li small { display: block; color: var(--muted); font-size: 11.5px; }
+  .inp .sub li.on b::after { content: "dipilih"; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: rgba(91, 155, 255, .15); color: #5B9BFF; font-size: 10.5px; font-weight: 700; }
+  .inp-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .inp-old { margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+  @media (max-width: 560px) { .inp dl { grid-template-columns: 1fr; gap: 2px; } .inp dd { margin-bottom: 8px; } }
   .icon-btn { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
   .icon-btn .i { width: 16px; height: 16px; }
   .icon-btn.rm:hover { background: var(--err); border-color: transparent; color: #fff; }
@@ -627,7 +651,7 @@ async function makeTitles(btn) {
   $('rs-err').innerHTML = '';
   try {
     const r = await api('narasi_titles', { topic, lang: S.set.lang, brand });
-    S.topic = r.topic || topic; S.titles = r.titles; S.pick = 0; S.research = r.research; S.brandUsed = brand;
+    S.topic = r.topic || topic; S.topicRaw = topic; S.titles = r.titles; S.pick = 0; S.research = r.research; S.brandUsed = brand;
     paintTitles();
     if (S.step !== 2) go(2);
   } catch (e) {
@@ -746,7 +770,8 @@ $('build-go').onclick = async () => {
       const aid = t.closest('[data-aid]').dataset.aid, a = S.assets.find(x => x.aid === aid);
       if (a && a.note !== t.value.trim()) await api('narasi_asset_note', { owner: 'd' + S.draft, aid, note: t.value.trim() });
     }
-    const r = await api('narasi_create', { topic: S.topic, title, draft: S.draft, brand: S.brandUsed, settings: { ...S.set, note: $('o-note').value.trim() } });
+    const r = await api('narasi_create', { topic: S.topic, title, draft: S.draft, brand: S.brandUsed, settings: { ...S.set, note: $('o-note').value.trim() },
+      input: { raw: S.topicRaw || '', hook: S.titles[S.pick] || null, options: S.titles } });
     S.sel = r.id;
     S.draft = hex16(); S.assets = []; renderUa();
     await load();
@@ -768,6 +793,60 @@ const progTop = (c, b) => `<div class="prog-top">
         <div class="prog-meta"><span>${ANIM ? 'Animasi' : esc(STYLES[c.settings.style] || 'Berita')}</span><span>${DUR[c.settings.dur] || c.settings.dur + ' dtk'}</span><span>${ratioName(c.settings.ratio)}</span>
           ${c.builds.length > 1 ? `<span>Versi ${c.builds.length}</span>` : ''}<span>${fmtDate(b.started)}</span></div></div>
       <div class="prog-acts">${RUN.includes(b.status) ? '' : `<button class="btn ghost icon-btn rm" type="button" data-del="${c.id}" title="Hapus video narasi" aria-label="Hapus video narasi">${ic('trash')}</button>`}</div></div>`;
+
+/* ---------- Input & hook yang dimasukkan user ---------- */
+const CTA_NAME = { cart: 'Keranjang kuning', bio: 'Link di bio', shopee: 'Shopee', custom: 'Tulis sendiri' };
+function inpData(c, b) {
+  const st = c.settings, inp = c.input || {}, hk = inp.hook, br = c.brand;
+  const voice = st.voice === 'auto' ? 'Suara otomatis' : 'Suara ' + st.voice;
+  const rows = [];
+  if (br) rows.push(['Mode', `${SELL_NAME[br.sell] || 'Soft selling'}`]);
+  rows.push([br ? 'Sudut konten' : 'Topik / prompt', inp.raw || (br ? '(kosong, AI memakai info produk)' : c.topic),
+    inp.raw && c.topic && inp.raw !== c.topic ? 'Diolah AI jadi: ' + c.topic : '']);
+  rows.push(['Hook dipilih', c.title, hk && hk.title && hk.title !== c.title ? 'Kamu edit dari hook AI: ' + hk.title : '', hk]);
+  if (b?.script?.[0]) rows.push(['Kalimat pembuka', b.script[0], 'Yang dibacakan narator di awal video versi ini']);
+  rows.push(['Catatan untuk AI', st.note || '—']);
+  if (br) {
+    rows.push(['Produk', [br.product, br.brand && br.brand !== br.product ? 'Brand: ' + br.brand : ''].filter(Boolean).join('\n')]);
+    if (br.points) rows.push(['Keunggulan', br.points]);
+    if (br.price) rows.push(['Harga / promo', br.price]);
+    if (br.audience) rows.push(['Target pembeli', br.audience]);
+    if (br.url) rows.push(['Link produk', br.url]);
+    rows.push(['Ajakan (CTA)', br.cta === 'custom' ? br.cta_text : CTA_NAME[br.cta] || br.cta]);
+  }
+  rows.push(['Pengaturan', [ANIM ? 'Animasi' : STYLES[st.style] || '', DUR[st.dur] || st.dur + ' dtk', ratioName(st.ratio), voice, st.lang === 'en' ? 'English' : 'Indonesia'].filter(Boolean).join(' · ')]);
+  return rows;
+}
+function inpHtml(c, b) {
+  const inp = c.input, opts = inp?.options || [], scr = b?.script || [];
+  const pickIdx = opts.findIndex(o => inp?.hook && o.title === inp.hook.title);
+  return `<details class="inp"${S.inOpen ? ' open' : ''}><summary>${ic('copy')} Input &amp; hook <small>topik, hook, dan catatan yang dimasukkan untuk video ini</small></summary><div class="inp-b">
+    <dl>${inpData(c, b).map(([k, v, sub, hk]) => `<dt>${esc(k)}</dt><dd>${k === 'Hook dipilih' ? `<b>${esc(v)}</b>` : esc(v)}${sub ? `<small>${esc(sub)}</small>` : ''}${hk ? `${hk.angle ? `<span class="tag">${esc(hk.angle)}</span>` : ''}${hk.outline ? `<small>Alur: ${esc(hk.outline)}</small>` : ''}` : ''}</dd>`).join('')}</dl>
+    ${opts.length ? `<details class="sub"><summary>Semua pilihan hook dari AI (${opts.length})</summary><ol>${opts.map((o, i) => `<li class="${i === pickIdx ? 'on' : ''}"><b>${esc(o.title)}</b>${o.angle || o.outline ? `<small>${esc([o.angle, o.outline].filter(Boolean).join(' · '))}</small>` : ''}</li>`).join('')}</ol></details>` : ''}
+    ${scr.length ? `<details class="sub"><summary>Naskah versi ini (${scr.length} kalimat)</summary><ol>${scr.map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>` : ''}
+    ${inp ? '' : '<div class="inp-old">Video ini dibuat sebelum fitur ini ada, jadi teks asli yang diketik dan pilihan hook lainnya tidak tersimpan.</div>'}
+    <div class="inp-acts"><button class="btn sm" type="button" data-inp-copy>${ic('copy')} Salin semua</button>
+      <button class="btn sm" type="button" data-inp-reuse="${c.id}">${ic('refresh')} Pakai lagi input ini</button></div></div></details>`;
+}
+function inpText(c, b) {
+  const lines = inpData(c, b).map(([k, v, sub, hk]) => `${k}: ${v}${sub ? `\n  (${sub})` : ''}${hk?.angle ? `\n  Sudut: ${hk.angle}` : ''}${hk?.outline ? `\n  Alur: ${hk.outline}` : ''}`);
+  const opts = c.input?.options || [];
+  if (opts.length) lines.push('\nPilihan hook dari AI:\n' + opts.map((o, i) => `${i + 1}. ${o.title}`).join('\n'));
+  if (b?.script?.length) lines.push('\nNaskah:\n' + b.script.join('\n'));
+  return lines.join('\n');
+}
+// Isi ulang wizard dengan topik, mode brand, pengaturan, dan catatan video ini
+function reuseInput(c) {
+  S.mode = c.brand ? 'brand' : 'free';
+  if (c.brand) { Object.assign(S.brand, c.brand); saveBrand(); }
+  $('topic').value = c.input?.raw ?? (c.brand ? '' : c.topic); syncCount();
+  const { visual, ...rest } = c.settings;
+  Object.assign(S.set, rest); saveSet(); paintSet();
+  $('o-note').value = c.settings.note || '';
+  $('ideas').innerHTML = ''; $('rs-err').innerHTML = '';
+  S.sel = null; paintMode(); go(1); paintList();
+  toast('Input dimuat. Cek lalu klik ' + (brandOn() ? 'Buat hook' : 'Riset & buat judul'));
+}
 
 /* ---------- Cek footage sebelum dirender ---------- */
 // Tiap potongan: sumber (link YouTube di detik itu / Magnific / bahan sendiri) + skor kecocokan AI. User bisa memakai, mengganti
@@ -896,7 +975,7 @@ function paintProg() {
   const at = done ? PHASES.length : Math.max(0, PHASES.findIndex(([a, z]) => pct >= a && pct < z));
   if (b.status === 'review' && b.review) {
     if (S.rvJob !== b.job) { S.rvJob = b.job; S.dec = {}; S.rvOpen = -1; }
-    $('prog').innerHTML = progTop(c, b) + rvHtml(c, b);
+    $('prog').innerHTML = progTop(c, b) + inpHtml(c, b) + rvHtml(c, b);
     return;
   }
   const nScenes = b.scenes?.length || 0, nSrc = new Set((b.scenes || []).map(s => s.vid)).size;
@@ -915,6 +994,7 @@ function paintProg() {
         ${b.credits ? `<button class="btn sm ghost" type="button" data-copy-cred>${ic('copy')} Salin</button>` : ''}</div>
         <p>${b.credits ? esc(b.credits) : 'Semua footage dari bahan sendiri, tidak perlu kredit.'}</p>
         ${b.credits ? '<p style="color:var(--muted);font-size:11.5px;margin-top:6px">Sudah otomatis ada di caption clip. Jangan dihapus saat posting: lisensi Creative Commons mewajibkan kredit.</p>' : ''}</div>` : ''}
+      ${inpHtml(c, b)}
       <div class="tabs" role="tablist"><button type="button" role="tab" class="${tab === 'src' ? 'on' : ''}" data-tab="src">Sumber footage<em>${nScenes}</em></button>
         ${b.research?.facts?.length ? `<button type="button" role="tab" class="${tab === 'facts' ? 'on' : ''}" data-tab="facts">Fakta & sumber<em>${b.research.facts.length}</em></button>` : ''}</div>
       <div class="tabp">${tab === 'facts' ? factsHtml(b.research) : `<ol class="fl">${(b.scenes || []).map((s, i) => {
@@ -928,7 +1008,7 @@ function paintProg() {
   if (err) {
     $('prog').innerHTML = progTop(c, b) + `<div class="done-bar err"><span class="st-ico">${ic('x')}</span>
         <div class="tx"><b>${b.status === 'cancelled' ? 'Dibatalkan' : 'Gagal'} di tahap ${PHASES[at]?.[2] || ''}</b><small>${esc(b.error || '')}</small></div>
-        <button class="btn primary" type="button" data-re="${c.id}">${ic('refresh')} Coba lagi</button></div>`;
+        <button class="btn primary" type="button" data-re="${c.id}">${ic('refresh')} Coba lagi</button></div>` + inpHtml(c, b);
     return;
   }
   const queued = b.status === 'queued';
@@ -936,13 +1016,19 @@ function paintProg() {
       <div class="pg-row"><div class="pg-now"><b>${queued ? 'Menunggu giliran' : PHASES[at][2]}</b><small>${queued ? '' : esc(b.stage || '')}</small></div><span class="pg-pct">${pct}%</span></div>
       <div class="track" title="${PHASES.map(([, , t], i) => `${i + 1}. ${t}`).join(' · ')}"><i style="width:${pct}%"></i>${PHASES.slice(1).map(([a]) => `<span class="tk" style="left:${a}%"></span>`).join('')}</div>
       <div class="pg-tm"><span>${queued ? '' : `<span class="stg">Tahap ${at + 1} dari ${PHASES.length}</span> · `}${fmtMin(el)}</span><span>sisa ± ${Math.ceil(rem / 60)} menit</span></div></div>
-    <div class="pg-foot">Berjalan di latar belakang, halaman boleh ditutup.</div>`;
+    <div class="pg-foot">Berjalan di latar belakang, halaman boleh ditutup.</div>` + inpHtml(c, b);
 }
 $('prog').onclick = async e => {
   const tb = e.target.closest('[data-tab]');
   if (tb) { S.tab = tb.dataset.tab; return paintProg(); }
   const dl = e.target.closest('[data-del]');
   if (dl) return delNarasi(dl.dataset.del);
+  if (e.target.closest('[data-inp-copy]')) {
+    try { await navigator.clipboard.writeText(inpText(cur(), lastBuild(cur()))); toast('Input & hook disalin'); } catch { toast('Gagal menyalin'); }
+    return;
+  }
+  const ru = e.target.closest('[data-inp-reuse]');
+  if (ru) { const c = S.items.find(x => x.id === ru.dataset.inpReuse); if (c) reuseInput(c); return; }
   if (e.target.closest('[data-copy-cred]')) {
     const txt = e.target.closest('.cred').querySelector('p').textContent;
     try { await navigator.clipboard.writeText(txt); toast('Kredit disalin'); } catch { toast('Gagal menyalin'); }
@@ -953,6 +1039,9 @@ $('prog').onclick = async e => {
   re.disabled = true;
   try { await api('narasi_rebuild', { id: re.dataset.re }); toast('Versi baru sedang dibuat'); await load(); } catch (err) { toast(err.message); re.disabled = false; }
 };
+
+// Panel Input & hook tetap terbuka / tertutup saat halaman digambar ulang oleh polling
+$('prog').addEventListener('toggle', e => { if (e.target.classList?.contains('inp')) S.inOpen = e.target.open; }, true);
 
 /* ---------- Riwayat ---------- */
 const HF = [['all', 'Semua'], ['run', 'Proses'], ['ok', 'Siap'], ['err', 'Gagal']];
