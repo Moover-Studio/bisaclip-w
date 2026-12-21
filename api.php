@@ -2606,7 +2606,7 @@ switch ($action) {
         // Status API key (hanya 4 karakter terakhir yang dikirim ke browser)
         $mask = fn(string $k) => $k === '' ? '' : '••••' . substr($k, -4);
         respond(['gemini' => $mask(trim((string) @file_get_contents(STORAGE_DIR . '/gemini.key'))),
-            'gemini_default' => trim((string) @file_get_contents(STORAGE_DIR . '/gemini.default.key')) !== '',
+            'gemini_default' => gemini_default_key() !== '',
             'elevenlabs' => $mask(elevenlabs_key()),
             'magnific' => $mask(trim((string) @file_get_contents(STORAGE_DIR . '/magnific.key'))),
             'repliz' => $mask((string) (repliz_key()['access'] ?? '')),

@@ -35,3 +35,6 @@ __pycache__/
 /desktop/vendor
 /desktop/build
 /desktop/dist
+
+# Key Gemini bawaan yang dibungkus ke aplikasi desktop (desktop/scripts/stage-app.sh)
+/defaults

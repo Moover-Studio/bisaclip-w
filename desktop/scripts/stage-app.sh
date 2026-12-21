@@ -31,6 +31,16 @@ rsync -a --delete \
 # router.php: rsync di atas melewatkan isi desktop/ kecuali router
 mkdir -p "$OUT/desktop" && cp "$REPO/desktop/router.php" "$OUT/desktop/router.php"
 
+# Key Gemini bawaan tim: user baru langsung bisa membuat clip (key sendiri di Pengaturan tetap didahulukan).
+# Sumber: BISACLIP_DEFAULT_KEY (path file) atau storage/gemini.default.key laptop developer. Tidak pernah masuk git.
+KEYSRC="${BISACLIP_DEFAULT_KEY:-$REPO/storage/gemini.default.key}"
+if [ -s "$KEYSRC" ]; then
+  mkdir -p "$OUT/defaults" && tr -d ' \r\n' < "$KEYSRC" > "$OUT/defaults/gemini.default.key" && chmod 644 "$OUT/defaults/gemini.default.key"
+  echo "==> Key Gemini bawaan: ikut dibungkus"
+else
+  echo "==> PERINGATAN: key Gemini bawaan tidak ditemukan ($KEYSRC). User harus mengisi key sendiri di Pengaturan."
+fi
+
 echo "==> Rampingkan anim/node_modules (pustaka bundling tidak dipakai saat render dari bundle)"
 NM="$OUT/anim/node_modules"
 rm -rf "$NM/typescript" "$NM/three" "$NM/@types" "$NM/@react-three" "$NM/postprocessing" "$NM/n8ao"

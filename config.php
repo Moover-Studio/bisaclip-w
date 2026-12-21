@@ -432,7 +432,21 @@ function ensure_dirs(): void
 function gemini_api_key(): string
 {
     $own = trim((string) @file_get_contents(STORAGE_DIR . '/gemini.key'));
-    return $own !== '' ? $own : trim((string) @file_get_contents(STORAGE_DIR . '/gemini.default.key'));
+    return $own !== '' ? $own : gemini_default_key();
+}
+
+/**
+ * Key bawaan tim: storage/gemini.default.key (dari file library), atau, di aplikasi desktop, key yang ikut dibungkus
+ * saat build (defaults/gemini.default.key di dalam BisaClip.app, lihat desktop/scripts/stage-app.sh) supaya user baru
+ * bisa langsung membuat clip tanpa mengisi apa pun. Key milik user sendiri (Pengaturan) selalu didahulukan.
+ */
+function gemini_default_key(): string
+{
+    $k = trim((string) @file_get_contents(STORAGE_DIR . '/gemini.default.key'));
+    if ($k === '' && DESKTOP_APP) {
+        $k = trim((string) @file_get_contents(APP_DIR . '/defaults/gemini.default.key'));
+    }
+    return $k;
 }
 
 function require_local(): void

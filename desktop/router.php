@@ -11,7 +11,7 @@ $path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_
 $path = '/' . ltrim(preg_replace('~/+~', '/', $path), '/');
 
 // Jalur aneh (../) atau folder rahasia
-if (str_contains($path, '..') || preg_match('~^/(storage|desktop|install|node_modules|anim/node_modules|\.git)(/|$)|/\.[^/]+~', $path)) {
+if (str_contains($path, '..') || preg_match('~^/(storage|defaults|desktop|install|node_modules|anim/node_modules|\.git)(/|$)|/\.[^/]+~i', $path)) {
     http_response_code(403);
     exit('Forbidden');
 }
