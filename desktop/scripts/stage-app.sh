@@ -35,6 +35,8 @@ echo "==> Rampingkan anim/node_modules (pustaka bundling tidak dipakai saat rend
 NM="$OUT/anim/node_modules"
 rm -rf "$NM/typescript" "$NM/three" "$NM/@types" "$NM/@react-three" "$NM/postprocessing" "$NM/n8ao"
 find "$NM" -name '*.map' ! -path '*/bundle/*' -delete 2>/dev/null || true
+# Symlink yang menunjuk ke pustaka yang sudah dihapus (mis. .bin/tsc) membuat codesign gagal
+find "$NM" -type l ! -exec test -e {} \; -delete
 find "$NM" -type d \( -name test -o -name tests -o -name __tests__ -o -name docs -o -name example -o -name examples \) -prune -exec rm -rf {} + 2>/dev/null || true
 
 echo "==> Uji render 1 frame dari folder hasil staging"
