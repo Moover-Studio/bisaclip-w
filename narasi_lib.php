@@ -2793,7 +2793,7 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
     $title = mb_substr(trim((string) $sc['title']) ?: $c['title'], 0, 100);
     $thumbRel = "previews/campaign/$cid/room_$aid.jpg";
     campaign_pub_dir($cid);
-    cthumb(is_file($vid) ? $vid : $src, min(1.0, $dur / 2), APP_DIR . '/' . $thumbRel, 640);   // thumbnail dari video tajam (dasar room bisa versi blur)
+    cthumb(is_file($vid) ? $vid : $src, min(1.0, $dur / 2), DATA_DIR . '/' . $thumbRel, 640);   // thumbnail dari video tajam (dasar room bisa versi blur)
     $sid = bin2hex(random_bytes(8));
     write_job(['id' => $sid, 'kind' => 'source', 'analysis_id' => $aid, 'url' => '', 'title' => $title, 'thumbnail' => $thumbRel,
         'status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'created_at' => time(), 'updated_at' => time(), 'size' => filesize($src),

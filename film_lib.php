@@ -716,7 +716,7 @@ function run_film_build(string $id, array $job, string $tmpDir, string $cancelFl
     $title = $moments[0]['title'] ?: $c['title'];
     $thumbRel = "previews/campaign/{$c['id']}/room_$aid.jpg";
     campaign_pub_dir($c['id']);
-    cthumb($src, min(1.5, $info['duration'] / 2), APP_DIR . '/' . $thumbRel, 640);
+    cthumb($src, min(1.5, $info['duration'] / 2), DATA_DIR . '/' . $thumbRel, 640);
     $sid = bin2hex(random_bytes(8));
     write_job(['id' => $sid, 'kind' => 'source', 'analysis_id' => $aid, 'url' => '', 'title' => $title, 'thumbnail' => $thumbRel,
         'status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'created_at' => time(), 'updated_at' => time(), 'size' => filesize($src),

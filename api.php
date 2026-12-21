@@ -2830,7 +2830,7 @@ switch ($action) {
             $url = "avatars/$name";
         }
         if (!empty($acc['avatar']) && str_starts_with($acc['avatar'], 'avatars/')) {
-            @unlink(APP_DIR . '/' . $acc['avatar']);
+            @unlink(DATA_DIR . '/' . $acc['avatar']);
         }
         write_accounts(array_map(fn($a) => $a['id'] === $id ? ['avatar' => $url] + $a : $a, read_accounts()));
         respond(['ok' => true, 'avatar' => $url]);
@@ -2856,7 +2856,7 @@ switch ($action) {
         // Hapus akun: room & clip-nya tetap ada, hanya jadi "tanpa akun"
         $id = (string) (input()['id'] ?? '');
         if (!empty(find_account($id)['avatar'])) {
-            @unlink(APP_DIR . '/' . find_account($id)['avatar']);
+            @unlink(DATA_DIR . '/' . find_account($id)['avatar']);
         }
         write_accounts(array_filter(read_accounts(), fn($a) => $a['id'] !== $id));
         foreach (rooms_index() as $aid => $r) {
@@ -2951,7 +2951,7 @@ switch ($action) {
         $src = local_source($project['analysis_id'], $t, $t + 0.1);
         $out = "$dir/frame_" . md5($item['iid'] . '|' . $t . '|' . ($src ? 'src' : 'proxy')) . '.jpg';
         if (!is_file($out)) {
-            [$file, $at] = $src ? [$src['path'], $t - $src['shift']] : [APP_DIR . '/' . proxy_rel($project['id'], $item['iid']), $t - $p0];
+            [$file, $at] = $src ? [$src['path'], $t - $src['shift']] : [DATA_DIR . '/' . proxy_rel($project['id'], $item['iid']), $t - $p0];
             sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -ss ' . number_format(max(0, $at), 3, '.', '') . ' -i ' . sh_arg($file)
                 . ' -frames:v 1 -q:v 2 ' . sh_arg($out) . ' 2>&1', $tail, $code);
             if ($code !== 0 || !is_file($out)) {
@@ -2994,14 +2994,14 @@ switch ($action) {
         $item = $project['items'][$key];
         @set_time_limit(320);
         $done = upgrade_proxy($project, $item['iid']);
-        $file = APP_DIR . '/' . proxy_rel($project['id'], $item['iid']);
+        $file = DATA_DIR . '/' . proxy_rel($project['id'], $item['iid']);
         respond(['upgraded' => $done, 'proxy' => proxy_rel($project['id'], $item['iid']) . '?v=' . (is_file($file) ? filemtime($file) : 0)]);
 
     case 'edit_get':
         [$project, $key] = project_item_or_fail($_GET);
         $item = $project['items'][$key];
         $edit = read_edit($project['id'], $item['iid']);
-        $proxyFile = APP_DIR . '/' . proxy_rel($project['id'], $item['iid']);
+        $proxyFile = DATA_DIR . '/' . proxy_rel($project['id'], $item['iid']);
         if ($edit && is_file($proxyFile)) {
             // Resep sementara (subtitle/wajah masih diproses): sertakan status persiapan & jadikan prioritas
             $prepJob = null;
@@ -3063,7 +3063,7 @@ switch ($action) {
         $item['layout'] = 'speaker';
         $item['subtitles'] = true;
         @unlink(edit_path($project['id'], $item['iid']));
-        @unlink(APP_DIR . '/' . proxy_rel($project['id'], $item['iid']));
+        @unlink(DATA_DIR . '/' . proxy_rel($project['id'], $item['iid']));
         archive_clip_job($item);
         $item['prepare_job'] = create_prepare_job($project, $item, false);
         $item['job_id'] = create_project_job($project, $item);

@@ -374,7 +374,7 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
     $title = mb_substr(trim((string) $sc['title']) ?: $c['title'], 0, 100);
     $thumbRel = "previews/campaign/$cid/room_$aid.jpg";
     campaign_pub_dir($cid);
-    cthumb($src, min(2.0, $dur / 3), APP_DIR . '/' . $thumbRel, 640);
+    cthumb($src, min(2.0, $dur / 3), DATA_DIR . '/' . $thumbRel, 640);
     $sid = bin2hex(random_bytes(8));
     write_job(['id' => $sid, 'kind' => 'source', 'analysis_id' => $aid, 'url' => '', 'title' => $title, 'thumbnail' => $thumbRel,
         'status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'created_at' => time(), 'updated_at' => time(), 'size' => filesize($src),

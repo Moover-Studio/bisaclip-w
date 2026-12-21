@@ -619,7 +619,7 @@ function prepare_edit(string $jobId, array $job, string $cancelFlag): array
     // 1. Proxy (PROXY_H) + audio. YouTube membatasi kecepatan per koneksi, jadi rentangnya dibagi
     //    menjadi beberapa bagian (±15 detik) yang diunduh paralel, lalu digabung. Diulang kalau stream ditolak.
     $proxyRel = proxy_rel($pid, $iid);
-    $proxy = APP_DIR . '/' . $proxyRel;
+    $proxy = DATA_DIR . '/' . $proxyRel;
     if (!is_dir(dirname($proxy))) {
         @mkdir(dirname($proxy), 0777, true);
         @chmod(dirname($proxy), 0777);
@@ -900,7 +900,7 @@ function resub_edit(string $jobId, array $job, string $cancelFlag): void
 {
     [$pid, $iid] = [$job['project_id'], $job['item_id']];
     $edit = read_edit($pid, $iid);
-    $proxy = APP_DIR . '/' . proxy_rel($pid, $iid);
+    $proxy = DATA_DIR . '/' . proxy_rel($pid, $iid);
     if (!$edit || !is_file($proxy)) {
         throw new RuntimeException('Data editor clip ini tidak ditemukan. Buka clip di editor dulu.');
     }
@@ -1030,7 +1030,7 @@ function proxy_height(string $file): int
 function upgrade_proxy(array $project, string $iid): bool
 {
     $edit = read_edit($project['id'], $iid);
-    $proxy = APP_DIR . '/' . proxy_rel($project['id'], $iid);
+    $proxy = DATA_DIR . '/' . proxy_rel($project['id'], $iid);
     if (!$edit || !empty($edit['pending']) || !is_file($proxy) || proxy_height($proxy) >= PROXY_H) {
         return false;
     }
@@ -1075,7 +1075,7 @@ function upgrade_proxy(array $project, string $iid): bool
 function retrack_edit(string $pid, string $iid): array
 {
     $edit = read_edit($pid, $iid);
-    $proxy = APP_DIR . '/' . proxy_rel($pid, $iid);
+    $proxy = DATA_DIR . '/' . proxy_rel($pid, $iid);
     if (!$edit || !is_file($proxy)) {
         throw new RuntimeException('Data editor belum siap.');
     }

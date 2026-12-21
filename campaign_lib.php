@@ -187,7 +187,7 @@ function campaign_lines(array $words): array
 /** Transkrip ucapan + pergantian shot sebuah bahan; disimpan di data bahan. */
 function campaign_speech(string $cid, array $f, string $tmpDir, string $cancelFlag): array
 {
-    $src = !empty($f['preview']) && is_file(APP_DIR . '/' . $f['preview']) ? APP_DIR . '/' . $f['preview'] : cfile_media($cid, $f);
+    $src = !empty($f['preview']) && is_file(DATA_DIR . '/' . $f['preview']) ? DATA_DIR . '/' . $f['preview'] : cfile_media($cid, $f);
     $lines = [];
     if (!empty($f['audio'])) {
         $wav = "$tmpDir/speech_{$f['fid']}.wav";
@@ -832,7 +832,7 @@ function run_campaign_build(string $id, array $job, string $tmpDir, string $canc
     $title = $plan['title'] ?: $c['title'];
     $first = $plan['segments'][0];
     $thumbRel = "previews/campaign/{$c['id']}/room_$aid.jpg";
-    cthumb($src, min(1.5, $info['duration'] / 2), APP_DIR . '/' . $thumbRel, 640);
+    cthumb($src, min(1.5, $info['duration'] / 2), DATA_DIR . '/' . $thumbRel, 640);
     $sid = bin2hex(random_bytes(8));
     write_job(['id' => $sid, 'kind' => 'source', 'analysis_id' => $aid, 'url' => '', 'title' => $title, 'thumbnail' => $thumbRel,
         'status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'created_at' => time(), 'updated_at' => time(), 'size' => filesize($src),
