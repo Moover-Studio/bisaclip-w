@@ -88,9 +88,15 @@ if [ ! -x "$BIN/whisper-cli" ]; then
     python3 -m venv "$WORK/cmake-venv" && "$WORK/cmake-venv/bin/pip" install -q cmake
     export PATH="$WORK/cmake-venv/bin:$PATH"
   fi
-  rm -rf "$WORK/whisper.cpp"
-  git clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp "$WORK/whisper.cpp"
+  [ -d "$WORK/whisper.cpp/.git" ] || git clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp "$WORK/whisper.cpp"
+  # Command Line Tools kadang menyisakan folder header C++ yang tidak lengkap (usr/include/c++/v1 tanpa <mutex>, <array>)
+  # yang didahulukan compiler → "fatal error: 'mutex' file not found". Header lengkap dari SDK ditunjuk langsung.
+  SDK="$(xcrun --show-sdk-path)"
+  CXXF=""
+  [ -f /Library/Developer/CommandLineTools/usr/include/c++/v1/mutex ] || CXXF="-isystem $SDK/usr/include/c++/v1"
+  rm -rf "$WORK/whisper.cpp/build"
   cmake -S "$WORK/whisper.cpp" -B "$WORK/whisper.cpp/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+    -DCMAKE_OSX_SYSROOT="$SDK" -DCMAKE_CXX_FLAGS="$CXXF" -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
     -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 >/dev/null
   cmake --build "$WORK/whisper.cpp/build" --config Release -j 8 --target whisper-cli >/dev/null
   cp "$WORK/whisper.cpp/build/bin/whisper-cli" "$BIN/whisper-cli"
