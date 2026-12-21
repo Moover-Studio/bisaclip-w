@@ -1,0 +1,16 @@
+Aset adegan realistis Clip animasi
+==================================
+
+models/*.glb, tex/*.jpg, hdri/sky_1k.hdr
+  Poly Haven (https://polyhaven.com) - lisensi CC0 1.0 (domain publik).
+  Model: concrete_road_barrier, cement_bag, rusted_spade_01, portable_generator, flood_lights,
+  island_tree_01/02/03, shrub_02, wooden_crate_01, barrel_03, sand_rocks_small_01, ocean_buoy,
+  sledgehammer_01, metal_jerrycan. Tekstur: coast_sand_01, brown_mud_02.
+  HDRI: qwantani_late_afternoon_puresky. Model dikompres (meshopt + WebP) dengan gltf-transform.
+
+chars/mannequin.glb
+  Universal Animation Library (Standard) oleh Quaternius - lisensi CC0 1.0 (lihat LICENSE-Quaternius-CC0.txt).
+  Sumber: https://quaternius.com, salinan glTF dari github.com/J-Ponzo/gltf-universal-animation-library.
+
+water/waternormals.jpg
+  Contoh tekstur dari repositori three.js (https://github.com/mrdoob/three.js), lisensi MIT.
