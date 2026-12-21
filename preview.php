@@ -1,7 +1,7 @@
 <?php
 // Preview untuk hasil analisa: frame gambar + video pendek resolusi rendah (dipanggil dari api.php)
 
-define('PREVIEW_DIR', APP_DIR . '/previews');
+define('PREVIEW_DIR', DATA_DIR . '/previews');
 define('STREAM_CACHE_DIR', STORAGE_DIR . '/streams');
 
 function preview_dir(string $id): string

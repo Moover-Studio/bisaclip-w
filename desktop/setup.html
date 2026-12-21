@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>BisaClip</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0d0f14; color: #e8eaf0; -webkit-user-select: none; }
+  main { padding: 30px 32px; }
+  h1 { font-size: 19px; margin: 0 0 6px; }
+  p { margin: 0 0 18px; color: #9aa3b5; font-size: 13px; }
+  .bar { height: 8px; border-radius: 6px; background: #1e2230; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #5B9BFF; transition: width .2s; }
+  .info { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: #9aa3b5; font-variant-numeric: tabular-nums; }
+  .err { margin-top: 12px; color: #ff8a8a; font-size: 12.5px; min-height: 18px; }
+  .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  button { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 9px; border: 1px solid #2a3042; background: #161a24; color: #e8eaf0; cursor: pointer; }
+  button.primary { background: #3d7bf5; border-color: #3d7bf5; }
+  button:disabled { opacity: .5; cursor: default; }
+</style></head>
+<body><main>
+  <h1>Selamat datang di BisaClip</h1>
+  <p>Sekali saja: BisaClip perlu mengunduh model AI subtitle (Whisper, 550 MB) supaya subtitle dan pencarian momen bisa dibuat di laptop ini tanpa internet.</p>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="info"><span id="st">Siap mengunduh</span><span id="pct"></span></div>
+  <div class="err" id="err"></div>
+  <div class="acts"><button id="skip">Lewati dulu</button><button class="primary" id="go">Unduh sekarang</button></div>
+</main>
+<script>
+  const $ = id => document.getElementById(id), mb = b => (b / 1048576).toFixed(0);
+  let t0 = 0, b0 = 0;
+  $('go').onclick = () => { $('go').disabled = true; $('err').textContent = ''; $('st').textContent = 'Menghubungkan…'; t0 = Date.now(); b0 = -1; setup.start(); };
+  $('skip').onclick = () => setup.skip();
+  setup.onProgress(({ got, total }) => {
+    if (b0 < 0) { b0 = got; t0 = Date.now(); }
+    const sp = (got - b0) / Math.max(1, (Date.now() - t0) / 1000);
+    const left = sp > 0 ? Math.ceil((total - got) / sp / 60) : 0;
+    $('bar').style.width = (got / total * 100).toFixed(1) + '%';
+    $('st').textContent = got >= total ? 'Selesai, membuka BisaClip…' : `${mb(got)} / ${mb(total)} MB`;
+    $('pct').textContent = got >= total ? '' : (left ? `± ${left} menit lagi` : '');
+  });
+  setup.onError(msg => { $('err').textContent = msg; $('go').disabled = false; $('go').textContent = 'Coba lagi'; });
+</script>
+</body></html>

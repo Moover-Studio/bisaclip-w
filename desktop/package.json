@@ -1,0 +1,46 @@
+{
+  "name": "bisaclip-desktop",
+  "productName": "BisaClip",
+  "version": "1.0.0",
+  "description": "BisaClip untuk macOS",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "vendor": "bash scripts/vendor-mac.sh",
+    "stage": "bash scripts/stage-app.sh",
+    "dist": "bash scripts/stage-app.sh && electron-builder --mac --arm64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.bisaclip.desktop",
+    "productName": "BisaClip",
+    "copyright": "BisaClip",
+    "directories": { "output": "dist", "buildResources": "assets" },
+    "files": ["main.js", "setup.html", "setup-preload.js", "assets/**"],
+    "extraResources": [
+      { "from": "build/app", "to": "app" },
+      { "from": "vendor/mac-arm64/bin", "to": "bin" }
+    ],
+    "asar": true,
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "category": "public.app-category.video",
+      "icon": "assets/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "minimumSystemVersion": "12.0"
+    },
+    "dmg": {
+      "title": "BisaClip",
+      "contents": [
+        { "x": 140, "y": 190 },
+        { "x": 400, "y": 190, "type": "link", "path": "/Applications" }
+      ]
+    }
+  }
+}

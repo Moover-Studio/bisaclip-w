@@ -4,7 +4,7 @@
 // Hasil susunan dirakit jadi satu video dan dijadikan room BisaClip biasa, jadi Studio, editor, render, & kalender langsung bisa dipakai.
 
 define('CAMPAIGN_DIR', STORAGE_DIR . '/campaigns');
-define('CAMPAIGN_PUB', APP_DIR . '/previews/campaign'); // thumbnail (bisa dibuka browser)
+define('CAMPAIGN_PUB', DATA_DIR . '/previews/campaign'); // thumbnail (bisa dibuka browser)
 
 // Niche campaign; sementara baru film yang aktif (bertahap)
 const CAMPAIGN_NICHES = [

@@ -14,20 +14,30 @@ define('IS_WIN', PHP_OS_FAMILY === 'Windows');
 
 // Windows: path memakai garis miring "/" (C:/xampp/htdocs/...) supaya aman dipakai di PHP, Git Bash, dan semua tool
 define('APP_DIR', IS_WIN ? str_replace('\\', '/', __DIR__) : __DIR__);
-define('DOWNLOAD_DIR', APP_DIR . '/downloads');
-define('STORAGE_DIR', APP_DIR . '/storage');
+// Aplikasi desktop (desktop/, BisaClip.app): kode di dalam aplikasi (hanya-baca), data user (storage, downloads, previews, avatars)
+// di folder terpisah yang dikirim launcher lewat BISACLIP_DATA, mis. ~/Library/Application Support/BisaClip.
+// Tool bawaan aplikasi (php, ffmpeg, yt-dlp, whisper-cli, node, python) ada di BISACLIP_BIN. Versi XAMPP: keduanya kosong.
+define('DESKTOP_APP', (string) getenv('BISACLIP_DATA') !== '');
+define('DATA_DIR', DESKTOP_APP ? rtrim(str_replace('\\', '/', (string) getenv('BISACLIP_DATA')), '/') : APP_DIR);
+define('APP_BIN', rtrim(str_replace('\\', '/', (string) getenv('BISACLIP_BIN')), '/'));
+define('DOWNLOAD_DIR', DATA_DIR . '/downloads');
+define('STORAGE_DIR', DATA_DIR . '/storage');
 define('JOBS_DIR', STORAGE_DIR . '/jobs');
 define('TMP_DIR', STORAGE_DIR . '/tmp');
-define('BIN_DIR', IS_MAC ? '/opt/homebrew/bin' : (IS_WIN ? STORAGE_DIR . '/bin' : '/usr/local/bin'));
+define('BIN_DIR', APP_BIN !== '' ? APP_BIN : (IS_MAC ? '/opt/homebrew/bin' : (IS_WIN ? STORAGE_DIR . '/bin' : '/usr/local/bin')));
 
 
 /** Path absolut sebuah tool: storage/tools.json → kandidat per platform → BIN_DIR. */
 function tool_path(string $name, array $candidates = []): string
 {
     static $over = null;
-    $over ??= (array) json_decode((string) @file_get_contents(__DIR__ . '/storage/tools.json'), true);
+    $over ??= (array) json_decode((string) @file_get_contents(STORAGE_DIR . '/tools.json'), true);
     if (!empty($over[$name])) {
         return $over[$name];
+    }
+    // Aplikasi desktop: tool bawaan aplikasi selalu didahulukan
+    if (APP_BIN !== '' && is_file(APP_BIN . "/$name" . (IS_WIN ? '.exe' : ''))) {
+        return APP_BIN . "/$name" . (IS_WIN ? '.exe' : '');
     }
     if (IS_WIN) {
         foreach (array_merge($candidates, [BIN_DIR . "/$name.exe"]) as $c) {
@@ -287,13 +297,14 @@ define('FFMPEG', tool_path('ffmpeg'));
 define('FFPROBE', tool_path('ffprobe'));
 // Mac: ffmpeg-full (keg-only) khusus untuk membakar subtitle ASS, karena ffmpeg Homebrew biasa tidak punya libass.
 // Linux: build statis ffmpeg sudah lengkap (libass, NVENC), jadi sama dengan FFMPEG.
-define('FFMPEG_FULL', IS_MAC ? tool_path('ffmpeg-full', ['/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg']) : FFMPEG);
+define('FFMPEG_FULL', IS_MAC && APP_BIN === '' ? tool_path('ffmpeg-full', ['/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg']) : FFMPEG);
 // Whisper lokal untuk transkrip per kata (subtitle animasi)
 define('WHISPER_CLI', tool_path('whisper-cli'));
 define('WHISPER_MODEL', STORAGE_DIR . '/models/ggml-large-v3-turbo-q5_0.bin');
 // Python + OpenCV untuk deteksi wajah pembicara (crop vertikal otomatis)
-define('PYTHON', STORAGE_DIR . (IS_WIN ? '/venv/Scripts/python.exe' : '/venv/bin/python'));
-define('FACE_MODEL', STORAGE_DIR . '/models/face_detection_yunet.onnx');
+define('PYTHON', APP_BIN !== '' && is_file(APP_BIN . '/python/bin/python3') ? APP_BIN . '/python/bin/python3'
+    : STORAGE_DIR . (IS_WIN ? '/venv/Scripts/python.exe' : '/venv/bin/python'));
+define('FACE_MODEL', is_file(STORAGE_DIR . '/models/face_detection_yunet.onnx') || APP_BIN === '' ? STORAGE_DIR . '/models/face_detection_yunet.onnx' : APP_BIN . '/models/face_detection_yunet.onnx');
 define('PHP_CLI', tool_path('php', IS_MAC ? ['/Applications/XAMPP/xamppfiles/bin/php']
     : (IS_WIN ? [str_replace('\\', '/', PHP_BINDIR) . '/php.exe', 'C:/xampp/php/php.exe'] : [PHP_BINDIR . '/php'])));
 
@@ -407,7 +418,7 @@ function setup_env(): void
 
 function ensure_dirs(): void
 {
-    foreach ([DOWNLOAD_DIR, STORAGE_DIR, JOBS_DIR, TMP_DIR] as $dir) {
+    foreach ([DOWNLOAD_DIR, STORAGE_DIR, JOBS_DIR, TMP_DIR, DATA_DIR . '/previews', DATA_DIR . '/avatars'] as $dir) {
         if (!is_dir($dir)) {
             @mkdir($dir, 0777, true);
         }

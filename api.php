@@ -3,7 +3,7 @@
 // ikut tercetak sebagai HTML dan browser hanya menampilkan "Respons server tidak valid".
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
-ini_set('error_log', __DIR__ . '/storage/php-error.log');
+ini_set('error_log', (getenv('BISACLIP_DATA') ?: __DIR__) . '/storage/php-error.log');
 ob_start();
 register_shutdown_function(function () {
     $e = error_get_last();
@@ -96,8 +96,8 @@ const CLIP_LAYOUT_LABELS = [
 ];
 define('PROJECTS_DIR', STORAGE_DIR . '/projects');
 define('ACCOUNTS_FILE', STORAGE_DIR . '/accounts.json');
-define('AVATAR_DIR', APP_DIR . '/avatars');      // foto profil akun (dilayani langsung oleh Apache)
-define('THUMB_DIR', APP_DIR . '/previews/thumbs'); // thumbnail feed dari file clip hasil render
+define('AVATAR_DIR', DATA_DIR . '/avatars');      // foto profil akun (dilayani langsung oleh Apache)
+define('THUMB_DIR', DATA_DIR . '/previews/thumbs'); // thumbnail feed dari file clip hasil render
 // Warna avatar akun (dipilih saat membuat akun)
 const ACCOUNT_COLORS = ['#2F7BF0', '#1F9D5C', '#E2558E', '#F2994A', '#8B5CF6', '#14B8A6', '#E5484D', '#D4A017'];
 
@@ -685,7 +685,7 @@ function room_heavy_files(array $project): array
         $g['source'][] = $f; // potongan sumber (setelah video sumber lengkap dihapus)
     }
     foreach (room_projects($aid) as $p) {
-        foreach (glob(APP_DIR . '/previews/proj_' . $p['id'] . '/*') ?: [] as $f) {
+        foreach (glob(DATA_DIR . '/previews/proj_' . $p['id'] . '/*') ?: [] as $f) {
             $g['proxy'][] = $f;
         }
         foreach ($p['items'] ?? [] as $it) {
@@ -702,7 +702,7 @@ function room_heavy_files(array $project): array
         }
     }
     // Cuplikan preview analisa (mp4); frame thumbnail (jpg) tetap disimpan
-    foreach (glob(APP_DIR . "/previews/$aid/*.mp4") ?: [] as $f) {
+    foreach (glob(DATA_DIR . "/previews/$aid/*.mp4") ?: [] as $f) {
         $g['preview'][] = $f;
     }
     $out = [];
@@ -822,7 +822,7 @@ function storage_info(): array
     }
     $known = array_flip(array_merge($cur, $old));
     $other = array_filter(glob(DOWNLOAD_DIR . '/*') ?: [], fn($f) => is_file($f) && !isset($known[$f]) && basename($f) !== '.htaccess');
-    $proxies = glob(APP_DIR . '/previews/proj_*/*') ?: [];
+    $proxies = glob(DATA_DIR . '/previews/proj_*/*') ?: [];
     // Perkiraan ruang yang kembali kalau video sumber semua room dihapus (potongan di sekitar clip tetap disimpan)
     $rooms = [];
     $save = 0;
@@ -864,10 +864,10 @@ function storage_info(): array
             'proxy' => $sum($proxies),
             'music' => $sum(glob(MUSIC_DIR . '/*') ?: []),
             // Footage project manual (file asli + preview ringan)
-            'manual' => $sum(array_merge(glob(STORAGE_DIR . '/manual/*/*.*') ?: [], glob(APP_DIR . '/previews/manual/*/*.mp4') ?: [])),
+            'manual' => $sum(array_merge(glob(STORAGE_DIR . '/manual/*/*.*') ?: [], glob(DATA_DIR . '/previews/manual/*/*.mp4') ?: [])),
             // Bahan footage campaign (file asli + versi ringan untuk pratinjau)
             'campaign' => $sum(array_merge(glob(STORAGE_DIR . '/campaigns/*/*.{mp4,mov,m4v,mkv,webm,avi}', GLOB_BRACE) ?: [],
-                glob(APP_DIR . '/previews/campaign/*/*.mp4') ?: [])),
+                glob(DATA_DIR . '/previews/campaign/*/*.mp4') ?: [])),
             'models' => $sum(glob(STORAGE_DIR . '/models/*') ?: []),
         ],
         'rooms' => $rooms,
@@ -3927,7 +3927,7 @@ switch ($action) {
         // Folder preview editor & versi render lama ikut dibuang dari riwayat (job lama tidak dibutuhkan lagi)
         $cleaned = ['at' => time(), 'freed' => $freed, 'clips' => $withClips];
         foreach (room_projects($aid) as $p) {
-            rrmdir(APP_DIR . '/previews/proj_' . $p['id']);
+            rrmdir(DATA_DIR . '/previews/proj_' . $p['id']);
             foreach ($p['items'] as $k => $it) {
                 foreach ((array) ($it['renders'] ?? []) as $rid) {
                     discard_clip_job($rid, true);
@@ -5463,7 +5463,7 @@ switch ($action) {
             }
             @unlink(PROJECTS_DIR . "/$id.json");
             rrmdir(PROJECTS_DIR . "/$id");
-            rrmdir(APP_DIR . "/previews/proj_$id");
+            rrmdir(DATA_DIR . "/previews/proj_$id");
             @unlink(job_path($id));
             respond(['ok' => true]);
         }

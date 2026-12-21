@@ -4,7 +4,7 @@
 // atau upscale AI. Terpisah dari proyek Clip Studio (storage/projects) yang berasal dari video YouTube.
 
 define('MPROJ_DIR', STORAGE_DIR . '/manual');           // data project + file asli footage
-define('MPROJ_PUB', APP_DIR . '/previews/manual');      // thumbnail & preview ringan (dibuka browser)
+define('MPROJ_PUB', DATA_DIR . '/previews/manual');      // thumbnail & preview ringan (dibuka browser)
 const MPROJ_VIDEO_EXTS = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi'];
 const MPROJ_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
 // Rasio layar hasil: key => [lebar, tinggi] pada 1080p (sisi pendek 1080)

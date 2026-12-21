@@ -268,6 +268,15 @@ function anim_props(array $r, array $sc, array $times, float $total, array $set)
 }
 
 /** Render props → MP4 tanpa suara lewat Remotion. $onPct(0–100). */
+/**
+ * Titik masuk Remotion: anim/bundle (sudah di-bundle saat build aplikasi desktop, folder aplikasi hanya-baca, tanpa cache webpack)
+ * atau kode sumber src/index.ts (versi XAMPP / pengembangan).
+ */
+function anim_entry(): string
+{
+    return is_file(ANIM_DIR . '/bundle/index.html') ? sh_arg(ANIM_DIR . '/bundle') : 'src/index.ts';
+}
+
 function anim_render(array $props, string $out, string $tmpDir, string $cancelFlag, callable $onPct): void
 {
     $ready = anim_ready();
@@ -286,7 +295,7 @@ function anim_render(array $props, string $out, string $tmpDir, string $cancelFl
     @chmod($tmp, 0777);
     $env = 'TMPDIR=' . sh_arg($tmp . '/') . ' TMP=' . sh_arg($tmp) . ' TEMP=' . sh_arg($tmp) . ' ';   // Mac/Linux: TMPDIR · Windows (Node): TMP / TEMP
     $cmd = 'cd ' . sh_arg(ANIM_DIR) . ' && ' . $env . $arch . sh_arg(anim_node()) . ' ' . sh_arg(ANIM_DIR . '/node_modules/@remotion/cli/remotion-cli.js')
-        . ' render src/index.ts Anim ' . sh_arg($out) . ' --props=' . sh_arg($pj) . " --concurrency=$conc --gl=angle --codec=h264 --crf=20 --muted --log=info";
+        . ' render ' . anim_entry() . ' Anim ' . sh_arg($out) . ' --props=' . sh_arg($pj) . " --concurrency=$conc --gl=angle --codec=h264 --crf=20 --muted --log=info";
     // run() di Mac/Linux menjalankan "exec <cmd>": "exec cd …" gagal tanpa pesan, jadi perintah dibungkus shell sendiri
     if (!IS_WIN) {
         $cmd = '/bin/sh -c ' . sh_arg($cmd);

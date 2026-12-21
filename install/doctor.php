@@ -53,7 +53,7 @@ if ($sr && !IS_MAC) {
 }
 $row((bool) $sr, 'AI upscale 2K', $sr ? (IS_MAC ? 'Apple super-resolution' : 'Real-ESRGAN (GPU)') : 'tidak tersedia: scaling biasa', true);
 
-foreach ([STORAGE_DIR, DOWNLOAD_DIR, APP_DIR . '/previews', APP_DIR . '/avatars'] as $d) {
+foreach ([STORAGE_DIR, DOWNLOAD_DIR, DATA_DIR . '/previews', DATA_DIR . '/avatars'] as $d) {
     if (is_dir($d) && !is_writable($d)) {
         $row(false, 'izin tulis', "$d tidak bisa ditulis oleh user " . (function_exists('posix_geteuid') ? (posix_getpwuid(posix_geteuid())['name'] ?? '?') : '?'));
     }

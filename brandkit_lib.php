@@ -41,7 +41,7 @@ function brandkit_sync_shipped(): void
         return;
     }
     try {
-        brandkit_merge_shipped(APP_DIR);
+        brandkit_merge_shipped(APP_DIR, DATA_DIR);
         $tmp = BRANDKIT_SHIPPED_STAMP . '.tmp' . getmypid();
         if (@file_put_contents($tmp, $sig) !== false) {
             @chmod($tmp, 0666);

@@ -10,21 +10,23 @@
 //   lebih baru, termasuk tanda hapus. Akun / item buatan laptop ini sendiri tidak disentuh.
 
 /** @return array{0:int,1:int,2:int,3:int}|null  [akun baru, akun diperbarui, item baru, item diperbarui]; null = tidak ada kiriman */
-function brandkit_merge_shipped(string $app): ?array
+function brandkit_merge_shipped(string $app, string $data = ''): ?array
 {
+    // $data: folder data user (aplikasi desktop memisahkan kode & data); kosong = sama dengan folder aplikasi
+    $data = $data !== '' ? $data : $app;
     $src = "$app/brandkit";
     $from = json_decode((string) @file_get_contents("$src/brandkit.json"), true);
     if (!is_array($from) || empty($from['kits'])) {
         return null;
     }
-    @mkdir("$app/previews/overlays", 0777, true);
+    @mkdir("$data/previews/overlays", 0777, true);
     foreach (glob("$src/overlays/*.{png,jpg,webp}", GLOB_BRACE) ?: [] as $f) {
-        $dest = "$app/previews/overlays/" . basename($f);
+        $dest = "$data/previews/overlays/" . basename($f);
         if (!is_file($dest) && @copy($f, $dest)) {
             @chmod($dest, 0666);
         }
     }
-    $path = "$app/storage/brandkit.json";
+    $path = "$data/storage/brandkit.json";
     $cur = json_decode((string) @file_get_contents($path), true);
     $cur = ['kits' => array_values((array) ($cur['kits'] ?? [])), 'items' => array_values((array) ($cur['items'] ?? []))];
     $lower = fn($s) => function_exists('mb_strtolower') ? mb_strtolower((string) $s) : strtolower((string) $s);
@@ -58,7 +60,7 @@ function brandkit_merge_shipped(string $app): ?array
     }
     foreach ((array) ($from['items'] ?? []) as $it) {
         // file '' = template tanpa gambar design (semua visual dari kode)
-        if (!isset($map[$it['kit'] ?? '']) || (($it['file'] ?? '') !== '' && !is_file("$app/previews/overlays/" . $it['file']))) {
+        if (!isset($map[$it['kit'] ?? '']) || (($it['file'] ?? '') !== '' && !is_file("$data/previews/overlays/" . $it['file']))) {
             continue;
         }
         $it['kit'] = $map[$it['kit']];

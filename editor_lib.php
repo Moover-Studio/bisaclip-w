@@ -7,9 +7,9 @@ require_once __DIR__ . '/subtitles.php';
 require_once __DIR__ . '/kinetic.php';
 require_once __DIR__ . '/hook_intro.php';
 
-define('OVERLAY_DIR', APP_DIR . '/previews/overlays'); // gambar overlay / lower third unggahan user
-define('MUSIC_DIR', APP_DIR . '/previews/music');       // pustaka musik (dipakai ulang di semua proyek)
-define('SFX_DIR', APP_DIR . '/previews/sfx');           // pustaka sound effect: bawaan (tools/sfx_gen.py) + unggahan user
+define('OVERLAY_DIR', DATA_DIR . '/previews/overlays'); // gambar overlay / lower third unggahan user
+define('MUSIC_DIR', DATA_DIR . '/previews/music');       // pustaka musik (dipakai ulang di semua proyek)
+define('SFX_DIR', DATA_DIR . '/previews/sfx');           // pustaka sound effect: bawaan (tools/sfx_gen.py) + unggahan user
 const OVERLAY_MARGIN = 115;
 
 /**

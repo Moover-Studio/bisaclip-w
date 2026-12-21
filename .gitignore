@@ -28,3 +28,10 @@
 /tools/rclone
 /tools/rclone.exe
 __pycache__/
+
+# Aplikasi desktop (desktop/): hasil build & binary bawaan, dibuat ulang oleh desktop/scripts/*.sh
+/anim/bundle
+/desktop/node_modules
+/desktop/vendor
+/desktop/build
+/desktop/dist
