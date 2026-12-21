@@ -22,6 +22,6 @@ export const Root: React.FC = () => (
     }}
   />
   {/* Demo adegan realistis (karakter + lingkungan PBR) */}
-  <Composition id="RealDemo" component={RealDemo} width={1080} height={1920} fps={30} durationInFrames={600} />
+  <Composition id="RealDemo" component={RealDemo} width={1080} height={1920} fps={30} durationInFrames={720} />
   </>
 );

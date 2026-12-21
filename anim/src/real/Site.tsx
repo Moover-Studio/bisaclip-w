@@ -266,32 +266,49 @@ const Foam: React.FC<{ t: number }> = ({ t }) => {
   return <primitive object={mesh} />;
 };
 
-/** Salinan properti Poly Haven (ukuran asli). */
-export const Prop: React.FC<{ name: string; pos: [number, number, number]; rot?: number; scale?: number; tilt?: [number, number] }> = ({ name, pos, rot = 0, scale = 1, tilt }) => {
+/**
+ * Salinan properti Poly Haven (ukuran asli, meter). Alas model diletakkan tepat di permukaan tanah
+ * (banyak model titik asalnya di tengah). lie = rebahkan di tanah (alat panjang), y = tinggi tambahan (tumpukan).
+ */
+export const Prop: React.FC<{ name: string; pos: [number, number, number]; rot?: number; scale?: number; lie?: boolean; y?: number }> = ({ name, pos, rot = 0, scale = 1, lie, y = 0 }) => {
   const obj = useMemo(() => A.props.get(name)?.clone(true) ?? null, [name]);
-  if (!obj) return null;
-  const y = pos[1] === 0 ? groundY(pos[0], pos[2]) : pos[1];
-  return <primitive object={obj} position={[pos[0], y, pos[2]]} rotation={[tilt?.[0] ?? 0, rot, tilt?.[1] ?? 0]} scale={scale} />;
+  const box = A.box.get(name);
+  if (!obj || !box) return null;
+  const g = groundY(pos[0], pos[2]);
+  if (lie) {
+    // rebah: sumbu panjang (y model) jadi horizontal; ketebalan (z model) jadi tinggi
+    const th = (box.max.z - box.min.z) * scale;
+    const mid = (box.max.y + box.min.y) / 2;
+    return (
+      <group position={[pos[0], g + y + th / 2, pos[2]]} rotation={[0, rot, 0]}>
+        <primitive object={obj} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, mid * scale]} scale={scale} />
+      </group>
+    );
+  }
+  return <primitive object={obj} position={[pos[0], g + y - box.min.y * scale, pos[2]]} rotation={[0, rot, 0]} scale={scale} />;
 };
 
 const Palm: React.FC<{ v: number; pos: [number, number]; s: number; rot: number; t: number }> = ({ v, pos, s, rot, t }) => {
   const sway = Math.sin(t * 0.7 + pos[0] * 0.3) * 0.012 + Math.sin(t * 1.9 + pos[1]) * 0.004;
   return (
     <group position={[pos[0], groundY(pos[0], pos[1]) - 0.05, pos[1]]} rotation={[sway, rot, sway * 0.6]}>
-      <Prop name={`island_tree_0${v}`} pos={[0, 0.0001, 0]} scale={s} />
+      <primitive object={useMemo(() => A.props.get(`island_tree_0${v}`)!.clone(true), [v])} scale={s} />
     </group>
   );
 };
 
-export const Site: React.FC<{ t: number; focus: [number, number, number] }> = ({ t, focus }) => {
+export const Site: React.FC<{ t: number; focus: [number, number, number]; gen?: [number, number]; genRot?: number }> = ({ t, focus, gen = [3.2, 1.6], genRot = -0.4 }) => {
   const bob = Math.sin(t * 1.3) * 0.08;
+  // pohon pantai (tinggi asli 2.6–5 m), ditempatkan di luar area kerja
   const palms: [number, [number, number], number, number][] = [
-    [1, [-15, -5.5], 1.0, 0.3], [2, [-19, -2], 1.15, 2.1], [3, [-12.5, 9], 0.95, 1.2], [1, [14, -6], 1.1, 4.0],
-    [3, [18.5, -1.5], 1.0, 0.7], [2, [12, 10.5], 0.9, 3.1], [1, [-26, 6], 1.2, 5.2], [3, [27, 4], 1.1, 2.6],
-    [2, [-34, 16], 1.3, 0.2], [1, [36, 18], 1.2, 1.7], [3, [-8, 22], 1.0, 4.4], [2, [7, 25], 1.1, 0.9],
+    [1, [-15, -5.0], 1.25, 0.3], [2, [-19, -1.5], 1.3, 2.1], [3, [-13, 9], 1.2, 1.2], [1, [14.5, -5.5], 1.3, 4.0],
+    [3, [18.5, -1.5], 1.2, 0.7], [2, [12.5, 10.5], 1.25, 3.1], [1, [-26, 6], 1.4, 5.2], [3, [27, 4], 1.3, 2.6],
+    [2, [-34, 16], 1.5, 0.2], [1, [36, 18], 1.4, 1.7], [3, [-8, 23], 1.2, 4.4], [2, [7, 25], 1.3, 0.9],
   ];
-  const shrubs: [number, number][] = [[-11, 3], [-13, 6], [11, 4], [13.5, 1], [-17, 10], [16, 9], [-6, 13], [5, 14], [-22, 1], [21, 2]];
-  const rocks: [number, number, number][] = [[-9, -9.6, 0.4], [-4, -10.2, 2.2], [6, -9.0, 1.1], [10, -8.6, 3.3]];
+  const shrubs: [number, number][] = [[-11, 3], [-13.5, 6], [11, 4.5], [14, 1], [-17, 10], [16, 9], [-6, 14], [5, 14.5], [-22, 1], [21, 2]];
+  const rocks: [number, number, number][] = [[-9, -9.8, 0.4], [-3.5, -10.4, 2.2], [6, -9.3, 1.1], [11, -8.8, 3.3]];
+  // barrier beton (panjang 1.55 m) disambung ujung-ke-ujung membentuk pagar di sisi laut
+  const barriers = Array.from({ length: 11 }, (_, i) => -8 + i * 1.58);
   return (
     <>
       <Environment />
@@ -299,30 +316,29 @@ export const Site: React.FC<{ t: number; focus: [number, number, number] }> = ({
       <Ground />
       <Sea t={t} />
       <Foam t={t} />
-      {palms.map(([v, p, s, r], i) => <Palm key={i} v={v} pos={p} s={s} rot={r} t={t} />)}
-      {shrubs.map(([x, z], i) => <Prop key={i} name="shrub_02" pos={[x, 0, z]} rot={i * 1.7} scale={0.9 + (i % 3) * 0.25} />)}
-      {rocks.map(([x, z, r], i) => <Prop key={i} name="sand_rocks_small_01" pos={[x, 0, z]} rot={r} scale={1.6} />)}
-      {/* deretan barrier beton di tepi area kerja */}
-      {[-8, -5.9, -3.8, -1.7, 0.4, 2.5, 4.6, 6.7].map((x, i) => (
-        <Prop key={i} name="concrete_road_barrier" pos={[x, 0, -5.2 + Math.sin(i) * 0.15]} rot={Math.PI / 2 + Math.sin(i * 2) * 0.04} />
+      {palms.map(([v, p, sc, r], i) => <Palm key={i} v={v} pos={p} s={sc} rot={r} t={t} />)}
+      {shrubs.map(([x, z], i) => <Prop key={i} name="shrub_02" pos={[x, 0, z]} rot={i * 1.7} scale={0.45 + (i % 3) * 0.12} />)}
+      {rocks.map(([x, z, r], i) => <Prop key={i} name="sand_rocks_small_01" pos={[x, 0, z]} rot={r} scale={0.9} />)}
+      {barriers.map((x, i) => <Prop key={i} name="concrete_road_barrier" pos={[x, 0, -5.2 + Math.sin(i * 0.7) * 0.06]} rot={Math.sin(i * 2) * 0.03} />)}
+      <Prop name="portable_generator" pos={[gen[0], 0, gen[1]]} rot={genRot} />
+      <Prop name="metal_jerrycan" pos={[3.95, 0, 2.15]} rot={0.6} />
+      {/* satu set lampu sorot (4.6 m) di tepi area kerja */}
+      <Prop name="flood_lights" pos={[-7.5, 0, -2.4]} rot={0.5} />
+      {/* tumpukan karung semen (0.46 x 0.18 x 0.70 m): 3 + 2 + 1 */}
+      {[[0, 0], [0.48, 0], [0.96, 0], [0.24, 1], [0.72, 1], [0.48, 2]].map(([dx, row], i) => (
+        <Prop key={i} name="cement_bag" pos={[-3.9 + dx, 0, 2.5]} y={row * 0.17} rot={0.03 * ((i % 3) - 1)} />
       ))}
-      <Prop name="portable_generator" pos={[3.2, 0, 1.6]} rot={-0.4} />
-      <Prop name="metal_jerrycan" pos={[4.1, 0, 2.3]} rot={0.6} />
-      <Prop name="flood_lights" pos={[-6.5, 0, -2.6]} rot={0.7} />
-      <Prop name="flood_lights" pos={[8.5, 0, 4.5]} rot={-2.4} />
-      {/* tumpukan karung semen */}
-      {[[0, 0, 0], [0.62, 0, 0.05], [1.24, 0, -0.02], [0.3, 0.17, 0.02], [0.92, 0.17, 0.0], [0.6, 0.34, 0.03]].map(([dx, dy, dz], i) => (
-        <Prop key={i} name="cement_bag" pos={[-3.6 + dx, groundY(-3.6, 2.4) + dy, 2.4 + dz]} rot={0.1 * i} />
-      ))}
+      {/* peti kayu (0.83 x 0.35 x 0.41 m) bertumpuk */}
       <Prop name="wooden_crate_01" pos={[5.6, 0, 3.2]} rot={0.3} />
-      <Prop name="wooden_crate_01" pos={[6.5, 0, 3.4]} rot={-0.2} />
-      <Prop name="wooden_crate_01" pos={[6.0, groundY(6, 3.3) + 0.62, 3.3]} rot={0.1} />
-      <Prop name="barrel_03" pos={[-5.2, 0, 4.2]} />
-      <Prop name="barrel_03" pos={[-4.5, 0, 4.6]} rot={1} />
-      <Prop name="rusted_spade_01" pos={[5.0, groundY(5, 2.9) + 0.02, 2.9]} rot={1.2} tilt={[0, 1.35]} />
-      <Prop name="sledgehammer_01" pos={[-0.4, groundY(-0.4, 3) + 0.02, 3]} rot={0.5} tilt={[0, Math.PI / 2]} />
-      <Prop name="ocean_buoy" pos={[5, WATER_Y - 0.25 + bob, -34]} />
-      <Prop name="ocean_buoy" pos={[-18, WATER_Y - 0.25 - bob, -52]} />
+      <Prop name="wooden_crate_01" pos={[5.75, 0, 3.65]} rot={0.25} />
+      <Prop name="wooden_crate_01" pos={[5.65, 0, 3.4]} y={0.35} rot={0.32} />
+      <Prop name="barrel_03" pos={[-5.4, 0, 4.2]} />
+      <Prop name="barrel_03" pos={[-4.7, 0, 4.55]} rot={1} />
+      <Prop name="rusted_spade_01" pos={[4.9, 0, 2.6]} rot={1.2} lie />
+      <Prop name="sledgehammer_01" pos={[-0.3, 0, 3.1]} rot={0.5} lie />
+      {/* pelampung: titik asal model = garis air */}
+      <primitive object={useMemo(() => A.props.get("ocean_buoy")!.clone(true), [])} position={[5, WATER_Y + bob, -34]} rotation={[bob * 0.3, 0, 0]} />
+      <primitive object={useMemo(() => A.props.get("ocean_buoy")!.clone(true), [])} position={[-18, WATER_Y - bob, -52]} rotation={[-bob * 0.3, 0, 0]} />
     </>
   );
 };

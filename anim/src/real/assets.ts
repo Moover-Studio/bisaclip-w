@@ -18,10 +18,12 @@ export type TexName = (typeof TEX)[number] | "waternormals";
 
 export const A: {
   props: Map<string, THREE.Object3D>;
+  /** kotak batas tiap properti (satuan meter, ukuran asli) */
+  box: Map<string, THREE.Box3>;
   tex: Map<string, THREE.Texture>;
   hdr: THREE.DataTexture | null;
   char: GLTF | null;
-} = { props: new Map(), tex: new Map(), hdr: null, char: null };
+} = { props: new Map(), box: new Map(), tex: new Map(), hdr: null, char: null };
 
 let loading: Promise<void> | null = null;
 export let realLoaded = false;
@@ -47,7 +49,9 @@ export function loadReal(): Promise<void> {
   for (const p of PROPS) {
     jobs.push(glb(staticFile(`real/models/${p}.glb`)).then((g) => {
       shadowAll(g.scene);
+      g.scene.updateMatrixWorld(true);
       A.props.set(p, g.scene);
+      A.box.set(p, new THREE.Box3().setFromObject(g.scene));
     }));
   }
   for (const t of TEX) {
