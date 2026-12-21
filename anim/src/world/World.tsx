@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { AbsoluteFill } from "remotion";
 import { Focus, Item, Props, Shot } from "../types";
 import { Drill, Obj, rnd } from "./objects";
+import { Model } from "./models";
 import { Chip, clamp, ease } from "../ui";
 
 export const WW = 12;      // lebar area objek
@@ -47,9 +48,82 @@ function preset(f: Focus, fx: number, water: number, depth: number, portrait: bo
       return { pos: [X, y + 1.6, 9.5 * k], look: [X, y - 0.1, 0] };
     }
     case "top": return { pos: [X * 0.5, 21 * k, 9 * k], look: [X * 0.5, -0.5, -0.5] };
-    default: return { pos: [X * 0.25, 7 + water, 25 * k], look: [X * 0.25, -depth * 0.3 + water * 0.3, 0] };   // seluruh balok terlihat
+    default: return { pos: [X * 0.25, 5.5 + water, 25 * k], look: [X * 0.25, -depth * 0.5 + water * 0.3, 0] };   // seluruh balok terlihat
   }
 }
+// Tekstur prosedural (sekali per warna): butiran, kerikil, retakan untuk lapisan tanah, helai rumput untuk permukaan
+const texCache = new Map<string, THREE.CanvasTexture>();
+function shade(hex: string, k: number): string {
+  const c = new THREE.Color(hex);
+  c.offsetHSL(0, 0, k);
+  return `#${c.getHexString()}`;
+}
+function soilTex(color: string, i: number, rock: boolean, rx: number, ry: number): THREE.CanvasTexture {
+  const key = `${color}-${i}-${rock}-${rx}-${ry}`;
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const S = 256, cv = document.createElement("canvas");
+  cv.width = cv.height = S;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = color;
+  g.fillRect(0, 0, S, S);
+  for (let n = 0; n < 1400; n++) {   // butiran halus
+    g.fillStyle = shade(color, (rnd(n * 3 + i) - 0.5) * 0.16);
+    g.fillRect(rnd(n * 7 + i) * S, rnd(n * 11 + i) * S, 1 + rnd(n) * 2.5, 1 + rnd(n + 5) * 2.5);
+  }
+  for (let n = 0; n < (rock ? 10 : 22); n++) {   // kerikil / bongkah
+    const x = rnd(n * 13 + i * 7) * S, y = rnd(n * 17 + i * 3) * S, r = (rock ? 9 : 3) + rnd(n * 19) * (rock ? 16 : 6);
+    g.fillStyle = shade(color, rock ? -0.07 + rnd(n) * 0.06 : 0.06 + rnd(n) * 0.08);
+    g.strokeStyle = shade(color, -0.14);
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.ellipse(x, y, r, r * (0.55 + rnd(n + 2) * 0.35), rnd(n + 9) * 3, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+  if (rock) {   // retakan
+    g.strokeStyle = shade(color, -0.18);
+    g.lineWidth = 1.2;
+    for (let n = 0; n < 9; n++) {
+      let x = rnd(n * 23 + i) * S, y = rnd(n * 29 + i) * S;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let q = 0; q < 4; q++) {
+        x += (rnd(n * 31 + q) - 0.5) * 50;
+        y += (rnd(n * 37 + q) - 0.3) * 40;
+        g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  }
+  const tx = new THREE.CanvasTexture(cv);
+  tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+  tx.colorSpace = THREE.SRGBColorSpace;
+  tx.repeat.set(rx, ry);   // ±3 satuan dunia per ubin, jadi kerikil tidak ikut melebar
+  texCache.set(key, tx);
+  return tx;
+}
+function grassTex(color: string): THREE.CanvasTexture {
+  const key = `grass-${color}`;
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const S = 256, cv = document.createElement("canvas");
+  cv.width = cv.height = S;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = color;
+  g.fillRect(0, 0, S, S);
+  for (let n = 0; n < 2200; n++) {
+    g.fillStyle = shade(color, (rnd(n * 5) - 0.5) * 0.18);
+    g.fillRect(rnd(n * 7) * S, rnd(n * 13) * S, 1.5, 3 + rnd(n) * 4);
+  }
+  const tx = new THREE.CanvasTexture(cv);
+  tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+  tx.colorSpace = THREE.SRGBColorSpace;
+  tx.repeat.set(5, 3);
+  texCache.set(key, tx);
+  return tx;
+}
+
 const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
 
 /** Kamera pada detik t (fokus adegan world yang sedang / terakhir aktif). */
@@ -234,9 +308,11 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
           const gz = -WD / 2 + 0.6 + ((WD - 1.2) * (Math.floor(i / cols) + 0.5)) / rows;
           const k = clamp((t - it.at) * 1.6 - rnd(i + seed) * 0.8);
           if (k <= 0) continue;
+          const r = rnd(i * 7 + seed * 3);
+          const kind = r < 0.22 ? "tower" : r < 0.82 ? "building" : "tree";
           placed.push(
             <group key={`${it.key}-${i}`} position={[gx, groundY(items, gx, t, water), gz]} scale={[1, back(k), 1]}>
-              <Obj kind="building" f={f} seed={i * 3 + seed} night={night} />
+              <Obj kind={kind} f={f} seed={i * 3 + seed} night={night} />
             </group>);
         }
         break;
@@ -269,7 +345,7 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
             <group key={it.key}>
               <mesh position={[x0 + len / 2, yc, zf + 0.012]}>
                 <planeGeometry args={[len, r * 2]} />
-                <meshBasicMaterial color="#2a211b" />
+                <meshBasicMaterial color="#39404b" />
               </mesh>
               {[yc + r, yc - r].map((y, j) => (
                 <mesh key={j} position={[x0 + len / 2, y, zf + 0.02]}>
@@ -279,8 +355,19 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
               ))}
               {Array.from({ length: Math.max(0, Math.floor((len - 0.5) / 0.42)) }).map((_, j) => (
                 <mesh key={`r${j}`} position={[x0 + 0.25 + j * 0.42, yc, zf + 0.018]}>
-                  <planeGeometry args={[0.06, r * 2]} />
-                  <meshStandardMaterial color="#9aa1ab" />
+                  <planeGeometry args={[0.035, r * 2]} />
+                  <meshBasicMaterial color="#7d8693" transparent opacity={0.7} />
+                </mesh>
+              ))}
+              {/* lantai & rel */}
+              <mesh position={[x0 + len / 2, yc - r + 0.16, zf + 0.022]}>
+                <planeGeometry args={[len, 0.1]} />
+                <meshBasicMaterial color="#8c7b66" />
+              </mesh>
+              {[0.2, 0.26].map((dy, j) => (
+                <mesh key={`rl${j}`} position={[x0 + len / 2, yc - r + dy, zf + 0.024]}>
+                  <planeGeometry args={[len, 0.018]} />
+                  <meshBasicMaterial color="#c7ccd4" />
                 </mesh>
               ))}
               {Array.from({ length: Math.max(0, Math.floor((len - 0.8) / 1.1)) }).map((_, j) => (
@@ -349,6 +436,14 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
             </mesh>
           </group>);
         lab = [cx, top + 0.9, WD / 2];
+        if (h > 0.3) [[-0.9, 0.9], [0.95, 0.4], [1.3, -0.6]].forEach(([dx, dz], j) => placed.push(
+          <group key={`${it.key}-w${j}`} position={[cx + dx * (sw / 2 + 0.3), top, dz]} rotation={[0, -0.6 + j, 0]}>
+            <Model kind="worker" seed={j} />
+          </group>));
+        if (h > 0.3) placed.push(
+          <group key={`${it.key}-cone`}>
+            {[-1, 1].map((sx) => <group key={sx} position={[cx + sx * (sw / 2 + 0.15), top, WD / 2 - 0.35]}><Model kind="cone" /></group>)}
+          </group>);
         break;
       }
       default: {
@@ -384,21 +479,42 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
     return { ...b, sx: s.x, sy: s.y, vis: s.vis };
   }) : [];
 
+  const decor = useMemo(() => {
+    if (water > 0) return null;
+    const out: React.ReactNode[] = [];
+    for (let i = 0; i < 18; i++) {   // baris belakang
+      const x = -WX / 2 + 0.5 + (i + rnd(i)) * ((WX - 1) / 18), z = ZB + 0.45 + rnd(i + 3) * 0.6;
+      out.push(<group key={`db${i}`} position={[x, 0, z]} rotation={[0, rnd(i) * 6, 0]}><Model kind={rnd(i + 7) < 0.7 ? "tree" : "smalltree"} seed={i} /></group>);
+    }
+    for (let i = 0; i < 8; i++) {   // sisi kiri / kanan
+      const sx = i % 2 ? 1 : -1, z = ZB + 1.2 + rnd(i + 21) * (ZL - 2.2);
+      out.push(<group key={`ds${i}`} position={[sx * (WX / 2 - 0.45), 0, z]} rotation={[0, rnd(i) * 6, 0]}><Model kind={i % 3 ? "tree" : "rock"} seed={i + 3} /></group>);
+    }
+    for (let i = 0; i < 26; i++) {   // rumput & bunga di tepi depan
+      const x = -WX / 2 + 0.3 + rnd(i * 3 + 1) * (WX - 0.6), z = WD / 2 - 0.15 - rnd(i * 5) * 0.45;
+      out.push(<group key={`df${i}`} position={[x, 0, z]} rotation={[0, rnd(i) * 6, 0]}><Model kind={rnd(i + 2) < 0.7 ? "grass" : "flower"} seed={i} /></group>);
+    }
+    return out;
+  }, [water]);
+
   const [s0, s1] = SKY[p.world.sky] ?? SKY.day;
   return (
     <AbsoluteFill style={{ background: `linear-gradient(180deg, ${s0} 0%, ${s1} 55%)` }}>
-      <ThreeCanvas width={width} height={height} gl={{ alpha: true, antialias: true }} style={{ background: "transparent" }}>
+      <ThreeCanvas width={width} height={height} shadows gl={{ alpha: true, antialias: true }} style={{ background: "transparent" }}>
         <CamRig cam={cam} />
         <ambientLight intensity={night ? 0.55 : 0.75} />
         <hemisphereLight args={[night ? "#7f9cff" : "#ffffff", "#8a6a45", night ? 0.5 : 0.7]} />
-        <directionalLight position={[6, 12, 9]} intensity={night ? 0.6 : 1.5} color={p.world.sky === "dusk" ? "#ffd2a8" : "#ffffff"} />
+        <directionalLight position={[7, 13, 10]} intensity={night ? 0.6 : 1.7} color={p.world.sky === "dusk" ? "#ffd2a8" : "#fff6e8"} castShadow
+          shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02}
+          shadow-camera-left={-11} shadow-camera-right={11} shadow-camera-top={11} shadow-camera-bottom={-11} shadow-camera-near={1} shadow-camera-far={45} />
         {/* Lapisan tanah */}
         {bands.map((b, i) => {
           const d = b.depth + (i === bands.length - 1 ? 0.6 : 0);   // dasar balok sedikit di bawah lapisan terakhir
           return (
-            <mesh key={b.i} position={[0, b.top - d / 2, ZC]}>
+            <mesh key={b.i} position={[0, b.top - d / 2, ZC]} receiveShadow>
               <boxGeometry args={[WX, d, ZL]} />
-              <meshStandardMaterial color={b.color} roughness={1} emissive={cur?.hl === b.i ? b.color : "#000"} emissiveIntensity={cur?.hl === b.i ? hlPulse : 0} />
+              <meshStandardMaterial map={soilTex(b.color, b.i, /7d7f86|9a948a|d8d2c2/i.test(b.color), Math.round(WX / 2.6), Math.max(1, Math.round(d / 1.3)))} roughness={1}
+                emissive={cur?.hl === b.i ? b.color : "#000"} emissiveIntensity={cur?.hl === b.i ? hlPulse : 0} />
             </mesh>
           );
         })}
@@ -410,11 +526,12 @@ export const WorldScene: React.FC<{ p: Props; t: number }> = ({ p, t }) => {
         ))}
         {/* Permukaan darat (tanpa air) */}
         {water <= 0 && (
-          <mesh position={[0, 0.01, ZC]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh position={[0, 0.01, ZC]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[WX, ZL]} />
-            <meshStandardMaterial color={p.world.ground || "#7fbf5a"} roughness={1} />
+            <meshStandardMaterial map={grassTex(p.world.ground || "#7fbf5a")} roughness={1} />
           </mesh>
         )}
+        {decor}
         {placed}
         {/* Air: kotak transparan + permukaan */}
         {water > 0 && (

@@ -1,0 +1,4 @@
+Model 3D di folder ini dibuat oleh Kenney (www.kenney.nl) dan dirilis dengan lisensi Creative Commons Zero (CC0):
+http://creativecommons.org/publicdomain/zero/1.0/ — bebas dipakai untuk keperluan pribadi, edukasi, dan komersial.
+Kit: City Kit (Commercial, Suburban, Industrial), Car Kit, Watercraft Kit, Nature Kit, Road Block Kit, Mini Characters.
+Sumber salinan GLB: github.com/ichthys2k/brett-und-blatt-kenney (lisensi asli per kit ada di License.txt masing-masing folder).

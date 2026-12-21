@@ -7,6 +7,7 @@ import { Props, Shot } from "./types";
 import { WorldScene } from "./world/World";
 import { BarsScene, CompareScene, ListScene, MapScene, NumberScene, ObjectScene, TimelineScene, TitleScene } from "./scenes/Scenes";
 import { FONT, clamp, ease, fontCss } from "./ui";
+import { ModelsGate } from "./world/models";
 
 const XF = 0.4; // lama transisi silang antar adegan (detik)
 
@@ -77,6 +78,7 @@ export const Anim: React.FC<Props> = (p) => {
   return (
     <AbsoluteFill style={{ background: p.theme.bg1, fontFamily: FONT }}>
       <style>{fontCss}</style>
+      <ModelsGate>
       {segs.map((sg, i) => {
         const from = Math.max(0, Math.round((sg.s - (i ? XF : 0)) * p.fps));
         const to = i === segs.length - 1 ? Math.round(p.duration * p.fps) : Math.round(sg.e * p.fps) + 1;
@@ -86,6 +88,7 @@ export const Anim: React.FC<Props> = (p) => {
           </Sequence>
         );
       })}
+      </ModelsGate>
       <Tracker p={p} t={t} />
       {p.brand && (
         <div style={{ position: "absolute", right: W * 0.05, top: p.height * (p.height > p.width ? 0.055 : 0.06), width: W * 0.15, height: W * 0.15, borderRadius: "50%",

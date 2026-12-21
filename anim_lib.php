@@ -7,7 +7,8 @@ const ANIM_DIR = APP_DIR . '/anim';
 const ANIM_SCENES = ['world', 'object', 'number', 'timeline', 'bars', 'list', 'map', 'compare', 'title'];
 const ANIM_FOCUS = ['wide', 'surface', 'under', 'close', 'top'];
 const ANIM_WORLD_KINDS = ['fill', 'pile', 'rods', 'wall', 'city', 'spray', 'bubbles', 'tunnel', 'shaft'];
-const ANIM_OBJ_KINDS = ['building', 'house', 'tree', 'ship', 'boat', 'crane', 'truck', 'car', 'person', 'factory', 'tower', 'drill', 'rock', 'coin', 'phone', 'rocket'];
+const ANIM_OBJ_KINDS = ['building', 'house', 'tree', 'ship', 'boat', 'crane', 'truck', 'car', 'person', 'factory', 'tower', 'drill', 'rock', 'coin', 'phone', 'rocket',
+    'excavator', 'container', 'windmill', 'solar', 'tank', 'chimney', 'watertower', 'cone', 'buoy', 'cargo', 'worker'];
 const ANIM_LAYER_COLORS = ['lumpur' => '#8a7a68', 'lempung' => '#a0805c', 'pasir' => '#c9a46c', 'batu' => '#7d7f86', 'tanah' => '#8b6a4a',
     'kapur' => '#d8d2c2', 'gambut' => '#4f3f30', 'tanah liat merah' => '#a4583e', 'kerikil' => '#9a948a'];
 const ANIM_GROUND = ['rumput' => '#7fbf5a', 'pasir' => '#e3c88f', 'tanah' => '#9b7653', 'beton' => '#b9bec6'];

@@ -4,6 +4,7 @@
 export type ObjKind =
   | "building" | "house" | "tree" | "ship" | "crane" | "truck" | "person" | "factory" | "tower"
   | "drill" | "car" | "coin" | "phone" | "rocket" | "boat" | "rock"
+  | "excavator" | "container" | "windmill" | "solar" | "tank" | "chimney" | "watertower" | "cone" | "buoy" | "cargo" | "worker"
   // khusus dunia diorama
   | "fill" | "rods" | "pile" | "wall" | "city" | "spray" | "bubbles" | "tunnel" | "shaft";
 

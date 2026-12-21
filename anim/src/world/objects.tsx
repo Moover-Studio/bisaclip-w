@@ -2,6 +2,7 @@
 // Semua animasi berasal dari prop `f` (frame) — dilarang useFrame() supaya render tidak berkedip.
 import React from "react";
 import { ObjKind } from "../types";
+import { Model, hasModel } from "./models";
 
 type P = { f: number; seed?: number };
 const M: React.FC<{ c: string; r?: number; m?: number; o?: number; e?: string }> = ({ c, r = 0.75, m = 0, o, e }) => (
@@ -310,6 +311,8 @@ export const Rock: React.FC<P> = ({ seed = 1 }) => (
 
 /** Satu objek berdasarkan jenis (untuk adegan "object" & item dunia). */
 export const Obj: React.FC<P & { kind: ObjKind; night?: boolean }> = ({ kind, f, seed, night }) => {
+  // Model detail (Kenney) kalau ada; crane & bor tetap prosedural (punya animasi sendiri)
+  if (kind !== "crane" && kind !== "drill" && hasModel(kind)) return <Model kind={kind} seed={seed} />;
   switch (kind) {
     case "building": return <Building f={f} seed={seed} night={night} />;
     case "house": return <House f={f} seed={seed} />;
@@ -331,5 +334,6 @@ export const Obj: React.FC<P & { kind: ObjKind; night?: boolean }> = ({ kind, f,
   }
 };
 
-export const SINGLE_KINDS: ObjKind[] = ["building", "house", "tree", "ship", "boat", "crane", "truck", "car", "person", "factory", "tower", "drill", "coin", "phone", "rocket", "rock"];
+export const SINGLE_KINDS: ObjKind[] = ["building", "house", "tree", "ship", "boat", "crane", "truck", "car", "person", "factory", "tower", "drill", "coin", "phone", "rocket", "rock",
+  "excavator", "container", "windmill", "solar", "tank", "chimney", "watertower", "cone", "buoy", "cargo", "worker"];
 export { rnd };
