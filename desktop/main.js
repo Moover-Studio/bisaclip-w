@@ -25,7 +25,7 @@ const MODEL = {
 };
 const SKIP_FLAG = path.join(DATA_DIR, 'storage', 'setup-skip-model');
 
-let server = null, port = 0, win = null, tray = null, quitting = false, setupWin = null;
+let server = null, port = 0, phpPort = 0, front = null, win = null, tray = null, quitting = false, setupWin = null;
 
 // Uji otomatis: BISACLIP_SHOT=<folder> → tiap jendela menyimpan tangkapan layarnya sendiri (setup.png / main.png)
 function testShot(w, name) {
@@ -61,16 +61,16 @@ function phpEnv() {
     BISACLIP_DATA: DATA_DIR,
     BISACLIP_BIN: fs.existsSync(path.join(BIN_DIR, 'php')) ? BIN_DIR : '',   // mode pengembangan tanpa vendor: tool dari Homebrew
     PATH: pathDirs.join(':'),
-    PHP_CLI_SERVER_WORKERS: '8',   // beberapa request sekaligus (polling + unggah + preview video)
+    PHP_CLI_SERVER_WORKERS: '16',  // beberapa request sekaligus (polling + unggah); file video dilayani langsung oleh Node (lihat startFront)
     LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8',
   };
 }
 async function startServer() {
   for (const d of ['storage', 'downloads', 'previews', 'avatars']) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true });
-  port = await freePort();
+  phpPort = await freePort();
   const ini = ['memory_limit=2G', 'max_execution_time=0', 'upload_max_filesize=600M', 'post_max_size=600M',
     'display_errors=0', 'log_errors=1', 'error_log=' + path.join(DATA_DIR, 'storage', 'php-error.log'), 'date.timezone=Asia/Jakarta'];
-  const args = [...ini.flatMap(x => ['-d', x]), '-S', `127.0.0.1:${port}`, '-t', APP_DIR, path.join(APP_DIR, 'desktop', 'router.php')];
+  const args = [...ini.flatMap(x => ['-d', x]), '-S', `127.0.0.1:${phpPort}`, '-t', APP_DIR, path.join(APP_DIR, 'desktop', 'router.php')];
   const log = fs.openSync(path.join(DATA_DIR, 'storage', 'server.log'), 'a');
   killStale();
   // Grup proses sendiri (detached): server PHP + worker-worker anaknya (PHP_CLI_SERVER_WORKERS) dimatikan sekaligus
@@ -85,10 +85,15 @@ async function startServer() {
   });
   // Tunggu server siap (maks 20 detik)
   for (let i = 0; i < 100; i++) {
-    if (await ping()) return;
+    if (await ping()) { await startFront(); return; }
     await new Promise(r => setTimeout(r, 200));
   }
   throw new Error('Server BisaClip tidak merespons.');
+}
+
+async function startFront() {
+  port = await freePort();
+  front = await require('./front').startFront({ appDir: APP_DIR, dataDir: DATA_DIR, phpPort, port });
 }
 // Server dari sesi sebelumnya yang tidak sempat dimatikan (aplikasi crash / dipaksa berhenti)
 const PID_FILE = path.join(DATA_DIR, 'storage', 'server.pid');
@@ -102,6 +107,7 @@ function killStale() {
   } catch {}
 }
 function stopServer() {
+  try { front?.close(); front?.closeAllConnections?.(); } catch {}
   if (!server) return;
   try { process.kill(-server.pid, 'SIGTERM'); } catch { try { server.kill('SIGTERM'); } catch {} }
   try { fs.unlinkSync(PID_FILE); } catch {}
@@ -109,7 +115,7 @@ function stopServer() {
 
 function ping() {
   return new Promise(res => {
-    const rq = http.get({ host: '127.0.0.1', port, path: '/api.php?action=ping', timeout: 1500 }, r => { r.resume(); res(true); });
+    const rq = http.get({ host: '127.0.0.1', port: phpPort, path: '/api.php?action=ping', timeout: 1500 }, r => { r.resume(); res(true); });
     rq.on('error', () => res(false));
     rq.on('timeout', () => { rq.destroy(); res(false); });
   });

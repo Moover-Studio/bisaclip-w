@@ -25,6 +25,7 @@
     },
     "files": [
       "main.js",
+      "front.js",
       "setup.html",
       "setup-preload.js",
       "assets/**"
