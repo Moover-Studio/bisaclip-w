@@ -70,7 +70,7 @@ fi
 if [ ! -x "$BIN/python/bin/python3" ]; then
   say "Python $PY_SERIES (python-build-standalone) + numpy, opencv, fonttools"
   PY_URL="$(curl -fsSL https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest \
-    | grep -oE "https://[^\"]*cpython-${PY_SERIES//./\\.}\.[0-9]+%2B[0-9]+-aarch64-apple-darwin-install_only_stripped\.tar\.gz" | head -1)"
+    | grep -oE "https://[^\"]*cpython-${PY_SERIES//./\\.}\.[0-9]+%2B[0-9]+-aarch64-apple-darwin-install_only_stripped\.tar\.gz" | sed -n 1p)"
   [ -n "$PY_URL" ] || { echo "Python $PY_SERIES tidak ditemukan di rilis terbaru python-build-standalone."; exit 1; }
   fetch "$PY_URL" "$WORK/py.tgz"
   rm -rf "$BIN/python"
