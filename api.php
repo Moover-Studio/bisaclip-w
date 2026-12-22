@@ -3957,6 +3957,28 @@ switch ($action) {
         write_project($project);
         respond(['ok' => true, 'renders' => render_history($item)]);
 
+    case 'item_delete':
+        // Hapus satu clip dari room: file render (terbaru + riwayat), editan, preview editor, dan thumbnail-nya.
+        $in = input();
+        [$project, $key] = project_item_or_fail($in);
+        $item = $project['items'][$key];
+        $jids = array_values(array_unique(array_filter(array_merge([(string) ($item['job_id'] ?? '')], (array) ($item['renders'] ?? [])))));
+        // Clip yang masih terjadwal/dikirim ke Repliz tidak boleh dihapus: file-nya masih dibutuhkan pengirim
+        foreach (repliz_tickets() as $t) {
+            if (in_array((string) ($t['job'] ?? ''), $jids, true) && !in_array($t['status'] ?? '', ['posted', 'error'], true)) {
+                respond(['error' => 'Clip ini masih terjadwal di Repliz. Batalkan jadwalnya dulu sebelum menghapus.'], 409);
+            }
+        }
+        foreach ($jids as $jid) {
+            discard_clip_job($jid, true);
+            @unlink(THUMB_DIR . '/' . basename($jid) . '.jpg');
+        }
+        @unlink(edit_path($project['id'], $item['iid']));
+        @unlink(DATA_DIR . '/' . proxy_rel($project['id'], $item['iid']));
+        array_splice($project['items'], $key, 1);
+        write_project($project);
+        respond(['ok' => true, 'left' => count($project['items'])]);
+
     case 'edit_render_all':
         // Render ulang semua clip proyek dengan resep edit masing-masing. Clip yang sedang dibuka di editor
         // dikirim beserta editan terbarunya (belum tentu sudah disimpan). Clip yang editornya belum siap dilewati.

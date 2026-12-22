@@ -1060,7 +1060,8 @@ function cardHtml(it, i) {
               <a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Download tanpa musik · ${fmtSize(j.size)}">${ic('volume')}</a>`
           : `<a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Download clip · ${fmtSize(j.size)}">${ic('download')}</a>`) + driveBtn(it, j) + '</span>' : ''}
           <span class="ct-b"><button class="btn sm ghost" data-a="copy-title" data-iid="${it.iid}" aria-label="Salin judul" title="Salin judul${capLang === 'en' ? ' (English)' : ''}">${ic('copy')}<span class="lb">Judul</span></button>
-          <button class="btn sm ghost" data-a="caption" data-iid="${it.iid}" aria-label="Salin caption" title="Salin caption + hashtag${capLang === 'en' ? ' (English)' : ''}">${ic('caption')}<span class="lb">Caption</span></button></span></div>
+          <button class="btn sm ghost" data-a="caption" data-iid="${it.iid}" aria-label="Salin caption" title="Salin caption + hashtag${capLang === 'en' ? ' (English)' : ''}">${ic('caption')}<span class="lb">Caption</span></button>
+          <button class="btn sm ghost danger" data-a="del-clip" data-iid="${it.iid}" aria-label="Hapus clip" title="Hapus clip ini">${ic('trash')}<span class="lb">Hapus</span></button></span></div>
         ${j.status === 'done' && !it.uploaded ? `<button class="btn sm done-up" data-a="upload" data-iid="${it.iid}" title="Tandai clip ini sudah diupload hari ini">${ic('check')} Sudah upload</button>` : ''}
       </div>
     </div>
@@ -1123,6 +1124,16 @@ $('app').addEventListener('click', async e => {
       const on = b.dataset.a === 'upload';
       await setUploaded(it, on, todayStr());
       return toast(on ? `Clip #${project.items.indexOf(it) + 1} ditandai sudah diupload hari ini` : 'Dipindah ke Belum diupload');
+    }
+    if (b.dataset.a === 'del-clip') {
+      const n = project.items.indexOf(it) + 1;
+      if (!await bcConfirm({ title: `Hapus clip #${n}?`, danger: true, ok: 'Hapus clip',
+        text: `"${tx(it).title}" dihapus dari room ini, termasuk file video, riwayat render, dan editannya. Tidak bisa dibatalkan.` })) return;
+      b.disabled = true;
+      try { await api('item_delete', { id: ID, iid: it.iid }); }
+      catch (err) { b.disabled = false; throw err; }
+      toast(`Clip #${n} dihapus`);
+      return load();
     }
     if (b.dataset.a === 'retry') {
       b.disabled = true;
