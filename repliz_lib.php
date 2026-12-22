@@ -324,7 +324,7 @@ function repliz_http(string $method, string $path, ?array $body = null, int $tim
  * Statistik banyak postingan sekaligus (paralel, maks. 8 permintaan bersamaan), di-cache 15 menit per postingan
  * (Repliz sendiri hanya memperbarui angkanya tiap 15 menit). $items = [[postId, accountId], …]. Hasil: [postId => data | null].
  */
-function repliz_post_stats(array $items): array
+function repliz_post_stats(array $items, int $ttl = 900): array
 {
     $dir = REPLIZ_DIR . '/stats';
     @mkdir($dir, 0777, true);
@@ -337,7 +337,7 @@ function repliz_post_stats(array $items): array
             continue;
         }
         $c = json_decode((string) @file_get_contents("$dir/$post.json"), true);
-        if (is_array($c) && ($c['at'] ?? 0) >= time() - 900) {
+        if (is_array($c) && ($c['at'] ?? 0) >= time() - $ttl) {
             $out[$post] = $c['data'] + ['_at' => $c['at']];
         } else {
             $todo[$post] = [$acc, $c];
@@ -433,6 +433,77 @@ function repliz_account_media(string $acc): array
         repliz_write_json($f, ['at' => time(), 'map' => $map]);
     }
     return $map ?: (array) ($c['map'] ?? []);
+}
+
+/**
+ * Akumulasi ALL-TIME satu akun media sosial: SEMUA video di akun itu (bukan hanya yang diunggah lewat Repliz), dibaca lewat
+ * Get Content (semua halaman) + statistik tiap video, ditambah data akun (followers, jumlah video, total views YouTube).
+ * Di-cache 6 jam per akun ($fresh = baca ulang). Hasil: ['followers', 'videos', 'posts', 'views', 'likes', 'comments', 'shares', 'saves', 'at'].
+ */
+function repliz_account_alltime(string $acc, bool $fresh = false): array
+{
+    $acc = preg_replace('/[^a-f0-9]/', '', $acc);
+    $f = REPLIZ_DIR . "/alltime_$acc.json";
+    $c = json_decode((string) @file_get_contents($f), true);
+    if (!$fresh && is_array($c) && ($c['at'] ?? 0) >= time() - 6 * 3600) {
+        return $c;
+    }
+    $prevKid = repliz_use(repliz_account_kid($acc) ?? $GLOBALS['REPLIZ_KID'] ?? null);
+    try {
+        // Data akun: followers / subscriber, jumlah video, total views channel (YouTube), total like (TikTok)
+        [$code, $a] = repliz_http('GET', '/public/account/' . $acc . '/statistic', null, 30);
+        $a = $code === 200 && is_array($a) ? $a : [];
+        // Semua video di akun (maks. 60 halaman)
+        $ids = [];
+        $next = '';
+        for ($page = 0; $page < 60; $page++) {
+            [$code, $d] = repliz_http('GET', '/public/content?accountId=' . $acc . ($next !== '' ? '&nextToken=' . rawurlencode($next) : ''), null, 30);
+            if ($code !== 200) {
+                break;
+            }
+            foreach ((array) ($d['docs'] ?? []) as $it) {
+                if (($id = (string) ($it['id'] ?? '')) !== '') {
+                    $ids[$id] = true;
+                }
+            }
+            $next = (string) ($d['nextToken'] ?? '');
+            if ($next === '') {
+                break;
+            }
+        }
+    } finally {
+        repliz_use($prevKid);
+    }
+    // Statistik tiap video (cache per video 6 jam; angka lama dipakai kalau Repliz gagal)
+    $sum = ['views' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'saves' => 0];
+    $got = 0;
+    $stats = repliz_post_stats(array_map(fn($id) => [$id, $acc], array_keys($ids)), $fresh ? 900 : 6 * 3600);
+    foreach ($stats as $s) {
+        if (!is_array($s)) {
+            continue;
+        }
+        $got++;
+        $y = (array) ($s['insight'] ?? []);
+        $sum['views'] += (int) ($s['views'] ?? $y['views'] ?? 0);
+        $sum['likes'] += max(0, (int) ($s['like'] ?? $s['likes'] ?? 0));
+        $sum['comments'] += (int) ($s['comment'] ?? $s['comments'] ?? 0);
+        $sum['shares'] += (int) ($s['share'] ?? $y['shares'] ?? 0);
+        $sum['saves'] += (int) ($s['favourite'] ?? $s['saved'] ?? 0);
+    }
+    $out = $sum + [
+        'followers' => (int) ($a['subscribersCount'] ?? $a['followersCount'] ?? 0),
+        'videos' => max((int) ($a['videosCount'] ?? 0), count($ids)),
+        'posts' => count($ids), 'counted' => $got, 'at' => time(),
+    ];
+    // Angka akun dari platform lebih lengkap (termasuk video lama / panjang yang tidak terbaca per video)
+    $out['views'] = max($out['views'], (int) ($a['viewsCount'] ?? 0));
+    $out['likes'] = max($out['likes'], (int) ($a['totalLikes'] ?? 0));
+    if ($a || $ids) {
+        repliz_write_json($f, $out);
+    } elseif (is_array($c)) {
+        return $c + ['stale' => true];
+    }
+    return $out;
 }
 
 /** Pesan error Repliz yang mudah dipahami. */

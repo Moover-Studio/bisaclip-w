@@ -4609,6 +4609,19 @@ switch ($action) {
             respond(['error' => $e->getMessage()], 502);
         }
 
+    case 'archive_alltime':
+        // Akumulasi all-time satu akun (semua video di akun itu, bukan hanya yang diunggah lewat Repliz); dipanggil per akun oleh Arsip
+        $in = input();
+        $acc = preg_replace('/[^a-f0-9]/', '', (string) ($in['acc'] ?? ''));
+        if ($acc === '') {
+            respond(['error' => 'Akun tidak valid.'], 400);
+        }
+        try {
+            respond(['acc' => $acc] + repliz_account_alltime($acc, !empty($in['fresh'])));
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
+
     case 'archive_media':
         // Thumbnail & link asli postingan untuk akun-akun yang sedang tampil di Arsip
         $out = [];

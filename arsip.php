@@ -142,6 +142,20 @@ ensure_dirs();
   .vd .cc h4 { margin: 0 0 6px; font-size: 12px; color: var(--text-2); }
   .vd .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .vd .upd { margin-top: 10px; font-size: 11px; color: var(--muted); }
+  /* Total semua akun (all-time) */
+  .at { margin-bottom: 16px; }
+  .at .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 0; }
+  .at .kpi { background: var(--surface-2); }
+  .at-d { margin-top: 12px; }
+  .at-d summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+  .at-d summary:hover { color: var(--text); }
+  .at-d .tbl-wrap { margin-top: 10px; }
+  .at-d table.vt { min-width: 720px; }
+  .vt .acc-c { display: flex; align-items: center; gap: 8px; min-width: 220px; }
+  .vt .acc-c .pfi { width: 13px; height: 13px; flex: none; }
+  .vt .acc-c b { color: var(--text); font-size: 12.5px; }
+  .vt .acc-c small { color: var(--muted); font-size: 11px; }
+  @media (max-width: 1100px) { .at .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid-a, .grid-b { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi b { font-size: 21px; } .tb { position: static; }
     .vd .np-card { grid-template-columns: 1fr; } .vd .vth { max-width: 200px; margin: 0 auto; } .vd .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -158,6 +172,12 @@ ensure_dirs();
     <div><h1>Arsip &amp; Performa</h1><p>Semua video yang diunggah lewat akun Repliz: dari BisaClip di laptop ini, anggota tim, maupun dasbor Repliz.</p></div>
     <div class="upd"><span id="upd"></span><button class="btn sm" id="refresh" type="button"><?= icon('refresh') ?> Perbarui</button></div>
   </div>
+
+  <section class="pn at" id="at">
+    <div class="pn-h"><div><h2>Total semua akun · all-time</h2><small id="at-sub">Memuat…</small></div><div class="segc" id="at-pf"></div></div>
+    <div class="kpis" id="at-k"></div>
+    <details class="at-d" id="at-d"><summary>Rincian per akun</summary><div class="tbl-wrap"><table class="vt" id="at-t"></table></div></details>
+  </section>
 
   <div class="tb" id="tb">
     <select class="input acc" id="f-acc" aria-label="Akun"></select>
@@ -468,11 +488,60 @@ async function load(refresh) {
     const r = await api('archive', null, refresh ? '&fresh=1' : '');
     AR.items = r.items; AR.accounts = r.accounts; AR.loadedAt = Date.now();
     if (refresh) AR.stats = Object.fromEntries(Object.entries(AR.stats).filter(([, v]) => v && Date.now() / 1000 - v._at < 900));
-    paintToolbar(); paint();
+    paintToolbar(); paint(); loadAlltime(false);
   } catch (e) { $('vlist').innerHTML = `<div class="nil">${esc(e.message)}</div>`; }
   AR.loading = false;
 }
-$('refresh').onclick = () => load(true);
+$('refresh').onclick = () => { load(true); loadAlltime(true); };
+
+/* ---------- Total semua akun (all-time) ----------
+   Semua video di tiap akun yang terhubung ke Repliz (bukan hanya yang diunggah lewat Repliz / BisaClip), dijumlahkan per akun di server
+   (archive_alltime, cache 6 jam). Dimuat per akun, 3 sekaligus. */
+const AT = { data: {}, busy: false, pf: 'all', err: 0 };
+async function loadAlltime(fresh) {
+  if (AT.busy || !AR.accounts.length) return;
+  AT.busy = true; AT.err = 0;
+  if (fresh) AT.data = {};
+  const queue = AR.accounts.map(a => a.id).filter(id => !AT.data[id]);
+  const worker = async () => {
+    while (queue.length) {
+      const id = queue.shift();
+      try { AT.data[id] = await api('archive_alltime', { acc: id, fresh: !!fresh }); } catch { AT.err++; }
+      paintAT();
+    }
+  };
+  try { await Promise.all([worker(), worker(), worker()]); } finally { AT.busy = false; paintAT(); }
+}
+function paintAT() {
+  const accs = AR.accounts.filter(a => AT.pf === 'all' || a.type === AT.pf);
+  const rows = accs.map(a => ({ a, d: AT.data[a.id] })).filter(r => r.d);
+  const sum = k => rows.reduce((t, r) => t + (r.d[k] || 0), 0);
+  const done = AR.accounts.filter(a => AT.data[a.id]).length;
+  $('at-pf').innerHTML = ['all', ...Object.keys(PFN).filter(t => AR.accounts.some(a => a.type === t))]
+    .map(t => `<button type="button" data-pf="${t}" class="${AT.pf === t ? 'on' : ''}">${t === 'all' ? 'Semua' : pfIcon(t) + PFN[t]}</button>`).join('');
+  const views = sum('views'), eng = sum('likes') + sum('comments') + sum('shares') + sum('saves');
+  $('at-k').innerHTML = [
+    ['Total views', num(views), `${rows.length} akun`],
+    ['Like', num(sum('likes')), `ER ${pct(views ? eng / views : null)}`],
+    ['Komentar', num(sum('comments')), ''],
+    ['Share', num(sum('shares')), sum('saves') ? `${num(sum('saves'))} simpan` : ''],
+    ['Followers', num(sum('followers')), 'subscriber + followers'],
+    ['Video', nf.format(sum('videos')), 'semua video di akun'],
+  ].map(([k, v, x]) => `<div class="kpi"><small>${k}</small><b>${rows.length ? v : '–'}</b><span>${x || '&nbsp;'}</span></div>`).join('');
+  const last = Math.max(0, ...Object.values(AT.data).map(d => d.at || 0));
+  $('at-sub').textContent = (done < AR.accounts.length && AT.busy ? `Memuat ${done}/${AR.accounts.length} akun… ` : '')
+    + 'Semua video di tiap akun Repliz, termasuk yang tidak diunggah lewat Repliz'
+    + (last ? ` · data ${new Date(last * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}, diperbarui tiap 6 jam` : '')
+    + (AT.err ? ` · ${AT.err} akun gagal dimuat` : '');
+  rows.sort((x, y) => (y.d.views || 0) - (x.d.views || 0));
+  $('at-t').innerHTML = `<thead><tr><th class="nos">Akun</th><th class="nos">Followers</th><th class="nos">Video</th><th class="nos">Views</th><th class="nos">Like</th><th class="nos">Komentar</th><th class="nos">Share</th></tr></thead><tbody>`
+    + rows.map(({ a, d }) => `<tr data-acc="${esc(a.id)}"><td><span class="acc-c"><span class="av" ${a.picture ? `style="background-image:url('${esc(a.picture)}')"` : ''}></span>${pfIcon(a.type)}<span><b>${esc(a.name || a.username)}</b>${a.username && !/\s/.test(a.username) ? `<br><small>@${esc(a.username.replace(/^@/, ''))}</small>` : ''}</span></span></td>
+      <td>${num(d.followers)}</td><td>${nf.format(d.videos || 0)}</td><td class="strong">${num(d.views)}</td><td>${num(d.likes)}</td><td>${num(d.comments)}</td><td>${num(d.shares)}</td></tr>`).join('')
+    + '</tbody>';
+}
+$('at-pf').onclick = e => { const b = e.target.closest('[data-pf]'); if (b) { AT.pf = b.dataset.pf; paintAT(); } };
+$('at-t').onclick = e => { const r = e.target.closest('[data-acc]'); if (!r) return;
+  if ([...$('f-acc').options].some(o => o.value === r.dataset.acc)) { AR.f.acc = r.dataset.acc; changed(); $('tb').scrollIntoView({ behavior: 'smooth' }); } };
 
 /* ---------- Detail video ---------- */
 function lineChart(pts, fmtY) {
