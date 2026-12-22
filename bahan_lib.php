@@ -799,14 +799,19 @@ function bh_fill_subs(array $cids, array &$st): array
     $cmds = [];
     foreach (array_unique($cids) as $cid) {
         if (preg_match('/^UC[A-Za-z0-9_-]{22}$/', $cid) && (($st['subs'][$cid][1] ?? 0) < time() - BH_SUBS_TTL)) {
-            $cmds[$cid] = ytdlp_cmd() . ' --flat-playlist -J --no-warnings --socket-timeout 15 --playlist-end 1 -- '
-                . sh_arg("https://www.youtube.com/channel/$cid/videos");
+            // Halaman channel (--flat-playlist) tidak lagi membawa jumlah subscriber (selalu kosong sejak akhir 2026):
+            // dibaca dari halaman video terbaru channel itu, yang masih menyertakan channel_follower_count
+            $cmds[$cid] = ytdlp_cmd() . ' --playlist-items 1 --skip-download --no-warnings --socket-timeout 15 --print '
+                . sh_arg('%(channel_follower_count)s') . ' -- ' . sh_arg("https://www.youtube.com/channel/$cid/videos");
         }
     }
-    foreach ($cmds ? bh_parallel(array_slice($cmds, 0, 40, true), 40) : [] as $cid => $raw) {
-        $n = json_decode($raw, true)['channel_follower_count'] ?? null;
-        if (is_numeric($n)) {
-            $st['subs'][$cid] = [(int) $n, time()];
+    foreach (array_chunk(array_slice($cmds, 0, 60, true), 12, true) as $chunk) {
+        foreach (bh_parallel($chunk, 45) as $cid => $raw) {
+            $lines = preg_split('/\R/', trim((string) $raw));
+            $n = trim((string) end($lines));   // baris terakhir (sebelumnya bisa ada pesan yt-dlp)
+            if (ctype_digit($n)) {
+                $st['subs'][$cid] = [(int) $n, time()];
+            }
         }
     }
     $out = [];
@@ -903,7 +908,7 @@ function bh_search(string $pid, bool $moreChannels = false): array
     foreach ($chs as &$c) {
         if (!empty($c['cid']) && empty($c['ref'])) {
             $c['subs'] = $subs[$c['cid']] ?? -1;
-            if ($minSubs && $c['subs'] >= 0 && $c['subs'] < $minSubs) {
+            if ($minSubs && $c['subs'] < $minSubs) {   // tidak terbaca (-1) juga tidak dipantau
                 $c['bad'] = true;
                 $c['small'] = true;
             } elseif (!empty($c['small'])) {
@@ -912,7 +917,7 @@ function bh_search(string $pid, bool $moreChannels = false): array
         }
     }
     unset($c);
-    $planSrc = array_filter($planSrc, fn($k) => isset($refIds[$k]) || !($minSubs && ($subs[$k] ?? -1) >= 0 && $subs[$k] < $minSubs), ARRAY_FILTER_USE_KEY);
+    $planSrc = array_filter($planSrc, fn($k) => isset($refIds[$k]) || !($minSubs && ($subs[$k] ?? -1) < $minSubs), ARRAY_FILTER_USE_KEY);
     $verdict = bh_clipper($p) ? [] : bh_check_sources($planSrc, $st, $refIds);
     foreach ($chs as &$c) {
         if (!empty($c['cid']) && ($verdict[$c['cid']] ?? 'ok') === 're') {
@@ -979,6 +984,7 @@ function bh_search(string $pid, bool $moreChannels = false): array
     $minTs = $p['max_age'] ? time() - $p['max_age'] * 86400 : 0;
     $cands = [];
     $perCh = [];
+    $inRes = array_flip(array_column($st['results'], 'id'));
     foreach ($raw as $k => $out) {
         $d = json_decode($out, true);
         $isCh = $k[0] === 'c';
@@ -997,7 +1003,9 @@ function bh_search(string $pid, bool $moreChannels = false): array
                     $it['coretag'] = (bool) preg_match('/core|mentality/u', $tg);
                 }
             }
-            if (!$it || isset($cands[$it['id']]) || isset($st['seen'][$it['id']]) || isset($st['hidden'][$it['id']]) || isset($clipped[$it['id']])
+            // Video channel referensi yang dulu sempat ditolak AI (tercatat "seen") boleh dinilai lagi, selama belum ada di daftar
+            $seen = isset($st['seen'][$it['id'] ?? '']) && !($it && isset($refIds[$it['channel_id']]) && !isset($inRes[$it['id']]));
+            if (!$it || isset($cands[$it['id']]) || $seen || isset($st['hidden'][$it['id']]) || isset($clipped[$it['id']])
                 || ($it['channel_id'] !== '' && in_array($it['channel_id'], $blockedIds, true)) || ($minTs && $it['ts'] && $it['ts'] < $minTs)
                 || !bh_format_ok($it, $fmt, $minDur, true)) {
                 continue;
@@ -1041,7 +1049,7 @@ function bh_search(string $pid, bool $moreChannels = false): array
     foreach ($cands as $id => $c) {
         $n = $subs[$c['channel_id']] ?? -1;
         $cands[$id]['subs'] = $n;
-        if ($minSubs && !isset($refIds[$c['channel_id']]) && $n >= 0 && $n < $minSubs) {
+        if ($minSubs && !isset($refIds[$c['channel_id']]) && $n < $minSubs) {   // tidak terbaca (-1) juga dibuang
             $st['seen'][$id] = time();
             unset($cands[$id]);
             $small++;
@@ -1087,6 +1095,8 @@ function bh_search(string $pid, bool $moreChannels = false): array
             $dropped++;
         }
     }
+    // Video dari channel referensi pilihan user didahulukan (tidak ikut terpotong batas 70 kandidat)
+    uasort($cands, fn($a, $b) => isset($refIds[$b['channel_id']]) <=> isset($refIds[$a['channel_id']]));
     $cands = array_values($cands);
     $new = [];
     if ($cands) {
@@ -1135,9 +1145,16 @@ function bh_search(string $pid, bool $moreChannels = false): array
                 $new[$c['id']] = $c + ['score' => min(10, (int) $x['score']), 'why' => mb_substr(trim((string) $x['why']), 0, 140), 'at' => time()];
             }
         }
+        // Video baru dari channel referensi user selalu masuk, walau nilai AI-nya rendah (judulnya sering tidak menjelaskan isi,
+        // mis. "Apa Kabar Joshua?"). Kalau tidak, video itu ditandai "sudah dilihat" dan tidak pernah muncul.
+        foreach ($cands as $c) {
+            if (isset($refIds[$c['channel_id']]) && !isset($new[$c['id']])) {
+                $new[$c['id']] = $c + ['score' => 6, 'why' => 'Video baru dari channel referensi kamu.', 'at' => time()];
+            }
+        }
         bh_fill_meta($new, $st);   // bahan terpilih yang belum punya channel / durasi (mis. dari pencarian Shorts) dilengkapi
         usort($new, fn($a, $b) => $b['score'] <=> $a['score'] ?: $b['views'] <=> $a['views']);
-        $new = array_slice($new, 0, 24);
+        $new = array_slice($new, 0, 24 + count(array_filter($new, fn($x) => isset($refIds[$x['channel_id']]))));
         bh_fill_dates($new);
         // Tanggal baru ketahuan setelah dilengkapi: yang ternyata lebih tua dari batas umur profil dibuang
         $new = array_values(array_filter($new, fn($x) => !$minTs || !$x['ts'] || $x['ts'] >= $minTs));
@@ -1190,7 +1207,7 @@ function bh_view(string $pid): array
     foreach ($st['results'] as $r) {
         if (!isset($st['hidden'][$r['id']]) && !in_array($r['channel_id'], array_keys($st['blocked']), true) && (!$minTs || !$r['ts'] || $r['ts'] >= $minTs)
             && ($clip || ($st['src'][$r['channel_id']] ?? 'ok') !== 're') && !($minViews && $r['views'] && $r['views'] < $minViews) && bh_kind_ok($r, $kind)
-            && !($minSubs && !isset($refIds[$r['channel_id']]) && ($st['subs'][$r['channel_id']][0] ?? -1) >= 0 && $st['subs'][$r['channel_id']][0] < $minSubs)) {
+            && !($minSubs && !isset($refIds[$r['channel_id']]) && ($st['subs'][$r['channel_id']][0] ?? -1) < $minSubs)) {
             $res[] = ['subs' => $st['subs'][$r['channel_id']][0] ?? -1] + $r + ['clipped' => isset($clipped[$r['id']])];
         }
     }
