@@ -332,12 +332,16 @@ function filtered() {
 
 /* ---------- Toolbar ---------- */
 function paintToolbar() {
-  const all = AR.items || [], cnt = {};
-  $('cnt-rp').textContent = all.filter(x => x.status === 'posted').length || '';
-  all.forEach(it => { cnt[it.acc] = (cnt[it.acc] || 0) + 1; });
-  const accs = AR.accounts.filter(a => cnt[a.id]).sort((a, b) => (a.type + a.name).localeCompare(b.type + b.name));
-  $('f-acc').innerHTML = `<option value="all">Semua akun (${all.length})</option><option value="mine">Diunggah lewat BisaClip (${all.filter(x => x.mine).length})</option>`
-    + Object.keys(PFN).map(t => { const g = accs.filter(a => a.type === t); return g.length ? `<optgroup label="${PFN[t]}">${g.map(a => `<option value="${a.id}">${esc(a.name)}${a.username ? ' · @' + esc(a.username.replace(/^@/, '')) : ''} (${cnt[a.id]})</option>`).join('')}</optgroup>` : ''; }).join('');
+  const items = AR.items || [], cnt = {};
+  $('cnt-rp').textContent = items.filter(x => x.status === 'posted').length || '';
+  // Angka di pilihan akun = jumlah video sesuai filter status (Tayang / Gagal / Semua status), sama dengan angka di tab
+  const all = items.filter(x => AR.f.st === 'all' || x.status === AR.f.st);
+  items.forEach(it => { cnt[it.acc] = cnt[it.acc] || 0; });
+  all.forEach(it => { cnt[it.acc]++; });
+  const stN = { posted: 'tayang', error: 'gagal', all: 'video' }[AR.f.st] || 'video';
+  const accs = AR.accounts.filter(a => a.id in cnt).sort((a, b) => (a.type + a.name).localeCompare(b.type + b.name));
+  $('f-acc').innerHTML = `<option value="all">Semua akun · ${nf.format(all.length)} ${stN}</option><option value="mine">Diunggah lewat BisaClip · ${nf.format(all.filter(x => x.mine).length)} ${stN}</option>`
+    + Object.keys(PFN).map(t => { const g = accs.filter(a => a.type === t); return g.length ? `<optgroup label="${PFN[t]}">${g.map(a => `<option value="${a.id}">${esc(a.name)}${a.username && !/\s/.test(a.username) ? ' · @' + esc(a.username.replace(/^@/, '')) : ''} · ${nf.format(cnt[a.id])}</option>`).join('')}</optgroup>` : ''; }).join('');
   if (![...$('f-acc').options].some(o => o.value === AR.f.acc)) AR.f.acc = 'all';
   $('f-acc').value = AR.f.acc;
   $('f-pf').innerHTML = ['all', ...Object.keys(PFN).filter(t => all.some(x => x.type === t))]
