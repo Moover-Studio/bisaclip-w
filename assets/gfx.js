@@ -86,6 +86,25 @@ const GFX = {
     text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FFF701', c2: '#2E2E2E', c3: '#2E2E2E', cn: ['Kotak', 'Teks', 'Tag'], hi: '#E3262E',
     sb: { fs: 52, lh: 62, top: 93, gap: 34, sf: 20, bot: 31, pad: 24, r: 49, w: 500,
       ctag: { up: 44, h: 97, f: 104, px: 11, ty: 84, r: [0, 0, 13, 0], font: '"Clip Bebas Neue", "Clip Oswald", sans-serif', tc: '#FFFFFF' } } },
+  // beatverse: kotak oranye bulat; tanda "b" (cakram oranye menyembul + cincin, titik & tangkai gelap) + nama akun putih (S.mark & S.lab).
+  // Warna tanda mengikuti kunci warna template: 'c1' kotak, 'c2' teks, 'c3' nama akun
+  bk_beatverse: { cat: 'Kotak sumber', brand: 'cd5099e7', name: 'Kotak lencana', label: 'beatverse', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FF5505', c2: '#202020', c3: '#FFFFFF', cn: ['Kotak', 'Teks', 'Nama akun'], hi: '#FFFFFF',
+    sb: { fs: 51, lh: 62, top: 114, gap: 41, sf: 20, bot: 52, pad: 31, r: 49, w: 700, ox: 5, oy: 44,
+      // cakram oranye, cincin gelap, lubang oranye, celah tangkai oranye (kiri atas), titik gelap
+      mark: [{ k: 'circle', x: 63, y: 25, r: 68, fill: 'c1' }, { k: 'circle', x: 64, y: 26, r: 52, fill: 'c2' }, { k: 'circle', x: 64, y: 26, r: 35, fill: 'c1' },
+        { k: 'box', x: 28, y: -27, w: 19, h: 53, r: 0, fill: 'c1' }, { k: 'circle', x: 64, y: 26, r: 17, fill: 'c2' }],
+      lab: { x: 101, y: 36, f: 28, w1: 700, w2: 700, col: 'c3' } } },
+  // Daily Spill: kotak putih selebar desain; tanda "D" tiga bilah miring (dari desain) + nama akun dua baris (kata pertama tebal)
+  bk_dailyspill: { cat: 'Kotak sumber', brand: '84945b09', name: 'Kotak putih', label: 'Daily Spill', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FFFFFF', c2: '#343434', cn: ['Kotak', 'Teks'], hi: '#E3262E',
+    sb: { fs: 56, lh: 68, top: 125, gap: 65, sf: 20, bot: 25, pad: 28, mark: [{ k: 'poly', pts: [[44.7,33.5],[45.1,34.0],[85.7,33.9],[82.2,28.6],[76.9,24.3],[70.8,21.7],[62.8,20.8],[50.6,21.1]], fill: 'c2' }, { k: 'poly', pts: [[50.8,51.1],[51.1,52.2],[87.8,52.1],[89.0,47.8],[88.8,40.6],[87.6,38.6],[57.1,38.6]], fill: 'c2' }, { k: 'poly', pts: [[27.6,69.7],[70.1,69.7],[75.0,68.1],[79.2,65.6],[82.9,61.9],[85.7,57.4],[33.9,57.2]], fill: 'c2' }],
+      lab: { x: 94, y: 40, f: 23, w1: 700, w2: 400, nl: 21, col: 'c2' } } },
+  // popgroove: kotak selebar desain bergradasi tegak koral→peach→krem (S.stops, selama warna kotak bawaan), wordmark + tagline (S.sub)
+  bk_popgroove: { cat: 'Kotak sumber', brand: '80316630', name: 'Kotak gradasi', label: 'popgroove', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FD7C5C', c2: '#111111', cn: ['Kotak', 'Teks'], hi: '#FFFFFF',
+    sb: { fs: 56, lh: 68, top: 117, gap: 98, sf: 20, bot: 21, pad: 56, w: 700, stops: ['#FD7C5C', '#FDAC77', '#F5F8DD'],
+      lab: { x: 56, y: 52, f: 32, w1: 800, w2: 800, col: 'c2' }, sub: { t: 'Talk About Music & Stuff.', x: 73, y: 72, f: 12, w: 500 } } },
   // Hidup Bercerita: label akun bertingkat (kata pertama di atas, sisanya di bawah) di kotak hitam menempel di atas kotak ungu,
   // lipatan segitiga hitam di pojok kiri atas kotak, ekor balon di kanan bawah. Baris sumber = isian src. c3 latar label & lipatan
   bk_hidupbercerita: { cat: 'Kotak sumber', brand: '5674a74a', name: 'Kotak cerita', label: 'HIDUP BERCERITA', labelName: 'Label akun', src: 'Source:',
@@ -311,11 +330,11 @@ async function gfxCanvas(p, scale = 2) {
   } else if (GFX[T]?.sb) {
     // Kotak sumber: judul rata kiri (bawaan Poppins 600), baris sumber Poppins 600 kecil di bawah judul
     // Bintang (S.star) menyembul di kiri atas kotak: kotak bergeser ox ke kanan & oy ke bawah (semua ops cabang ini digeser di akhir)
-    const S = GFX[T].sb, ox = S.star ? S.star.ox : 0, acc = S.acc && p.c3 ? S.acc : 0, BW = W - acc - ox, op0 = ops.length;
+    const S = GFX[T].sb, ox = S.star ? S.star.ox : S.ox || 0, acc = S.acc && p.c3 ? S.acc : 0, BW = W - acc - ox, op0 = ops.length;
     // Label akun bertingkat (S.tag) di atas kotak: kotak mulai di oy. Template dengan isian src: label = nama akun,
     // baris sumber = src; tanpa isian src, label = baris sumber
     const src = GFX[T].src !== undefined ? String(p.src ?? GFX[T].src) : label;
-    let oy = S.star ? S.star.oy : S.ptag && label.trim() ? S.ptag.up : S.ctag && label.trim() ? S.ctag.up * k : 0;
+    let oy = S.star ? S.star.oy : S.oy ? S.oy : S.ptag && label.trim() ? S.ptag.up : S.ctag && label.trim() ? S.ctag.up * k : 0;
     if (S.tag && label.trim()) {
       const tf = `800 ${S.tag.f * k}px "ClipW Inter", "Clip Inter", "Clip Montserrat", sans-serif`, rh = S.tag.h * k, px = S.tag.px * k;
       const [w1, ...rest] = label.trim().split(/\s+/), rows = rest.length ? [w1, rest.join(' ')] : [w1];
@@ -332,7 +351,7 @@ async function gfxCanvas(p, scale = 2) {
     const sf = `${S.sw || 600} ${S.sf * k}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`, sy = last + S.gap + S.sf * k;
     const bh = src ? sy + S.bot : last + S.gap;
     if (acc) ops.push({ k: 'box', x: 0, y: oy, w: W, h: bh + acc, r: 0, fill: p.c3 });
-    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c1 });
+    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c1, stops: S.stops && p.c1 === GFX[T].c1 ? S.stops : null });
     if (S.fold && oy) ops.push({ k: 'poly', pts: [[0, oy - 1], [S.fold[0], oy - 1], [0, oy + S.fold[1]]], fill: p.c3 });
     if (S.tail) ops.push({ k: 'poly', pts: [[S.tail.x - S.tail.w / 2, oy + bh - 1], [S.tail.x + S.tail.w / 2, oy + bh - 1], [S.tail.x, oy + bh + S.tail.h]], fill: p.c1 });
     lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: oy + b0 + i * lh, words: l, font: hf, fill: p.c2, hi: p.hc || GFX[T].hi }));
@@ -341,13 +360,19 @@ async function gfxCanvas(p, scale = 2) {
       // Bintang baling-baling 6 bilah (titik relatif pojok kiri atas kotak, dari desain), lalu nama akun:
       // kata pertama tipis, sisanya tebal, di tepi atas kotak
       ops.push({ k: 'poly', pts: S.star.pts.map(([x, y]) => [x, oy + y]), fill: p.c3 });
-      if (label.trim()) {
-        const [w1, ...rest] = label.trim().split(/\s+/), f1 = `400 ${S.lab.f * k}px "ClipW Poppins", "Clip Poppins", sans-serif`;
-        const f2 = `700 ${S.lab.f * k}px "ClipW Poppins", "Clip Poppins", sans-serif`;
-        meas.font = f1; const x2 = S.lab.x + meas.measureText(w1 + ' ').width;
-        ops.push({ k: 'text', x: S.lab.x, y: oy + S.lab.y, t: w1, font: f1, fill: p.c2 });
-        if (rest.length) ops.push({ k: 'text', x: x2, y: oy + S.lab.y, t: rest.join(' '), font: f2, fill: p.c2 });
-      }
+    }
+    // Tanda brand dari bentuk dasar (S.mark: circle / box / poly, relatif pojok kiri atas kotak); fill = kunci warna ('c1'…) atau hex
+    const colOf = v => /^c\d$/.test(v) ? p[v] : v;
+    for (const m of S.mark || []) ops.push({ ...m, fill: colOf(m.fill), y: m.y != null ? oy + m.y : undefined, pts: m.pts && m.pts.map(([x, y]) => [x, oy + y]) });
+    if (S.lab && label.trim()) {
+      // Nama akun di tepi atas kotak: kata pertama ketebalan w1, sisanya w2 — sebaris, atau di baris berikut (nl = jarak baris)
+      const L = S.lab, fam = '"ClipW Poppins", "Clip Poppins", sans-serif', fill = colOf(L.col || 'c2');
+      const [w1, ...rest] = label.trim().split(/\s+/), f1 = `${L.w1 ?? 400} ${L.f * k}px ${fam}`, f2 = `${L.w2 ?? 700} ${L.f * k}px ${fam}`;
+      meas.font = f1;
+      const x2 = L.nl ? L.x : L.x + meas.measureText(w1 + ' ').width, y2 = oy + L.y + (L.nl ? L.nl * k : 0);
+      ops.push({ k: 'text', x: L.x, y: oy + L.y, t: w1, font: f1, fill });
+      if (rest.length) ops.push({ k: 'text', x: x2, y: y2, t: rest.join(' '), font: f2, fill });
+      if (S.sub) ops.push({ k: 'text', x: S.sub.x, y: oy + S.sub.y, t: S.sub.t, font: `${S.sub.w} ${S.sub.f * k}px ${fam}`, fill });
     }
     if (S.ptag && label.trim()) {
       // Tag jajaran genjang (sisi kiri & kanan miring sl) berisi nama akun, menumpuk di tepi atas kotak
@@ -398,7 +423,8 @@ async function gfxCanvas(p, scale = 2) {
     if (o.k === 'box') {
       if (o.shadow) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 16; g.shadowOffsetY = 5; }
       g.globalAlpha = o.alpha ?? 1;
-      if (o.grad2) { const gr = g.createLinearGradient(o.x, o.y, o.x + o.w, o.y + o.h); gr.addColorStop(0, o.fill); gr.addColorStop(1, o.grad2); g.fillStyle = gr; }
+      if (o.stops) { const gr = g.createLinearGradient(0, o.y, 0, o.y + o.h); o.stops.forEach((c, i) => gr.addColorStop(i / (o.stops.length - 1), c)); g.fillStyle = gr; }
+      else if (o.grad2) { const gr = g.createLinearGradient(o.x, o.y, o.x + o.w, o.y + o.h); gr.addColorStop(0, o.fill); gr.addColorStop(1, o.grad2); g.fillStyle = gr; }
       else if (o.grad) { const gr = g.createLinearGradient(0, o.y, 0, o.y + o.h); gr.addColorStop(0, shade(o.fill, .06)); gr.addColorStop(1, shade(o.fill, -.12)); g.fillStyle = gr; }
       else g.fillStyle = o.fill;
       g.beginPath(); g.roundRect(o.x, o.y, o.w, o.h, o.r); g.fill();
