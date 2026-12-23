@@ -73,7 +73,8 @@ function brandkit_publish(array $kit): void
     $used = [];
     foreach ($kit['items'] as $it) {
         $f = (string) ($it['file'] ?? '');
-        if (!preg_match('/^[a-f0-9]{40}\.(png|jpg|webp)$/', $f) || !is_file(OVERLAY_DIR . "/$f")) {
+        // Item terhapus cukup dikirim tanda hapusnya, gambarnya tidak ikut
+        if (!empty($it['deleted']) || !preg_match('/^[a-f0-9]{40}\.(png|jpg|webp)$/', $f) || !is_file(OVERLAY_DIR . "/$f")) {
             continue;
         }
         $used[$f] = true;
