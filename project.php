@@ -2007,8 +2007,8 @@ function renderProps() {
     const animSec = (ph, title) => `<div class="lbl">${title}</div><div class="anims">${ANIMS.map(([k, n]) => `<button class="${a[ph] === k ? 'on' : ''}" data-anim="${ph}" data-v="${k}">${n}</button>`).join('')}</div>
       ${a[ph] !== 'none' ? rng('d' + ph, (+a['d' + ph]).toFixed(2), 0.1, 1.5, 0.05, 's', 'ui-dur', 'Durasi animasi') : ''}`;
     setHTML($('props'), `<div class="gpick">${Object.entries(GFX).filter(([k, t]) => t.cat === pre.cat && (!t.hidden || k === g.type)).map(([k, t]) => `<button data-gtype="${k}" class="${k === g.type ? 'on' : ''}" title="${esc(t.name)}">${gthumb(k)}<span>${esc(t.name)}</span></button>`).join('')}</div>
-      ${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}${esc(pre.kit ? pre.labelName : 'Label')}<span class="cnt">${(g.label || '').length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false">
-        ${rng('ls', g.ls ?? 100, 60, 200, 5, '%', 'ui-label', 'Ukuran ' + (pre.kit ? pre.labelName.toLowerCase() : 'label'))}`}
+      ${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}${esc(pre.labelName || 'Label')}<span class="cnt">${(g.label || '').length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false">
+        ${rng('ls', g.ls ?? 100, 60, 200, 5, '%', 'ui-label', 'Ukuran ' + (pre.labelName || 'label').toLowerCase())}`}
       <div class="lbl">${hi('ui-text')}${pre.kit ? esc(pre.textName) : hook ? 'Teks hook' : 'Judul'}<span class="cnt">${g.text.length}/200</span></div><textarea class="fld" data-g="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
       ${pre.rich ? '<div class="hint">Apit kata dengan <b>*tanda bintang*</b> untuk warna sorotan, mis. *sahabat sendiri*. Label = baris sumber di bawah.</div>' : ''}
       <div class="trow"><div class="seg c4" style="padding:2px">${[['', 'Rata bawaan', 'reset'], ['left', 'Rata kiri', 'al-left'], ['center', 'Rata tengah', 'al-center'], ['right', 'Rata kanan', 'al-right']].map(([v, t, i]) =>

@@ -22,6 +22,12 @@ ensure_dirs();
 <title>Brand kit · BisaClip</title>
 <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
 <style>
+  /* Font template grafik (preview headline sama dengan editor) */
+  @font-face { font-family: "Clip Montserrat"; src: url("assets/fonts/montserrat.ttf") format("truetype"); font-display: swap; }
+  @font-face { font-family: "Clip Poppins"; src: url("assets/fonts/poppins.ttf") format("truetype"); font-display: swap; }
+<?php foreach (['montserrat' => 'Montserrat', 'poppins' => 'Poppins'] as $fk => $fl) foreach ([600, 700, 800, 900] as $fw): ?>
+  @font-face { font-family: "ClipW <?= $fl ?>"; src: url("assets/fonts/<?= $fk ?>-w<?= $fw ?>.ttf") format("truetype"); font-weight: <?= $fw ?>; font-display: swap; }
+<?php endforeach ?>
   .wrap.mid { max-width: 1100px; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 20px; margin-bottom: 18px;
     background: linear-gradient(120deg, rgba(0, 88, 211, .14), transparent 55%), var(--surface); }
