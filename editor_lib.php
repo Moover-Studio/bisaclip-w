@@ -2376,6 +2376,7 @@ function gfx_sanitize($g): ?array
         'ls' => (int) max(60, min(200, (int) ($g['ls'] ?? 100))), // ukuran label, persen
         'ts' => (int) max(60, min(160, (int) ($g['ts'] ?? 100))), // ukuran teks utama, persen
         'lh' => (int) max(70, min(160, (int) ($g['lh'] ?? 100))), // jarak baris teks utama, persen
+        'bw' => (int) max(0, min(250, (int) ($g['bw'] ?? 100))),  // tebal garis kartu (Kartu tab), persen
         'tw' => in_array((string) ($g['tw'] ?? ''), ['400', '500', '600', '700', '800', '900'], true) ? (string) $g['tw'] : '',
         'ta' => in_array((string) ($g['ta'] ?? ''), ['left', 'center', 'right'], true) ? (string) $g['ta'] : '',
         'tf' => isset(SUB_FONT_LIST[(string) ($g['tf'] ?? '')]) ? (string) $g['tf'] : '', // font teks utama; kosong = bawaan template

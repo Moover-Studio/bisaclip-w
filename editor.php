@@ -2363,7 +2363,7 @@ function startGfxEdit(i) {
 
 // Template grafik: default tanpa animasi; satu clip hanya punya satu template (pilih template lain = ganti template)
 const GFX_ANIM = { in: 'none', out: 'none', din: 0.4, dout: 0.4 };
-const GFX_LOOK_KEYS = ['type', 'label', 'c1', 'c2', 'c3', 'c4', 'c5', 'hc', 'ls', 'ts', 'lh', 'tw', 'ta', 'tf', 'fill'];
+const GFX_LOOK_KEYS = ['type', 'label', 'c1', 'c2', 'c3', 'c4', 'c5', 'hc', 'ls', 'ts', 'lh', 'bw', 'tw', 'ta', 'tf', 'fill'];
 // Kalimat hook clip ini (hasil AI); kalau kosong pakai judul clip
 const clipHookText = () => String(E.hook?.text || '').trim() || String(project?.items?.find(x => x.iid === IID)?.title || '').trim();
 // Grafik template utama clip ini (bukan bagian intro / footage)
@@ -2538,6 +2538,7 @@ function gfxPanelHtml(m) {
     </div>
     <div class="p-row"><label>Ukuran teks</label><input type="range" min="60" max="160" step="5" data-gfx="ts" value="${g.ts ?? 100}"><span class="val">${g.ts ?? 100}%</span></div>
     <div class="p-row"><label>Jarak baris</label><input type="range" min="70" max="160" step="5" data-gfx="lh" value="${g.lh ?? 100}"><span class="val">${g.lh ?? 100}%</span></div>
+    ${pre.bw ? `<div class="p-row"><label>Tebal garis</label><input type="range" min="0" max="250" step="5" data-gfx="bw" value="${g.bw ?? 100}"><span class="val">${g.bw ?? 100}%</span></div>` : ''}
     <div class="ts-stack" style="margin-top:16px">${pre.kit ? col('c3', 'Warna ' + pre.textName.toLowerCase()) + col('hc', 'Warna sorotan') + (pre.noLabel ? '' : col('c5', 'Warna ' + pre.labelName.toLowerCase()))
       : `${pre.cn[0] ? col('c1', pre.cn[0]) : ''}${col('c2', pre.cn[1])}${col('c3', pre.cn[2])}${col('hc', 'Warna sorotan')}${pre.cn[3] && !pre.noLabel ? col('c4', pre.cn[3]) + col('c5', pre.cn[4]) : ''}`}</div>
     ${m.ref ? refNoteHtml : `<div class="p-row" style="margin-top:16px"><label>Mulai</label>${stepper('ms', m.s)}</div>

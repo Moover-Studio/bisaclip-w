@@ -2016,6 +2016,7 @@ function renderProps() {
           `<option value="${v}" ${(g.tw || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>${hi('chev')}</label></div>
       ${rng('ts', g.ts ?? 100, 60, 160, 5, '%', 'ui-tsize', 'Ukuran teks')}
       ${rng('lh', g.lh ?? 100, 70, 160, 5, '%', 'ui-lheight', 'Jarak baris')}
+      ${pre.bw ? rng('bw', g.bw ?? 100, 0, 250, 5, '%', 'ui-tsize', 'Tebal garis') : ''}
       <div class="lbl">${hi('ui-color')}Warna</div><div class="colrs">${pre.kit ? col('c3', pre.textName) + (pre.noLabel ? '' : col('c5', pre.labelName)) : ''}${pre.kit ? '' : cn[0] ? col('c1', cn[0]) : ''}${cn[1] ? col('c2', cn[1]) : ''}${cn[2] ? col('c3', cn[2]) : ''}${cn[3] && !pre.noLabel ? col('c4', cn[3]) + col('c5', cn[4]) : ''}</div>
       <div class="lbl">Tampil</div><div class="row2">${num('s', o.s, 'Mulai')}${num('e', o.e, 'Selesai')}</div>
       ${pre.full ? `<label class="chk"><input type="checkbox" data-gfill ${g.fill !== false ? 'checked' : ''}> Pita sampai bawah layar</label>`
@@ -2531,7 +2532,7 @@ function bindEditor() {
     if (k === 'ty') return applyRange(it, k, v);
     if (k === 'scale') { const sc = $('screen'); it.tr = { ...effTr(it, sc.clientWidth, sc.clientHeight), s: v / 100 }; draw(); }
     else if (k === 'vol') { it.vol = v; if (cur) cur.volume = Math.min(1, v / 100); }
-    else if (k === 'ts' || k === 'ls' || k === 'lh') { it.gfx[k] = v; scheduleGfx(it); }
+    else if (k === 'ts' || k === 'ls' || k === 'lh' || k === 'bw') { it.gfx[k] = v; scheduleGfx(it); }
     else if (k === 'op') { it.opacity = v; draw(); }
     else if (k === 'din' || k === 'dout') { it.anim = { ...ANIM_NONE, ...(it.anim || {}), [k]: v }; }
     else if (k === 'w') { it.w = v / 100; draw(); }

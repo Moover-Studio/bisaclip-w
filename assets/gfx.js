@@ -49,7 +49,7 @@ const GFX = {
     ['tab_orange', 'Oranye', 'LUCU TERUS', '#E46E34'],
     ['tab_blue', 'Biru', 'Bahas Terus', '#0D28AE'],
   ].map(([k, name, label, c1]) => [k, { cat: 'Kartu tab', name, label, text: 'Tulis judul atau kalimat hook kamu di sini',
-    c1, c2: '#FFFFFF', c3: '#FFFFFF', cn: ['Kotak', 'Garis & tab', 'Teks'] }])),
+    c1, c2: '#FFFFFF', c3: '#FFFFFF', cn: ['Kotak', 'Garis & tab', 'Teks'], bw: true }])),
   minimal: { cat: 'Grafik news', name: 'Minimal', label: 'TERKINI', text: 'Pemerintah Umumkan Kebijakan Baru untuk Pekerja Muda',
     c1: '#2F7BF0', c2: '#0E131B', c3: '#FFFFFF', cn: ['Aksen', 'Kotak', 'Teks'] },
 };
@@ -243,11 +243,12 @@ async function gfxCanvas(p, scale = 2) {
     const lf = gfxFont('900', 44 * k), [w1, ...rest] = label.trim().split(/\s+/), w2 = rest.join(' ');
     meas.font = lf;
     const tx = 64, tabH = label ? 52 * k : 0, tabW = label ? meas.measureText(w1).width + 18 * k : 0;
-    const by = tabH, LW = 18, hf = titleFont('800', 52); meas.font = hf;
+    const by = tabH, LW = 18 * Math.max(0, Math.min(2.5, (p.bw ?? 100) / 100)), hf = titleFont('800', 52); meas.font = hf;
     const pad = 56, lines = richLines(meas, String(p.text || ''), W - pad * 2), lh = LH(64), pl = place('left', pad, W - pad);
     const top = by + (w2 ? LW / 2 + 46 * k + 30 : 50);
     const bh = Math.max(220, top - by + lines.length * lh + 46);
-    ops.push({ k: 'box', x: 0, y: by, w: W, h: bh, r: 48, fill: p.c1, line: p.c2, lw: LW, shadow: true });
+    const ins = Math.max(0, (LW - 18) / 2);  // garis lebih tebal dari bawaan: kartu menyempit agar garis tidak terpotong tepi
+    ops.push({ k: 'box', x: ins, y: by, w: W - ins * 2, h: bh, r: 48, fill: p.c1, line: LW > 0 ? p.c2 : null, lw: LW, shadow: true });
     if (label) {
       const f = 24 * k;  // lipatan miring berwarna kotak di kiri tab, menutup garis atas kartu
       ops.push({ k: 'poly', pts: [[tx - f, by + LW / 2], [tx - f, f * 0.8], [tx - f * 0.2, 0], [tx + 1, 0], [tx + 1, by + LW / 2]], fill: p.c1 });
@@ -256,7 +257,7 @@ async function gfxCanvas(p, scale = 2) {
       if (w2) ops.push({ k: 'text', x: tx + 26 * k, y: by + LW / 2 + 38 * k, t: w2, font: lf, fill: p.c2 });
     }
     lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: top + i * lh + lh * 0.78, words: l, font: hf, fill: p.c3, hi: HI }));
-    H = by + bh;
+    H = by + bh + ins;
   } else if (T === 'breaking') {
     const tf = gfxFont('900', 30 * k); meas.font = tf;
     const tw = Math.min(W, meas.measureText(label.toUpperCase()).width + 40 * k), th = label ? 50 * k : 0;
