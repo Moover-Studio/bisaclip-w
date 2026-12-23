@@ -2531,6 +2531,8 @@ function gfxPanelHtml(m) {
     <input data-gfxh="${k}" value="${cv(k).slice(1)}" maxlength="7" spellcheck="false" aria-label="Kode warna"><span class="u">Hex</span></div></div>`;
   return `<div class="card p-card"><div class="p-sec">
     <h3><span>Grafik · ${esc(pre.name)}</span> <button class="back-link" data-p="back">← Kembali</button></h3>
+    ${pre.brand && bkLogos(pre.brand).length ? `<div class="p-row"><label>Aktifkan logo</label><label class="switch" style="margin-left:auto"><input type="checkbox" data-bk-plogo="${esc(pre.brand)}" ${brandLogosOn(pre.brand) ? 'checked' : ''} aria-label="Aktifkan logo brand"></label></div>
+      <div class="p-hint" style="margin:2px 0 14px">Logo ${esc(pre.cat)} tampil sepanjang clip. Klik logonya di layar untuk menggeser & menarik sudutnya.</div>` : ''}
     <div class="p-field" style="margin-top:0"><div class="p-label"><label>Template</label></div>
       ${[pre.cat, ...new Set(Object.values(GFX).filter(t => !t.hidden).map(t => t.cat))].filter((c, i, a) => a.indexOf(c) === i).map(cat => `<div class="gpk-cat">${esc(cat)}</div>
       <div class="gfx-pick">${Object.entries(GFX).filter(([k, t]) => t.cat === cat && (!t.hidden || k === g.type)).map(([k, t]) => `<button type="button" class="gpk${k === g.type ? ' on' : ''}" data-gfx-type="${k}" title="${esc(t.name)}">
@@ -7794,10 +7796,12 @@ function renderPropsBody() {
     return;
   }
   if (sel.type === 'media' && E.media[sel.i]) {
-    const m = E.media[sel.i];
+    const m = E.media[sel.i], bl = brandOfLogo(m.file), bkName = bl && (KIT.kits || []).find(k => k.id === bl.kit)?.name;
     P.innerHTML = `<div class="card p-card">
       <div class="p-sec">
-        <h3><span>Media</span> <button class="back-link" data-p="back">← Kembali</button></h3>
+        <h3><span>${bl ? 'Logo brand' : 'Media'}</span> <button class="back-link" data-p="back">← Kembali</button></h3>
+        ${bl ? `<div class="p-row"><label>Aktifkan logo</label><label class="switch" style="margin-left:auto"><input type="checkbox" data-bk-plogo="${esc(bl.kit)}" checked aria-label="Aktifkan logo brand"></label></div>
+          <div class="p-hint" style="margin:2px 0 14px">Logo ${esc(bkName || 'brand')} · geser logonya di layar, tarik titik sudutnya untuk ubah ukuran.</div>` : ''}
         <div class="ov-file"><img class="ov-thumb" src="previews/overlays/${m.file}" alt=""><div style="min-width:0"><b style="font-size:13px;word-break:break-all">${esc(m.name || 'Gambar')}</b>
           <div class="muted small">${fmtDur(m.e - m.s)} tampil · atur waktu di timeline, ukuran & posisi langsung di layar</div></div></div>
         <div class="p-row"><label>Isi layar</label><div class="seg mfill">${[['', 'Bebas'], ['cover', 'Penuh'], ['blur', 'Blur']].map(([k, n]) =>
@@ -8109,6 +8113,7 @@ function bindProps() {
     draw();
   });
   P.addEventListener('change', e => {
+    if (e.target.matches('[data-bk-plogo]')) return setBrandLogos(e.target.dataset.bkPlogo, e.target.checked);
     if (e.target.id === 'follow-on') { E.follow = e.target.checked; changed(); renderProps(); draw(); return; }
     if (e.target.matches('[data-mixs]') && mixAt(+e.target.dataset.mixs)) { changed(); return; }
     if (e.target.dataset.splitMom !== undefined) {
@@ -9095,24 +9100,31 @@ $('bk-list').addEventListener('click', e => {
   if (!E) return toast('Tunggu editor selesai dimuat.');
   addGraphic(b.dataset.bkTpl);
 });
-// Tombol Logo: pasang semua logo brand sepanjang clip, atau lepas kalau sudah terpasang
-function toggleBrandLogos(kid) {
+// Logo brand: pasang semua logo brand sepanjang clip (logo pertama langsung terpilih: geser & tarik sudutnya di layar), atau lepas
+const brandOfLogo = file => (KIT.items || []).find(it => it.kind === 'logo' && !it.deleted && it.pos && it.file === file);
+const brandLogosOn = kid => { const ls = bkLogos(kid); return ls.length > 0 && ls.every(l => E?.media.some(m => m.file === l.file && !m.ref)); };
+function setBrandLogos(kid, on) {
   const logos = bkLogos(kid);
-  if (!logos.length || !E) return toast('Tunggu editor selesai dimuat.');
-  if (isLocked('media')) return toast('Track Media sedang dikunci.');
+  if (!logos.length || !E) { toast('Tunggu editor selesai dimuat.'); return renderProps(); }
+  if (isLocked('media')) { toast('Track Media sedang dikunci.'); return renderProps(); }
   const has = l => E.media.some(m => m.file === l.file && !m.ref);
-  if (logos.every(has)) {
+  pause();
+  if (!on) {
     const files = new Set(logos.map(l => l.file));
     E.media = E.media.filter(m => m.ref || !files.has(m.file));
-    if (sel.type === 'media') sel = { type: 'clip' };
+    if (sel.type === 'media' && !E.media[sel.i]) sel = { type: 'clip' };
     toast('Logo brand dilepas');
   } else {
     const [t0, t1] = E.trim;
     for (const l of logos.filter(l => !has(l))) E.media.push({ id: Math.random().toString(36).slice(2, 10), file: l.file, name: l.name, s: round3(t0), e: round3(t1), ...presetLogoPlace(l), opacity: l.opacity ?? 100 });
-    toast('Logo brand dipasang sepanjang clip');
+    toast('Logo dipasang · geser & tarik sudutnya di layar untuk atur posisi dan ukuran');
   }
-  pause(); changed(); renderTimeline(); renderProps(); draw(); renderBrandKits();
+  changed(); renderTimeline(); renderBrandKits();
+  const first = on && E.media.findIndex(m => !m.ref && m.file === logos[0].file);
+  if (on && first >= 0) select({ type: 'media', i: first }); else { renderProps(); }
+  draw();
 }
+const toggleBrandLogos = kid => setBrandLogos(kid, !brandLogosOn(kid));
 renderBrandKits();
 loadPresets();
 $('sty-cancel').onclick = closeStyle;
