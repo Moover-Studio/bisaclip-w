@@ -2010,6 +2010,7 @@ function renderProps() {
       ${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}${esc(pre.labelName || 'Label')}<span class="cnt">${(g.label || '').length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false">
         ${rng('ls', g.ls ?? 100, 60, 200, 5, '%', 'ui-label', 'Ukuran ' + (pre.labelName || 'label').toLowerCase())}`}
       <div class="lbl">${hi('ui-text')}${pre.kit ? esc(pre.textName) : hook ? 'Teks hook' : 'Judul'}<span class="cnt">${g.text.length}/200</span></div><textarea class="fld" data-g="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
+      ${pre.src !== undefined ? `<div class="lbl">${hi('ui-text')}Sumber<span class="cnt">${(g.src ?? pre.src).length}/60</span></div><input class="fld" data-g="src" value="${esc(g.src ?? pre.src)}" maxlength="60" spellcheck="false">` : ''}
       ${pre.rich ? '<div class="hint">Apit kata dengan <b>*tanda bintang*</b> untuk warna sorotan, mis. *sahabat sendiri*. Label = baris sumber di bawah.</div>' : ''}
       <div class="trow"><div class="seg c4" style="padding:2px">${[['', 'Rata bawaan', 'reset'], ['left', 'Rata kiri', 'al-left'], ['center', 'Rata tengah', 'al-center'], ['right', 'Rata kanan', 'al-right']].map(([v, t, i]) =>
           `<button data-gal="${v}" class="${(g.ta || '') === v ? 'on' : ''}" title="${t}">${hi(i)}</button>`).join('')}</div>

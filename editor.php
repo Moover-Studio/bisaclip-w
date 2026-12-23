@@ -2544,6 +2544,7 @@ function gfxPanelHtml(m) {
       <div class="p-row"><label>Ukuran ${esc((pre.labelName || 'label').toLowerCase())}</label><input type="range" min="60" max="200" step="5" data-gfx="ls" value="${g.ls ?? 100}"><span class="val">${g.ls ?? 100}%</span></div>`}
     <div class="p-field"><div class="p-label"><label>${pre.kit ? esc(pre.textName) : pre.noLabel ? 'Teks hook' : 'Judul'}</label><span class="cnt">${g.text.length}/200</span></div><textarea class="input p-input" data-gfx="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
       <div class="p-hint">Apit kata dengan <b>*tanda bintang*</b> untuk warna berbeda, mis. <b>Ternyata *ini* penyebabnya</b>.${pre.rich ? ' Label = baris sumber di bawah.' : ''}</div></div>
+    ${pre.src !== undefined ? `<div class="p-field"><div class="p-label"><label>Sumber</label><span class="cnt">${(g.src ?? pre.src).length}/60</span></div><input class="input p-input" data-gfx="src" value="${esc(g.src ?? pre.src)}" maxlength="60" spellcheck="false"></div>` : ''}
     <div class="p-field"><div class="p-label"><label>Font teks</label></div>
       <button type="button" class="ts-f fpk-btn${fpkOpen === 'gfx' ? ' on' : ''}" data-fpk="gfx" aria-expanded="${fpkOpen === 'gfx'}" style='font-family:${g.tf ? fontFamily(g.tf) : '"Clip Montserrat", sans-serif'}'>
         <span>${g.tf ? esc(fontLabel(g.tf)) : 'Bawaan template'}</span>${ic('chevron-down').replace('class="i"', 'class="i chev"')}</button>

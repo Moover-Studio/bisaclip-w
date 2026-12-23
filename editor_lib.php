@@ -2359,7 +2359,7 @@ function edit_mids_before(array $mids, float $t): float
 function gfx_sanitize($g): ?array
 {
     // kit_<id> = template gambar Brand kit lama; bk_* = template headline khas brand (kode, assets/gfx.js)
-    if (!is_array($g) || !preg_match('/^(kit_[a-f0-9]{10}|bk_[a-z0-9_]{1,40})$/', (string) ($g['type'] ?? '')) && !in_array($g['type'] ?? '', ['hook', 'hook_dark', 'hook_yellow', 'hook_red', 'hook_grad', 'hook_outline', 'clipnews', 'news', 'viral', 'breaking', 'minimal', 'banner', 'banner_blue', 'banner_dark', 'banner_yellow', 'banner_white', 'banner_square', 'banner_pill', 'quote', 'quote_dark', 'quote_blue', 'quote_yellow', 'tab_orange', 'tab_blue', 'bk_sudutgaya', 'bk_ruanghealing'], true)) {
+    if (!is_array($g) || !preg_match('/^(kit_[a-f0-9]{10}|bk_[a-z0-9_]{1,40})$/', (string) ($g['type'] ?? '')) && !in_array($g['type'] ?? '', ['hook', 'hook_dark', 'hook_yellow', 'hook_red', 'hook_grad', 'hook_outline', 'clipnews', 'news', 'viral', 'breaking', 'minimal', 'banner', 'banner_blue', 'banner_dark', 'banner_yellow', 'banner_white', 'banner_square', 'banner_pill', 'quote', 'quote_dark', 'quote_blue', 'quote_yellow', 'tab_orange', 'tab_blue', 'bk_sudutgaya', 'bk_ruanghealing', 'bk_hidupbercerita'], true)) {
         return null;
     }
     $hex = fn($v, $d) => preg_match('/^#[0-9a-f]{6}$/i', (string) $v) ? strtoupper((string) $v) : $d;
@@ -2367,6 +2367,7 @@ function gfx_sanitize($g): ?array
         'type' => $g['type'],
         'label' => mb_substr(trim((string) ($g['label'] ?? '')), 0, 40),
         'text' => mb_substr(trim((string) ($g['text'] ?? '')), 0, 200),
+        'src' => isset($g['src']) ? mb_substr(trim((string) $g['src']), 0, 60) : null,   // baris sumber (template dengan isian src); null = bawaan
         'c1' => $hex($g['c1'] ?? '', '#E5432E'),
         'c2' => $hex($g['c2'] ?? '', '#FFFFFF'),
         'c3' => $hex($g['c3'] ?? '', '#111111'),

@@ -59,6 +59,11 @@ const GFX = {
   bk_ruanghealing: { cat: 'Kotak sumber', brand: 'c6ad4d26', name: 'Kotak sumber', label: 'Source:', labelName: 'Sumber',
     text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#1D1D1D', c2: '#FFFFFF', c3: '#FFFFFF', cn: ['Kotak', 'Teks', 'Aksen'], hi: '#FFD43B',
     sb: { fs: 64, lh: 76, top: 47, gap: 38, sf: 20, bot: 50, pad: 49, acc: 11 } },
+  // Hidup Bercerita: label akun bertingkat (kata pertama di atas, sisanya di bawah) di kotak hitam menempel di atas kotak ungu,
+  // lipatan segitiga hitam di pojok kiri atas kotak, ekor balon di kanan bawah. Baris sumber = isian src. c3 latar label & lipatan
+  bk_hidupbercerita: { cat: 'Kotak sumber', brand: '5674a74a', name: 'Kotak cerita', label: 'HIDUP BERCERITA', labelName: 'Label akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#9600FF', c2: '#FFFFFF', c3: '#111111', cn: ['Kotak', 'Teks', 'Label'], hi: '#FFD43B',
+    sb: { fs: 52, lh: 62, top: 64, gap: 44, sf: 20, bot: 46, pad: 22, tag: { f: 42, h: 51, px: 11 }, fold: [97, 48], tail: { x: 776, w: 62, h: 52 } } },
   minimal: { cat: 'Grafik news', name: 'Minimal', label: 'TERKINI', text: 'Pemerintah Umumkan Kebijakan Baru untuk Pekerja Muda',
     c1: '#2F7BF0', c2: '#0E131B', c3: '#FFFFFF', cn: ['Aksen', 'Kotak', 'Teks'] },
 };
@@ -137,7 +142,7 @@ async function gfxCanvas(p, scale = 2) {
   const TF = gfxTitleFont(p), tw = p.tw && (!TF || TF.ws.includes(+p.tw)) ? p.tw : '';
   if (tw) await document.fonts.load(`${tw} 40px "${TF ? TF.wf : 'ClipW Montserrat'}"`).catch(() => {});
   if (TF) await document.fonts.load(`40px "${TF.fam}"`).catch(() => {});
-  if (GFX[p.type]?.sb) await Promise.all(['600', '700'].map(w => document.fonts.load(`${w} 40px "ClipW Poppins"`).catch(() => {})));
+  if (GFX[p.type]?.sb) await Promise.all(['600 40px "ClipW Poppins"', '700 40px "ClipW Poppins"', '800 40px "ClipW Inter"'].map(f => document.fonts.load(f).catch(() => {})));
   if (String(p.type).startsWith('quote')) await Promise.all(['Clip Anton', 'Clip Roboto Slab', 'Clip Playfair Display']
     .map(f => document.fonts.load(`700 40px "${f}"`).catch(() => {})));
   const meas = document.createElement('canvas').getContext('2d');
@@ -279,17 +284,31 @@ async function gfxCanvas(p, scale = 2) {
   } else if (GFX[T]?.sb) {
     // Kotak sumber: judul rata kiri (bawaan Poppins 600), baris sumber Poppins 600 kecil di bawah judul
     const S = GFX[T].sb, acc = S.acc && p.c3 ? S.acc : 0, BW = W - acc;
+    // Label akun bertingkat (S.tag) di atas kotak: kotak mulai di oy; tanpa S.tag, label = baris sumber
+    const src = S.tag ? String(p.src ?? GFX[T].src ?? '') : label;
+    let oy = 0;
+    if (S.tag && label.trim()) {
+      const tf = `800 ${S.tag.f * k}px "ClipW Inter", "Clip Inter", "Clip Montserrat", sans-serif`, rh = S.tag.h * k, px = S.tag.px * k;
+      const [w1, ...rest] = label.trim().split(/\s+/), rows = rest.length ? [w1, rest.join(' ')] : [w1];
+      meas.font = tf; oy = rows.length * rh;
+      rows.forEach((t, i) => {
+        ops.push({ k: 'box', x: 0, y: i * rh, w: Math.min(W, meas.measureText(t).width + px * 2), h: rh + 1, r: 0, fill: p.c3 });
+        ops.push({ k: 'text', x: px, y: i * rh + rh * 0.79, t, font: tf, fill: p.c2 });
+      });
+    }
     const hf = TF || tw ? titleFont('700', S.fs) : `600 ${S.fs * ts}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`;
     meas.font = hf;
     const pad = S.pad, lines = richLines(meas, String(p.text || ''), BW - pad * 2), lh = LH(S.lh), pl = place('left', pad, BW - pad);
     const b0 = S.top + S.fs * ts * 0.74, last = b0 + (lines.length - 1) * lh;
     const sf = `600 ${S.sf * k}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`, sy = last + S.gap + S.sf * k;
-    const bh = label ? sy + S.bot : last + S.gap;
-    if (acc) ops.push({ k: 'box', x: 0, y: 0, w: W, h: bh + acc, r: 0, fill: p.c3 });
-    ops.push({ k: 'box', x: 0, y: 0, w: BW, h: bh, r: 0, fill: p.c1 });
-    lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: b0 + i * lh, words: l, font: hf, fill: p.c2, hi: p.hc || GFX[T].hi }));
-    if (label) ops.push({ k: 'text', x: pad, y: sy, t: label, font: sf, fill: p.c2 });
-    H = bh + acc;
+    const bh = src ? sy + S.bot : last + S.gap;
+    if (acc) ops.push({ k: 'box', x: 0, y: oy, w: W, h: bh + acc, r: 0, fill: p.c3 });
+    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: 0, fill: p.c1 });
+    if (S.fold && oy) ops.push({ k: 'poly', pts: [[0, oy - 1], [S.fold[0], oy - 1], [0, oy + S.fold[1]]], fill: p.c3 });
+    if (S.tail) ops.push({ k: 'poly', pts: [[S.tail.x - S.tail.w / 2, oy + bh - 1], [S.tail.x + S.tail.w / 2, oy + bh - 1], [S.tail.x, oy + bh + S.tail.h]], fill: p.c1 });
+    lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: oy + b0 + i * lh, words: l, font: hf, fill: p.c2, hi: p.hc || GFX[T].hi }));
+    if (src) ops.push({ k: 'text', x: pad, y: oy + sy, t: src, font: sf, fill: p.c2 });
+    H = oy + bh + Math.max(acc, S.tail ? S.tail.h : 0);
   } else if (T === 'breaking') {
     const tf = gfxFont('900', 30 * k); meas.font = tf;
     const tw = Math.min(W, meas.measureText(label.toUpperCase()).width + 40 * k), th = label ? 50 * k : 0;
