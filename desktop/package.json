@@ -28,6 +28,7 @@
       "front.js",
       "setup.html",
       "setup-preload.js",
+      "app-preload.js",
       "assets/**"
     ],
     "extraResources": [

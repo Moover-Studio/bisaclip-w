@@ -401,3 +401,65 @@ const PF_PATH = {
   facebook: '<path d="M15 3h-2.5A3.5 3.5 0 0 0 9 6.5V10H6.5v3.5H9V21h3.5v-7.5H15l.5-3.5h-3V7a1 1 0 0 1 1-1H15z"/>',
 };
 const pfIcon = ty => `<svg class="pfi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PF_PATH[ty] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
+
+/* ---------- Update aplikasi desktop (tombol Update, tanpa pasang ulang DMG) ----------
+   Hanya ada di aplikasi BisaClip (window.bisaclipDesktop dari desktop/app-preload.js). Dicek sekali per halaman
+   (hasilnya di-cache 30 menit oleh aplikasi); kalau ada versi baru, tombol kecil muncul di pojok kiri bawah. */
+(function () {
+  const D = window.bisaclipDesktop;
+  if (!D) return;
+  let info = null, busy = false, pill = null;
+  const css = document.createElement('style');
+  css.textContent = `.bc-upd { position: fixed; left: 16px; bottom: 16px; z-index: 900; display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: #1E6BFF; color: #fff; font: 600 13px/1.2 inherit;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35); cursor: pointer; }
+    .bc-upd:hover { filter: brightness(1.08); } .bc-upd[disabled] { cursor: default; filter: none; background: #2a3140; }
+    .bc-upd .i { width: 16px; height: 16px; } .bc-upd .x { margin-left: 2px; opacity: .7; padding: 0 2px; } .bc-upd .x:hover { opacity: 1; }`;
+  document.head.appendChild(css);
+  const label = t => { if (pill) pill.querySelector('span').textContent = t; };
+  function showPill() {
+    if (pill || !info?.available || sessionStorage.getItem('bc-upd-hide') === info.latest) return;
+    pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'bc-upd';
+    pill.innerHTML = `${ic('download')}<span>Update tersedia · v${esc(info.latest)}</span><b class="x" title="Sembunyikan">×</b>`;
+    pill.addEventListener('click', e => {
+      if (e.target.closest('.x')) { e.stopPropagation(); if (!busy) { sessionStorage.setItem('bc-upd-hide', info.latest); pill.remove(); pill = null; } return; }
+      open();
+    });
+    document.body.appendChild(pill);
+  }
+  async function open() {
+    if (busy) return;
+    try { info = await D.check(true); } catch {}
+    if (info?.error) return toast(info.error);
+    if (!info?.available) return bcDialog({ title: 'BisaClip sudah versi terbaru', text: `Versi ${info?.current || ''}`, ok: 'Oke', cancel: '' });
+    if (info.needShell) return bcDialog({ title: `Versi ${info.latest} butuh pasang ulang aplikasi`, ok: 'Oke', cancel: '',
+      text: 'Update ini mengubah bagian inti aplikasi, jadi tidak bisa lewat tombol Update. Minta file DMG terbaru, lalu pasang seperti biasa (data kamu tetap aman).' });
+    const go = await bcDialog({ title: `Update BisaClip ke v${info.latest}?`, ok: 'Update sekarang',
+      text: `${info.notes ? info.notes + ' — ' : ''}Versi sekarang ${info.current}${info.size ? ' · unduhan ' + fmtSize(info.size) : ''}. BisaClip dimuat ulang otomatis setelah update; data & project kamu tidak berubah.` });
+    if (!go) return;
+    showPill();
+    busy = true;
+    pill.disabled = true;
+    label('Menyiapkan update…');
+    try {
+      const r = await D.install(v => label(v.phase === 'download' ? `Mengunduh update… ${v.total ? Math.floor(v.got / v.total * 100) + '%' : fmtSize(v.got)}`
+        : v.phase === 'verify' ? 'Memeriksa file…' : 'Memasang update…'));
+      if (r.error) throw new Error(r.error);
+      if (r.busy) {
+        busy = false; pill.disabled = false; label(`Update tersedia · v${info.latest}`);
+        return bcDialog({ title: 'Tunggu proses selesai dulu', ok: 'Oke', cancel: '',
+          text: `${r.busy} proses (render / pembuatan video) masih berjalan. Update setelah semuanya selesai supaya prosesnya tidak terhenti.` });
+      }
+      label('Memulai ulang BisaClip…');
+      await D.restart();
+    } catch (err) {
+      busy = false; pill.disabled = false; label(`Update tersedia · v${info.latest}`);
+      toast('Update gagal: ' + err.message);
+    }
+  }
+  window.bcUpdateOpen = open;
+  window.bcUpdateInfo = () => D.check(false);
+  setTimeout(async () => { try { info = await D.check(false); if (!info.error) showPill(); } catch {} }, 1500);
+})();

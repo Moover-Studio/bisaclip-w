@@ -159,6 +159,7 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys', 'export', 'drive'], tru
     <div class="eyebrow"><span class="grad-text">Pengaturan</span></div>
     <h1>Pengaturan BisaClip</h1>
     <p>Atur API key layanan AI dan cara BisaClip menyimpan hasil clip di komputer kamu.</p>
+    <div id="app-ver" hidden style="align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 14px;font-size:13px;color:var(--muted)"></div>
     <nav class="tabs" aria-label="Bagian pengaturan">
       <a href="?tab=storage" class="<?= $tab === 'storage' ? 'on' : '' ?>"><?= icon('layers') ?> Manajemen storage</a>
       <a href="?tab=compress" class="<?= $tab === 'compress' ? 'on' : '' ?>"><?= icon('film') ?> Kompresi hasil clip</a>
@@ -264,6 +265,27 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys', 'export', 'drive'], tru
 </div>
 
 <script src="assets/common.js?v=<?= filemtime(__DIR__ . '/assets/common.js') ?>"></script>
+<script>
+// Aplikasi desktop: versi kode BisaClip + tombol cek update (lihat bagian Update aplikasi di common.js)
+if (window.bisaclipDesktop) (async () => {
+  const box = $('app-ver');
+  const paint = r => {
+    box.hidden = false;
+    box.style.display = 'flex';
+    box.innerHTML = `<span>Versi aplikasi <b>${esc(r.current || '')}</b>${r.available ? ` · versi baru <b>${esc(r.latest)}</b> tersedia` : r.error ? '' : ' · terbaru'}</span>
+      <button class="btn sm" type="button" id="app-upd">${ic(r.available ? 'download' : 'refresh')} ${r.available ? 'Update sekarang' : 'Cek update'}</button>`;
+    $('app-upd').onclick = async () => {
+      if (r.available) return window.bcUpdateOpen();
+      $('app-upd').disabled = true;
+      const n = await window.bisaclipDesktop.check(true);
+      if (n.error) { toast(n.error); $('app-upd').disabled = false; return; }
+      paint(n);
+      if (!n.available) toast('BisaClip sudah versi terbaru');
+    };
+  };
+  try { paint(await window.bisaclipDesktop.check(false)); } catch {}
+})();
+</script>
 <script>
 const TAB = <?= json_encode($tab) ?>;
 // Google Drive: akun (hubungkan / ganti / putuskan), folder, kirim otomatis, client ID sendiri, status unggahan

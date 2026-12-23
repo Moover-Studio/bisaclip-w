@@ -3957,6 +3957,9 @@ switch ($action) {
         write_project($project);
         respond(['ok' => true, 'renders' => render_history($item)]);
 
+    case 'ping':
+        respond(['ok' => true]);
+
     case 'item_delete':
         // Hapus satu clip dari room: file render (terbaru + riwayat), editan, preview editor, dan thumbnail-nya.
         $in = input();

@@ -12,9 +12,12 @@ const fs = require('fs');
 const net = require('net');
 const http = require('http');
 const https = require('https');
+const crypto = require('crypto');
 
 const DEV = !app.isPackaged;
-const APP_DIR = DEV ? path.resolve(__dirname, '..') : path.join(process.resourcesPath, 'app');
+// Kode bawaan DMG. Kode hasil tombol Update (lihat bagian Update aplikasi) ada di folder data dan didahulukan kalau lebih baru.
+const BUNDLED_APP = DEV ? path.resolve(__dirname, '..') : path.join(process.resourcesPath, 'app');
+let APP_DIR = BUNDLED_APP;
 const BIN_DIR = DEV ? path.join(__dirname, 'vendor', 'mac-arm64', 'bin') : path.join(process.resourcesPath, 'bin');
 // Data user dipisah dari cache Chromium milik Electron (yang juga ada di folder userData)
 const DATA_DIR = path.join(app.getPath('userData'), 'Data');   // ~/Library/Application Support/BisaClip/Data
@@ -24,6 +27,136 @@ const MODEL = {
   size: 574041195,
 };
 const SKIP_FLAG = path.join(DATA_DIR, 'storage', 'setup-skip-model');
+
+/* ---------- Update aplikasi (tanpa pasang ulang DMG) ----------
+   Hanya kode BisaClip (PHP/JS/CSS + bundle Clip animasi) yang diperbarui; tool bawaan (php, ffmpeg, yt-dlp, node, python, whisper),
+   anim/node_modules & key bawaan tetap dari DMG (di-symlink). Paket: rilis GitHub bisaclip-w (update-mac.json + tar.gz, dicek sha256).
+   Versi kode baru dipasang di Data/../app-updates/<versi>; kalau server gagal menyala dengan kode itu, otomatis kembali ke kode bawaan. */
+const UPD_DIR = path.join(app.getPath('userData'), 'app-updates');
+const UPD_STATE = path.join(UPD_DIR, 'current.json');
+// BISACLIP_UPDATE_MANIFEST: alamat manifest lain untuk uji (boleh http://127.0.0.1)
+const UPD_MANIFEST = process.env.BISACLIP_UPDATE_MANIFEST || 'https://github.com/Moover-Studio/bisaclip-w/releases/latest/download/update-mac.json';
+const readVer = dir => { try { return fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim(); } catch { return '0.0.0'; } };
+const verCmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
+const readState = () => { try { return JSON.parse(fs.readFileSync(UPD_STATE, 'utf8')); } catch { return {}; } };
+const writeState = st => { fs.mkdirSync(UPD_DIR, { recursive: true }); fs.writeFileSync(UPD_STATE, JSON.stringify(st, null, 1)); };
+// Bagian yang tidak ikut paket update: dipinjam dari kode bawaan DMG
+function linkBundled(dir) {
+  for (const rel of ['anim/node_modules', 'defaults', 'tools/rclone']) {
+    const src = path.join(BUNDLED_APP, rel), dst = path.join(dir, rel);
+    if (!fs.existsSync(src)) continue;
+    try { fs.rmSync(dst, { recursive: true, force: true }); } catch {}
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.symlinkSync(src, dst);
+  }
+}
+function pickAppDir() {
+  if (DEV) return BUNDLED_APP;
+  const st = readState(), bundledVer = readVer(BUNDLED_APP);
+  const dir = st.version ? path.join(UPD_DIR, st.version) : '';
+  const ok = dir && !st.bad && fs.existsSync(path.join(dir, 'api.php')) && verCmp(st.version, bundledVer) > 0
+    && verCmp(app.getVersion(), st.shell_min || '0.0.0') >= 0;
+  if (!ok && st.version && verCmp(st.version, bundledVer) <= 0) {
+    // DMG baru yang terpasang sudah sama / lebih baru: kode update lama dibuang
+    try { fs.rmSync(UPD_DIR, { recursive: true, force: true }); } catch {}
+  }
+  if (!ok) return BUNDLED_APP;
+  linkBundled(dir);   // DMG bisa saja diganti (path bawaan sama, isinya baru): tautan selalu diperbarui
+  return dir;
+}
+function httpGet(url, opts = {}, hops = 0) {
+  return new Promise((res, rej) => {
+    const rq = (url.startsWith('http://127.0.0.1') ? http : https).get(url, { headers: { 'User-Agent': 'BisaClip-Desktop/' + app.getVersion() }, timeout: 20000 }, r => {
+      if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location && hops < 8) {
+        r.resume(); return res(httpGet(new URL(r.headers.location, url).href, opts, hops + 1));
+      }
+      if (r.statusCode !== 200) { r.resume(); return rej(new Error(r.statusCode === 404 ? 'Belum ada rilis update.' : 'Server update mengembalikan kode ' + r.statusCode)); }
+      if (opts.file) {
+        const out = fs.createWriteStream(opts.file), total = +r.headers['content-length'] || opts.size || 0;
+        let got = 0, last = 0;
+        r.on('data', b => { got += b.length; const now = Date.now(); if (opts.onProgress && now - last > 200) { last = now; opts.onProgress(got, total); } });
+        r.pipe(out);
+        out.on('finish', () => res(got));
+        r.on('error', rej); out.on('error', rej);
+      } else {
+        const chunks = []; r.on('data', b => chunks.push(b)); r.on('end', () => res(Buffer.concat(chunks).toString('utf8'))); r.on('error', rej);
+      }
+    });
+    rq.on('timeout', () => rq.destroy(new Error('Koneksi ke server update terlalu lama.')));
+    rq.on('error', e => rej(/ENOTFOUND|EAI_AGAIN|ECONNRE/.test(e.code || '') ? new Error('Tidak bisa terhubung ke server update. Periksa internet.') : e));
+  });
+}
+let updCache = null;
+async function checkUpdate(force) {
+  if (!force && updCache && Date.now() - updCache.t < 30 * 60e3) return updCache.r;
+  const m = JSON.parse(await httpGet(UPD_MANIFEST + '?t=' + Date.now()));
+  const current = readVer(APP_DIR);
+  const r = { current, latest: m.version, available: verCmp(m.version, current) > 0, notes: m.notes || '', size: m.size || 0, date: m.date || '',
+    needShell: verCmp(app.getVersion(), m.shell_min || '0.0.0') < 0, dev: DEV };
+  updCache = { t: Date.now(), r, m };
+  return r;
+}
+let installing = false;
+async function installUpdate(send) {
+  if (DEV) throw new Error('Mode pengembangan: update dari dalam aplikasi tidak dipakai.');
+  if (installing) throw new Error('Update sedang dipasang.');
+  const n = busyCount();
+  if (n > 0) return { busy: n };
+  installing = true;
+  const tmp = path.join(UPD_DIR, 'tmp');
+  try {
+    const info = await checkUpdate(true), m = updCache.m;
+    if (!info.available) return { none: true };
+    if (info.needShell) throw new Error('Versi ini butuh BisaClip versi aplikasi terbaru. Unduh & pasang DMG terbaru sekali.');
+    if (!/^\d+\.\d+\.\d+$/.test(m.version) || !/^[\w.-]+\.tar\.gz$/.test(m.file || '')) throw new Error('Data update tidak valid.');
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(path.join(tmp, 'x'), { recursive: true });
+    const tgz = path.join(tmp, m.file);
+    const url = m.url || `https://github.com/Moover-Studio/bisaclip-w/releases/download/v${m.version}/${m.file}`;
+    await httpGet(url, { file: tgz, size: m.size, onProgress: (got, total) => send({ phase: 'download', got, total }) });
+    send({ phase: 'verify' });
+    const sum = crypto.createHash('sha256').update(fs.readFileSync(tgz)).digest('hex');
+    if (sum !== m.sha256) throw new Error('File update rusak (checksum tidak cocok). Coba lagi.');
+    send({ phase: 'install' });
+    execFileSync('/usr/bin/tar', ['-xzf', tgz, '-C', path.join(tmp, 'x')]);
+    const x = path.join(tmp, 'x');
+    if (!fs.existsSync(path.join(x, 'api.php')) || !fs.existsSync(path.join(x, 'desktop', 'router.php')) || readVer(x) !== m.version) {
+      throw new Error('Isi paket update tidak lengkap.');
+    }
+    linkBundled(x);
+    const dst = path.join(UPD_DIR, m.version);
+    fs.rmSync(dst, { recursive: true, force: true });
+    fs.renameSync(x, dst);
+    // Versi update lama dibuang, sisakan versi baru
+    for (const d of fs.readdirSync(UPD_DIR)) if (/^\d+\.\d+\.\d+$/.test(d) && d !== m.version) fs.rmSync(path.join(UPD_DIR, d), { recursive: true, force: true });
+    writeState({ version: m.version, shell_min: m.shell_min || '0.0.0', installed: new Date().toISOString() });
+    return { ok: true, version: m.version };
+  } finally {
+    installing = false;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+function relaunch() {
+  quitting = true;
+  killBg();
+  stopServer();
+  app.relaunch();
+  app.exit(0);
+}
+ipcMain.handle('upd-check', async (e, force) => { try { return await checkUpdate(!!force); } catch (err) { return { error: err.message, current: readVer(APP_DIR) }; } });
+ipcMain.handle('upd-install', async e => {
+  try { return await installUpdate(v => e.sender.send('upd-progress', v)); } catch (err) { return { error: err.message }; }
+});
+ipcMain.handle('upd-restart', () => { setTimeout(relaunch, 300); return true; });
+async function menuCheckUpdate() {
+  try {
+    const r = await checkUpdate(true);
+    if (!r.available) return dialog.showMessageBox({ message: 'BisaClip sudah versi terbaru', detail: 'Versi ' + r.current });
+    showMain();
+    win?.webContents.executeJavaScript('window.bcUpdateOpen && window.bcUpdateOpen()').catch(() => {});
+  } catch (err) { dialog.showMessageBox({ type: 'warning', message: 'Gagal mengecek update', detail: err.message }); }
+}
 
 let server = null, port = 0, phpPort = 0, front = null, win = null, tray = null, quitting = false, setupWin = null;
 
@@ -76,7 +209,9 @@ async function startServer() {
   // Grup proses sendiri (detached): server PHP + worker-worker anaknya (PHP_CLI_SERVER_WORKERS) dimatikan sekaligus
   server = spawn(phpBin(), args, { cwd: APP_DIR, env: phpEnv(), stdio: ['ignore', log, log], detached: true });
   fs.writeFileSync(PID_FILE, String(server.pid));
-  server.on('exit', code => {
+  const proc = server;
+  proc.on('exit', code => {
+    if (server !== proc) return;   // server lama yang sengaja dimatikan (mis. kembali ke kode bawaan)
     server = null;
     if (!quitting) {
       dialog.showErrorBox('BisaClip berhenti', `Server BisaClip berhenti (kode ${code}). Buka ulang aplikasinya.\nLog: ${path.join(DATA_DIR, 'storage', 'server.log')}`);
@@ -89,6 +224,16 @@ async function startServer() {
     await new Promise(r => setTimeout(r, 200));
   }
   throw new Error('Server BisaClip tidak merespons.');
+}
+// Kode hasil update gagal menyala: tandai rusak, kembali ke kode bawaan DMG
+async function startServerSafe() {
+  try { return await startServer(); } catch (e) {
+    if (APP_DIR === BUNDLED_APP) throw e;
+    writeState({ ...readState(), bad: true, error: String(e.message || e) });
+    quitting = true; stopServer(); server = null; quitting = false;
+    APP_DIR = BUNDLED_APP;
+    return startServer();
+  }
 }
 
 async function startFront() {
@@ -115,7 +260,7 @@ function stopServer() {
 
 function ping() {
   return new Promise(res => {
-    const rq = http.get({ host: '127.0.0.1', port: phpPort, path: '/api.php?action=ping', timeout: 1500 }, r => { r.resume(); res(true); });
+    const rq = http.get({ host: '127.0.0.1', port: phpPort, path: '/api.php?action=ping', timeout: 1500 }, r => { r.resume(); res(r.statusCode < 500); });   // 500 = kode PHP rusak
     rq.on('error', () => res(false));
     rq.on('timeout', () => { rq.destroy(); res(false); });
   });
@@ -145,7 +290,7 @@ function killBg() {
 function createMain() {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 980, minHeight: 640, show: false, backgroundColor: '#0d0f14', title: 'BisaClip',
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'app-preload.js') },
   });
   testShot(win, 'main');
   win.loadURL(`http://127.0.0.1:${port}/`);
@@ -200,7 +345,7 @@ function ensureTray() {
 
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu', submenu: [{ role: 'about', label: 'Tentang BisaClip' }, { type: 'separator' },
+    { role: 'appMenu', submenu: [{ role: 'about', label: 'Tentang BisaClip' }, { label: 'Cek update…', click: menuCheckUpdate }, { type: 'separator' },
       { label: 'Buka folder data', click: () => shell.openPath(DATA_DIR) },
       { label: 'Buka folder hasil video', click: () => shell.openPath(path.join(DATA_DIR, 'downloads')) },
       { type: 'separator' }, { role: 'hide', label: 'Sembunyikan BisaClip' }, { role: 'hideOthers' }, { role: 'unhide' },
@@ -263,7 +408,8 @@ app.whenReady().then(async () => {
   buildMenu();
   try {
     if (!modelReady() && !fs.existsSync(SKIP_FLAG)) await runSetup();
-    await startServer();
+    APP_DIR = pickAppDir();
+    await startServerSafe();
   } catch (e) {
     dialog.showErrorBox('BisaClip gagal dibuka', String(e.message || e));
     return app.exit(1);
