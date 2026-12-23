@@ -186,23 +186,23 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .kit-empty .i { flex: none; width: 16px; height: 16px; }
   /* Menu Brand kit: daftar Brand kit (template headline khas brand + logo); klik template = pasang grafik, saklar logo = pasang / lepas logo */
   .bk-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 12px 14px; scrollbar-width: thin; }
-  .bk { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-  .bk:last-child { border-bottom: 0; }
-  .bk-h { display: flex; flex-direction: column; gap: 2px; }
-  .bk-h b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .bk-h small { font-size: 11.5px; color: var(--muted); }
-  .bk-st { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-  /* Template headline = layar portrait 9:16 berisi template (posisi bawaan grafik baru) + logo brand; klik = pasang */
-  .bk-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .bk-pv { position: relative; aspect-ratio: 9 / 16; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; padding: 0; cursor: pointer;
+  /* Grid 2 kolom: satu item = satu template headline brand (layar portrait 9:16 + logo brand), nama brand di bawahnya */
+  .bk-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; align-content: start; }
+  .bk-it { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .bk-pv { position: relative; width: 100%; aspect-ratio: 9 / 16; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; padding: 0;
     background: linear-gradient(160deg, #3a4150, #161a21 70%); transition: border-color .15s; }
-  .bk-pv:hover { border-color: var(--accent); }
+  button.bk-pv { cursor: pointer; }
+  button.bk-pv:hover { border-color: var(--accent); }
   .bk-pv img { position: absolute; transform: translate(-50%, -50%); height: auto; max-width: none; pointer-events: none; }
-  .bk-lg { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; cursor: pointer; }
-  .bk-lg .th { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; padding: 3px; background: repeating-conic-gradient(#2a2d33 0 25%, #1f2227 0 50%) 50% / 8px 8px; }
-  .bk-lg .th img { max-width: 100%; max-height: 100%; object-fit: contain; }
-  .bk-lg span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .bk-none { font-size: 11.5px; color: var(--muted); }
+  .bk-pv .none { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; font-size: 10.5px; color: var(--muted); text-align: center; }
+  .bk-nm { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .bk-nm b { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bk-lgb { flex: none; height: 22px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--muted); font: inherit;
+    font-size: 10.5px; font-weight: 600; cursor: pointer; }
+  .bk-lgb:hover { color: var(--text); border-color: var(--border-strong); }
+  .bk-lgb.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  .bk-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -3px; }
+  .bk-list .bk-empty { grid-column: 1 / -1; }
   .bk-empty { margin: 4px 12px; padding: 18px 14px; border: 1px dashed var(--border-strong); border-radius: 12px; font-size: 12.5px; color: var(--muted); line-height: 1.5; text-align: center; }
   .bk-empty b { display: block; color: var(--text); margin-bottom: 2px; }
   .bk-empty a, .bk-manage { color: var(--accent-fg); text-decoration: none; font-weight: 600; }
@@ -1822,6 +1822,7 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
       </div>
       <div class="lp-pane" id="lp-brand" hidden>
         <div class="lp-title lp-title-row"><span>Brand kit</span><a class="bk-manage" href="brandkit.php" target="_blank"><?= brandkit_can_edit() ? 'Kelola' : 'Lihat' ?></a></div>
+        <div class="mu-search"><input class="input" id="bk-q" type="search" placeholder="Cari Brand kit…" autocomplete="off" aria-label="Cari Brand kit"></div>
         <div class="bk-list" id="bk-list"></div>
       </div>
       <div class="lp-pane" id="lp-gfx" hidden>
@@ -9051,29 +9052,30 @@ $('preset-list').addEventListener('change', async e => {
 const bkLogos = id => (KIT.items || []).filter(it => it.kit === id && it.kind === 'logo' && !it.deleted && it.pos);
 const bkTpls = id => Object.entries(GFX).filter(([, t]) => t.brand === id);
 function renderBrandKits() {
-  const kits = KIT.kits || [];
+  const kits = KIT.kits || [], q = ($('bk-q').value || '').trim().toLowerCase();
   if (!kits.length) {
     $('bk-list').innerHTML = `<div class="bk-empty"><b>Belum ada Brand kit</b>${KIT.can_edit ? 'Buat brand & unggah logonya di <a href="brandkit.php" target="_blank">halaman Brand kit</a>.' : 'Brand kit dari pemilik akan muncul di sini setelah aplikasi diperbarui.'}</div>`;
     return;
   }
+  const shown = kits.filter(k => !q || k.name.toLowerCase().includes(q));
+  if (!shown.length) { $('bk-list').innerHTML = `<div class="bk-empty"><b>Tidak ditemukan</b>Tidak ada Brand kit bernama "${esc(q)}".</div>`; return; }
   const at = (m, extra = '') => `style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%${extra}"`;
-  $('bk-list').innerHTML = kits.map(k => {
+  // Satu item per template headline; brand tanpa template tetap tampil satu item (logo saja)
+  $('bk-list').innerHTML = shown.map(k => {
     const logos = bkLogos(k.id), tpls = bkTpls(k.id);
     const lgImgs = logos.map(l => `<img src="previews/overlays/${esc(l.file)}" alt="" ${at(presetLogoPlace(l), `;opacity:${(l.opacity ?? 100) / 100}`)}>`).join('');
-    return `<div class="bk" data-bk="${esc(k.id)}">
-      <div class="bk-h"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${tpls.length} template headline · ${logos.length} logo</small></div>
-      <div class="bk-st">Template headline</div>
-      ${tpls.length ? `<div class="bk-tpls">${tpls.map(([key, t]) => `<button type="button" class="bk-pv" data-bk-tpl="${esc(key)}" title="Pasang ${esc(t.name)} ke clip ini" aria-label="Pasang ${esc(t.name)}">${lgImgs}
-          <img class="hl" data-bkth="${esc(key)}" alt="" ${at({ x: 0.5, y: 0.3, w: 0.84 })}${bkThumbs[key] ? ` src="${bkThumbs[key]}"` : ' hidden'}></button>`).join('')}</div>`
-        : '<div class="bk-none">Belum ada template headline.</div>'}
-      <div class="bk-st">Logo</div>
-      ${logos.length ? logos.map(l => `<label class="bk-lg"><span class="th"><img src="previews/overlays/${esc(l.file)}" alt=""></span><span title="${esc(l.name)}">${esc(l.name)}</span>
-          <span class="switch"><input type="checkbox" data-bk-logo="${esc(l.id)}" ${E?.media.some(m => m.file === l.file && !m.ref) ? 'checked' : ''} aria-label="Pasang logo ${esc(l.name)}"></span></label>`).join('')
-        : '<div class="bk-none">Belum ada logo.</div>'}
-    </div>`;
+    const on = logos.length && logos.every(l => E?.media.some(m => m.file === l.file && !m.ref));
+    const foot = `<div class="bk-nm"><b title="${esc(k.name)}">${esc(k.name)}</b>${logos.length ? `<button type="button" class="bk-lgb${on ? ' on' : ''}" data-bk-logos="${esc(k.id)}"
+        title="${on ? 'Lepas' : 'Pasang'} logo ${esc(k.name)} sepanjang clip">${on ? '✓ ' : ''}Logo</button>` : ''}</div>`;
+    return (tpls.length ? tpls : [[null, null]]).map(([key, t]) => `<div class="bk-it" data-bk="${esc(k.id)}">
+      ${key ? `<button type="button" class="bk-pv" data-bk-tpl="${esc(key)}" title="Pasang ${esc(t.name)} ke clip ini" aria-label="Pasang ${esc(t.name)} dari ${esc(k.name)}">${lgImgs}
+          <img class="hl" data-bkth="${esc(key)}" alt="" ${at({ x: 0.5, y: 0.3, w: 0.84 })}${bkThumbs[key] ? ` src="${bkThumbs[key]}"` : ' hidden'}></button>`
+        : `<div class="bk-pv">${lgImgs}${logos.length ? '' : '<span class="none">Belum ada template & logo</span>'}</div>`}
+      ${foot}${tpls.length > 1 ? `<div class="bk-sub">${esc(t.name)}</div>` : ''}</div>`).join('');
   }).join('');
   paintBkThumbs();
 }
+$('bk-q').addEventListener('input', renderBrandKits);
 // Gambar template untuk preview portrait (ukuran penuh, bukan versi ringkas thumbnail panel Grafik)
 const bkThumbs = {};
 async function paintBkThumbs() {
@@ -9085,28 +9087,31 @@ async function paintBkThumbs() {
   }
 }
 $('bk-list').addEventListener('click', e => {
+  const lg = e.target.closest('[data-bk-logos]');
+  if (lg) return toggleBrandLogos(lg.dataset.bkLogos);
   const b = e.target.closest('[data-bk-tpl]');
   if (!b) return;
   if (!E) return toast('Tunggu editor selesai dimuat.');
   addGraphic(b.dataset.bkTpl);
 });
-$('bk-list').addEventListener('change', e => {
-  const t = e.target.closest('[data-bk-logo]');
-  if (!t) return;
-  const l = (KIT.items || []).find(x => x.id === t.dataset.bkLogo);
-  if (!l || !E) { t.checked = !t.checked; return toast('Tunggu editor selesai dimuat.'); }
-  if (isLocked('media')) { t.checked = !t.checked; return toast('Track Media sedang dikunci.'); }
-  if (t.checked) {
-    const [t0, t1] = E.trim;
-    E.media.push({ id: Math.random().toString(36).slice(2, 10), file: l.file, name: l.name, s: round3(t0), e: round3(t1), ...presetLogoPlace(l), opacity: l.opacity ?? 100 });
-    toast(`Logo ${l.name} dipasang sepanjang clip`);
-  } else {
-    E.media = E.media.filter(m => m.ref || m.file !== l.file);
+// Tombol Logo: pasang semua logo brand sepanjang clip, atau lepas kalau sudah terpasang
+function toggleBrandLogos(kid) {
+  const logos = bkLogos(kid);
+  if (!logos.length || !E) return toast('Tunggu editor selesai dimuat.');
+  if (isLocked('media')) return toast('Track Media sedang dikunci.');
+  const has = l => E.media.some(m => m.file === l.file && !m.ref);
+  if (logos.every(has)) {
+    const files = new Set(logos.map(l => l.file));
+    E.media = E.media.filter(m => m.ref || !files.has(m.file));
     if (sel.type === 'media') sel = { type: 'clip' };
-    toast(`Logo ${l.name} dilepas`);
+    toast('Logo brand dilepas');
+  } else {
+    const [t0, t1] = E.trim;
+    for (const l of logos.filter(l => !has(l))) E.media.push({ id: Math.random().toString(36).slice(2, 10), file: l.file, name: l.name, s: round3(t0), e: round3(t1), ...presetLogoPlace(l), opacity: l.opacity ?? 100 });
+    toast('Logo brand dipasang sepanjang clip');
   }
-  pause(); changed(); renderTimeline(); renderProps(); draw();
-});
+  pause(); changed(); renderTimeline(); renderProps(); draw(); renderBrandKits();
+}
 renderBrandKits();
 loadPresets();
 $('sty-cancel').onclick = closeStyle;
