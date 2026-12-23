@@ -168,10 +168,34 @@ for (const K of KIT.items || []) {
 }
 // Template headline khas brand: template kode di GFX dengan brand: '<id Brand kit>' (tipe bk_*). Kategorinya = nama brand,
 // tampil paling atas (kitCat); tersembunyi kalau Brand kit-nya dihapus / belum terpasang di laptop ini.
-for (const t of Object.values(GFX)) {
+// Posisi & ukuran tiap template brand mengikuti preview layar yang dikirim brand-nya (pusat x, y & lebar, pecahan layar 1080×1920;
+// diukur dari kotak di preview, y dihitung dari tepi atas kotak dengan teks bawaan). Template tanpa preview: bawah layar, lebar 84%.
+const BK_PLACE = {
+  bk_sudutgaya: { x: 0.5, y: 0.757, w: 0.976 },
+  bk_ruanghealing: { x: 0.5, y: 0.759, w: 1.04 },
+  bk_hidupbercerita: { x: 0.5, y: 0.734, w: 0.976 },
+  bk_dailyvibez: { x: 0.5, y: 0.76, w: 0.976 },
+  bk_dailypleasure: { x: 0.495, y: 0.768, w: 0.986 },
+  bk_buzzdit: { x: 0.5, y: 0.777, w: 1.04 },
+  bk_trendloop: { x: 0.5, y: 0.745, w: 1.04 },
+  bk_nextupdaily: { x: 0.5, y: 0.75, w: 0.976 },
+  bk_daybrief: { x: 0.5, y: 0.738, w: 0.976 },
+  bk_beatverse: { x: 0.497, y: 0.719, w: 0.982 },
+  bk_dailyspill: { x: 0.5, y: 0.777, w: 1.04 },
+  bk_popgroove: { x: 0.5, y: 0.75, w: 1.04 },
+  bk_audiosphere: { x: 0.5, y: 0.75, w: 1.04 },
+  bk_reffroom: { x: 0.5, y: 0.731, w: 0.976 },
+  bk_soundspill: { x: 0.5, y: 0.723, w: 0.976 },
+  bk_temponesia: { x: 0.5, y: 0.7, w: 1.04 },
+  bk_bedabeat: { x: 0.5, y: 0.708, w: 0.976 },
+  bk_genretika: { x: 0.5, y: 0.731, w: 0.976 },
+  bk_kabarmusik: { x: 0.5, y: 0.731, w: 0.976 },
+  bk_nadaalternatif: { x: 0.5, y: 0.75, w: 1.04 }
+};
+for (const [key, t] of Object.entries(GFX)) {
   if (!t.brand) continue;
   t.cat = kitName(t.brand); t.kitCat = true;
-  t.place ??= { x: 0.5, y: 0.78, w: 0.84 };   // posisi bawaan template brand: bagian bawah layar (pusat x, y & lebar, pecahan layar)
+  t.place ??= BK_PLACE[key] || { x: 0.5, y: 0.78, w: 0.84 };
   t.hidden = !(KIT.kits || []).some(k => k.id === t.brand);
 }
 const GFX_W = 900;  // lebar desain grafik (px pada layar 1080)
