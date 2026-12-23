@@ -59,6 +59,10 @@ const GFX = {
   bk_ruanghealing: { cat: 'Kotak sumber', brand: 'c6ad4d26', name: 'Kotak sumber', label: 'Source:', labelName: 'Sumber',
     text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#1D1D1D', c2: '#FFFFFF', c3: '#FFFFFF', cn: ['Kotak', 'Teks', 'Aksen'], hi: '#FFD43B',
     sb: { fs: 64, lh: 76, top: 47, gap: 38, sf: 20, bot: 50, pad: 49, acc: 11 } },
+  // Daily Vibez: kotak hijau limau bersudut bulat (r), judul biru Poppins 700
+  bk_dailyvibez: { cat: 'Kotak sumber', brand: 'bc90b468', name: 'Kotak bulat', label: 'Source:', labelName: 'Sumber',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#96FF00', c2: '#0078FF', cn: ['Kotak', 'Teks'], hi: '#111111',
+    sb: { fs: 66, lh: 80, top: 45, gap: 34, sf: 20, bot: 46, pad: 50, r: 53, w: 600 } },
   // Hidup Bercerita: label akun bertingkat (kata pertama di atas, sisanya di bawah) di kotak hitam menempel di atas kotak ungu,
   // lipatan segitiga hitam di pojok kiri atas kotak, ekor balon di kanan bawah. Baris sumber = isian src. c3 latar label & lipatan
   bk_hidupbercerita: { cat: 'Kotak sumber', brand: '5674a74a', name: 'Kotak cerita', label: 'HIDUP BERCERITA', labelName: 'Label akun', src: 'Source:',
@@ -296,14 +300,14 @@ async function gfxCanvas(p, scale = 2) {
         ops.push({ k: 'text', x: px, y: i * rh + rh * 0.79, t, font: tf, fill: p.c2 });
       });
     }
-    const hf = TF || tw ? titleFont('700', S.fs) : `600 ${S.fs * ts}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`;
+    const hf = TF || tw ? titleFont('700', S.fs) : `${S.w || 600} ${S.fs * ts}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`;
     meas.font = hf;
     const pad = S.pad, lines = richLines(meas, String(p.text || ''), BW - pad * 2), lh = LH(S.lh), pl = place('left', pad, BW - pad);
     const b0 = S.top + S.fs * ts * 0.74, last = b0 + (lines.length - 1) * lh;
     const sf = `600 ${S.sf * k}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`, sy = last + S.gap + S.sf * k;
     const bh = src ? sy + S.bot : last + S.gap;
     if (acc) ops.push({ k: 'box', x: 0, y: oy, w: W, h: bh + acc, r: 0, fill: p.c3 });
-    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: 0, fill: p.c1 });
+    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c1 });
     if (S.fold && oy) ops.push({ k: 'poly', pts: [[0, oy - 1], [S.fold[0], oy - 1], [0, oy + S.fold[1]]], fill: p.c3 });
     if (S.tail) ops.push({ k: 'poly', pts: [[S.tail.x - S.tail.w / 2, oy + bh - 1], [S.tail.x + S.tail.w / 2, oy + bh - 1], [S.tail.x, oy + bh + S.tail.h]], fill: p.c1 });
     lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: oy + b0 + i * lh, words: l, font: hf, fill: p.c2, hi: p.hc || GFX[T].hi }));
