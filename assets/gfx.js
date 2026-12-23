@@ -63,6 +63,11 @@ const GFX = {
   bk_dailyvibez: { cat: 'Kotak sumber', brand: 'bc90b468', name: 'Kotak bulat', label: 'Source:', labelName: 'Sumber',
     text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#96FF00', c2: '#0078FF', cn: ['Kotak', 'Teks'], hi: '#111111',
     sb: { fs: 66, lh: 80, top: 45, gap: 34, sf: 20, bot: 46, pad: 50, r: 53, w: 600 } },
+  // Daily Pleasure: kotak merah, bintang biru baling-baling di pojok kiri atas + nama akun (label) di tepi atas kotak,
+  // baris "Film:" tipis (isian src). c3 bintang
+  bk_dailypleasure: { cat: 'Kotak sumber', brand: '5616555e', name: 'Kotak bintang', label: 'Daily Pleasure', labelName: 'Nama akun', src: 'Film:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FF0607', c2: '#FFFFFF', c3: '#0078FF', cn: ['Kotak', 'Teks', 'Bintang'], hi: '#FFD43B',
+    sb: { fs: 67, lh: 80, top: 80, gap: 53, sf: 21, sw: 400, bot: 21, pad: 58, star: { pts: [[47,-47], [18,-18], [34,1], [-9,-4], [4,33], [31,25], [2,60], [44,67], [52,40], [68,83], [99,48], [80,30], [125,33], [114,-3], [88,7], [112,-28], [69,-34], [62,-9]], ox: 9, oy: 48 }, lab: { x: 57, y: 28, f: 28 } } },
   // Hidup Bercerita: label akun bertingkat (kata pertama di atas, sisanya di bawah) di kotak hitam menempel di atas kotak ungu,
   // lipatan segitiga hitam di pojok kiri atas kotak, ekor balon di kanan bawah. Baris sumber = isian src. c3 latar label & lipatan
   bk_hidupbercerita: { cat: 'Kotak sumber', brand: '5674a74a', name: 'Kotak cerita', label: 'HIDUP BERCERITA', labelName: 'Label akun', src: 'Source:',
@@ -146,7 +151,7 @@ async function gfxCanvas(p, scale = 2) {
   const TF = gfxTitleFont(p), tw = p.tw && (!TF || TF.ws.includes(+p.tw)) ? p.tw : '';
   if (tw) await document.fonts.load(`${tw} 40px "${TF ? TF.wf : 'ClipW Montserrat'}"`).catch(() => {});
   if (TF) await document.fonts.load(`40px "${TF.fam}"`).catch(() => {});
-  if (GFX[p.type]?.sb) await Promise.all(['600 40px "ClipW Poppins"', '700 40px "ClipW Poppins"', '800 40px "ClipW Inter"'].map(f => document.fonts.load(f).catch(() => {})));
+  if (GFX[p.type]?.sb) await Promise.all(['400 40px "ClipW Poppins"', '600 40px "ClipW Poppins"', '700 40px "ClipW Poppins"', '800 40px "ClipW Inter"'].map(f => document.fonts.load(f).catch(() => {})));
   if (String(p.type).startsWith('quote')) await Promise.all(['Clip Anton', 'Clip Roboto Slab', 'Clip Playfair Display']
     .map(f => document.fonts.load(`700 40px "${f}"`).catch(() => {})));
   const meas = document.createElement('canvas').getContext('2d');
@@ -287,10 +292,12 @@ async function gfxCanvas(p, scale = 2) {
     H = by + bh + ins;
   } else if (GFX[T]?.sb) {
     // Kotak sumber: judul rata kiri (bawaan Poppins 600), baris sumber Poppins 600 kecil di bawah judul
-    const S = GFX[T].sb, acc = S.acc && p.c3 ? S.acc : 0, BW = W - acc;
-    // Label akun bertingkat (S.tag) di atas kotak: kotak mulai di oy; tanpa S.tag, label = baris sumber
-    const src = S.tag ? String(p.src ?? GFX[T].src ?? '') : label;
-    let oy = 0;
+    // Bintang (S.star) menyembul di kiri atas kotak: kotak bergeser ox ke kanan & oy ke bawah (semua ops cabang ini digeser di akhir)
+    const S = GFX[T].sb, ox = S.star ? S.star.ox : 0, acc = S.acc && p.c3 ? S.acc : 0, BW = W - acc - ox, op0 = ops.length;
+    // Label akun bertingkat (S.tag) di atas kotak: kotak mulai di oy. Template dengan isian src: label = nama akun,
+    // baris sumber = src; tanpa isian src, label = baris sumber
+    const src = GFX[T].src !== undefined ? String(p.src ?? GFX[T].src) : label;
+    let oy = S.star ? S.star.oy : 0;
     if (S.tag && label.trim()) {
       const tf = `800 ${S.tag.f * k}px "ClipW Inter", "Clip Inter", "Clip Montserrat", sans-serif`, rh = S.tag.h * k, px = S.tag.px * k;
       const [w1, ...rest] = label.trim().split(/\s+/), rows = rest.length ? [w1, rest.join(' ')] : [w1];
@@ -304,7 +311,7 @@ async function gfxCanvas(p, scale = 2) {
     meas.font = hf;
     const pad = S.pad, lines = richLines(meas, String(p.text || ''), BW - pad * 2), lh = LH(S.lh), pl = place('left', pad, BW - pad);
     const b0 = S.top + S.fs * ts * 0.74, last = b0 + (lines.length - 1) * lh;
-    const sf = `600 ${S.sf * k}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`, sy = last + S.gap + S.sf * k;
+    const sf = `${S.sw || 600} ${S.sf * k}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`, sy = last + S.gap + S.sf * k;
     const bh = src ? sy + S.bot : last + S.gap;
     if (acc) ops.push({ k: 'box', x: 0, y: oy, w: W, h: bh + acc, r: 0, fill: p.c3 });
     ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c1 });
@@ -312,6 +319,19 @@ async function gfxCanvas(p, scale = 2) {
     if (S.tail) ops.push({ k: 'poly', pts: [[S.tail.x - S.tail.w / 2, oy + bh - 1], [S.tail.x + S.tail.w / 2, oy + bh - 1], [S.tail.x, oy + bh + S.tail.h]], fill: p.c1 });
     lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: oy + b0 + i * lh, words: l, font: hf, fill: p.c2, hi: p.hc || GFX[T].hi }));
     if (src) ops.push({ k: 'text', x: pad, y: oy + sy, t: src, font: sf, fill: p.c2 });
+    if (S.star) {
+      // Bintang baling-baling 6 bilah (titik relatif pojok kiri atas kotak, dari desain), lalu nama akun:
+      // kata pertama tipis, sisanya tebal, di tepi atas kotak
+      ops.push({ k: 'poly', pts: S.star.pts.map(([x, y]) => [x, oy + y]), fill: p.c3 });
+      if (label.trim()) {
+        const [w1, ...rest] = label.trim().split(/\s+/), f1 = `400 ${S.lab.f * k}px "ClipW Poppins", "Clip Poppins", sans-serif`;
+        const f2 = `700 ${S.lab.f * k}px "ClipW Poppins", "Clip Poppins", sans-serif`;
+        meas.font = f1; const x2 = S.lab.x + meas.measureText(w1 + ' ').width;
+        ops.push({ k: 'text', x: S.lab.x, y: oy + S.lab.y, t: w1, font: f1, fill: p.c2 });
+        if (rest.length) ops.push({ k: 'text', x: x2, y: oy + S.lab.y, t: rest.join(' '), font: f2, fill: p.c2 });
+      }
+    }
+    if (ox) for (const o of ops.slice(op0)) { if (o.pts) o.pts = o.pts.map(([x, y]) => [x + ox, y]); else o.x += ox; }
     H = oy + bh + Math.max(acc, S.tail ? S.tail.h : 0);
   } else if (T === 'breaking') {
     const tf = gfxFont('900', 30 * k); meas.font = tf;
