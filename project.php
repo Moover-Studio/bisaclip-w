@@ -1216,7 +1216,7 @@ function renderLeft() {
   $('g-text').innerHTML = Object.entries(GFX).filter(([, t]) => t.cat === 'Teks hook').map(tile).join('');
   const shown = Object.entries(GFX).filter(([, t]) => !t.hidden);
   const cats = [...new Set([...shown.filter(([, g]) => g.kitCat).map(([, g]) => g.cat), ...shown.map(([, g]) => g.cat)])].filter(c => c !== 'Teks hook');
-  $('g-gfx').innerHTML = cats.map(c => `<div class="sec">${esc(c)}</div><div class="gl${c === 'Banner judul' || c === 'Kartu kutipan' ? ' one' : ''}">`
+  $('g-gfx').innerHTML = cats.map(c => `<div class="sec">${esc(c)}</div><div class="gl${c === 'Banner judul' || c === 'Kartu kutipan' || c === 'Kartu tab' ? ' one' : ''}">`
     + shown.filter(([, t]) => t.cat === c).map(tile).join('') + '</div>').join('')
 ;
   renderTrGrid();

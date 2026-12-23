@@ -43,6 +43,13 @@ const GFX = {
   ].map(([k, name, c1, c2, c3]) => [k, { cat: 'Kartu kutipan', name, label: '🎬 Judul Film: Subjudul',
     text: 'Siapa sangka, *sahabat sendiri* yang jadi *dalang semuanya*… persahabatan mereka sampai hancur 😱',
     c1, c2, c3, cn: ['Aksen & sorotan', 'Kartu', 'Teks'], rich: true }])),
+  // Kartu tab: kotak berwarna bergaris putih tebal + tab label di pojok kiri atas (kata pertama di tab putih, sisanya di bawahnya).
+  // c1 kotak, c2 garis & tab, c3 teks
+  ...Object.fromEntries([
+    ['tab_orange', 'Oranye', 'LUCU TERUS', '#E46E34'],
+    ['tab_blue', 'Biru', 'Bahas Terus', '#0D28AE'],
+  ].map(([k, name, label, c1]) => [k, { cat: 'Kartu tab', name, label, text: 'Tulis judul atau kalimat hook kamu di sini',
+    c1, c2: '#FFFFFF', c3: '#FFFFFF', cn: ['Kotak', 'Garis & tab', 'Teks'] }])),
   minimal: { cat: 'Grafik news', name: 'Minimal', label: 'TERKINI', text: 'Pemerintah Umumkan Kebijakan Baru untuk Pekerja Muda',
     c1: '#2F7BF0', c2: '#0E131B', c3: '#FFFFFF', cn: ['Aksen', 'Kotak', 'Teks'] },
 };
@@ -230,6 +237,26 @@ async function gfxCanvas(p, scale = 2) {
     ops.push({ k: 'circle', x: bx, y: by, r: br, fill: p.c1 });
     ops.push({ k: 'text', x: bx, y: by + br * 0.95, t: '“', font: `900 ${br * 2.3}px "Clip Playfair Display", Georgia, serif`, fill: '#FFFFFF', align: 'center' });
     H = cy + ch + SY;
+  } else if (T.startsWith('tab_')) {
+    // Kartu tab: label dua baris (kata pertama di tab putih berwarna kotak, sisanya putih menimpa garis atas kartu),
+    // lipatan miring di kiri tab, teks utama di dalam kartu
+    const lf = gfxFont('900', 44 * k), [w1, ...rest] = label.trim().split(/\s+/), w2 = rest.join(' ');
+    meas.font = lf;
+    const tx = 64, tabH = label ? 52 * k : 0, tabW = label ? meas.measureText(w1).width + 18 * k : 0;
+    const by = tabH, LW = 18, hf = titleFont('800', 52); meas.font = hf;
+    const pad = 56, lines = richLines(meas, String(p.text || ''), W - pad * 2), lh = LH(64), pl = place('left', pad, W - pad);
+    const top = by + (w2 ? LW / 2 + 46 * k + 30 : 50);
+    const bh = Math.max(220, top - by + lines.length * lh + 46);
+    ops.push({ k: 'box', x: 0, y: by, w: W, h: bh, r: 48, fill: p.c1, line: p.c2, lw: LW, shadow: true });
+    if (label) {
+      const f = 24 * k;  // lipatan miring berwarna kotak di kiri tab, menutup garis atas kartu
+      ops.push({ k: 'poly', pts: [[tx - f, by + LW / 2], [tx - f, f * 0.8], [tx - f * 0.2, 0], [tx + 1, 0], [tx + 1, by + LW / 2]], fill: p.c1 });
+      ops.push({ k: 'box', x: tx, y: 0, w: tabW, h: tabH, r: 0, fill: p.c2 });
+      ops.push({ k: 'text', x: tx + 8 * k, y: tabH * 0.8, t: w1, font: lf, fill: p.c1 });
+      if (w2) ops.push({ k: 'text', x: tx + 26 * k, y: by + LW / 2 + 38 * k, t: w2, font: lf, fill: p.c2 });
+    }
+    lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: top + i * lh + lh * 0.78, words: l, font: hf, fill: p.c3, hi: HI }));
+    H = by + bh;
   } else if (T === 'breaking') {
     const tf = gfxFont('900', 30 * k); meas.font = tf;
     const tw = Math.min(W, meas.measureText(label.toUpperCase()).width + 40 * k), th = label ? 50 * k : 0;
@@ -267,6 +294,9 @@ async function gfxCanvas(p, scale = 2) {
       else g.fillStyle = o.fill;
       g.beginPath(); g.roundRect(o.x, o.y, o.w, o.h, o.r); g.fill();
       if (o.line) { g.shadowColor = 'transparent'; g.lineWidth = o.lw || 4; g.strokeStyle = o.line; g.stroke(); }
+    } else if (o.k === 'poly') {
+      g.beginPath(); o.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+      g.fillStyle = o.fill; g.fill();
     } else if (o.k === 'circle') {
       g.beginPath(); g.arc(o.x, o.y, o.r, 0, Math.PI * 2);
       g.fillStyle = o.fill; g.fill();

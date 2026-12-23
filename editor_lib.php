@@ -2359,7 +2359,7 @@ function edit_mids_before(array $mids, float $t): float
 function gfx_sanitize($g): ?array
 {
     // kit_<id> = template tim dari Brand kit (brandkit_lib.php)
-    if (!is_array($g) || !preg_match('/^kit_[a-f0-9]{10}$/', (string) ($g['type'] ?? '')) && !in_array($g['type'] ?? '', ['hook', 'hook_dark', 'hook_yellow', 'hook_red', 'hook_grad', 'hook_outline', 'clipnews', 'news', 'viral', 'breaking', 'minimal', 'banner', 'banner_blue', 'banner_dark', 'banner_yellow', 'banner_white', 'banner_square', 'banner_pill', 'quote', 'quote_dark', 'quote_blue', 'quote_yellow'], true)) {
+    if (!is_array($g) || !preg_match('/^kit_[a-f0-9]{10}$/', (string) ($g['type'] ?? '')) && !in_array($g['type'] ?? '', ['hook', 'hook_dark', 'hook_yellow', 'hook_red', 'hook_grad', 'hook_outline', 'clipnews', 'news', 'viral', 'breaking', 'minimal', 'banner', 'banner_blue', 'banner_dark', 'banner_yellow', 'banner_white', 'banner_square', 'banner_pill', 'quote', 'quote_dark', 'quote_blue', 'quote_yellow', 'tab_orange', 'tab_blue'], true)) {
         return null;
     }
     $hex = fn($v, $d) => preg_match('/^#[0-9a-f]{6}$/i', (string) $v) ? strtoupper((string) $v) : $d;
