@@ -461,5 +461,10 @@ const pfIcon = ty => `<svg class="pfi" viewBox="0 0 24 24" fill="none" stroke="c
   }
   window.bcUpdateOpen = open;
   window.bcUpdateInfo = () => D.check(false);
-  setTimeout(async () => { try { info = await D.check(false); if (!info.error) showPill(); } catch {} }, 1500);
+  // Cek ke server paling lambat tiap 10 menit (hasil di proses utama disimpan 30 menit, jadi rilis baru bisa terlambat terlihat)
+  setTimeout(async () => {
+    let fresh = false;
+    try { fresh = Date.now() - (+localStorage.getItem('bc-upd-at') || 0) > 10 * 60e3; if (fresh) localStorage.setItem('bc-upd-at', Date.now()); } catch {}
+    try { info = await D.check(fresh); if (!info.error) showPill(); } catch {}
+  }, 1500);
 })();
