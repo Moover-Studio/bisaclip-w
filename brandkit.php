@@ -38,7 +38,7 @@ ensure_dirs();
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   .bar p { margin: 0; font-size: 13px; color: var(--muted); }
   .new { display: flex; gap: 8px; }
-  .new .input { width: 260px; height: 36px; }
+  .new .input { width: 220px; height: 36px; }
   .note { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; color: var(--text-2); margin-bottom: 14px; }
   .note .i { width: 15px; height: 15px; flex: none; color: var(--muted); }
   .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr)); gap: 16px; }
@@ -90,6 +90,49 @@ ensure_dirs();
   .mini-lg { display: flex; gap: 6px; flex-wrap: wrap; }
   .mini-lg span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 999px; background: var(--surface-2); font-size: 11.5px; color: var(--text-2); }
   .mini-lg img { width: 22px; height: 22px; object-fit: contain; border-radius: 6px; background: repeating-conic-gradient(#2a2d33 0 25%, #1f2227 0 50%) 50% / 8px 8px; }
+  /* Galeri Brand kit: kartu seragam, preview layar 9:16 (headline + logo di posisi aslinya) */
+  .kbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .kbar .srch { position: relative; flex: 1; min-width: 200px; max-width: 340px; }
+  .kbar .srch .i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+  .kbar .srch input { width: 100%; height: 36px; padding-left: 34px; }
+  .kbar .cnt { font-size: 12.5px; color: var(--muted); margin-right: auto; }
+  .kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 14px; align-items: start; }
+  .kc { padding: 10px; display: flex; flex-direction: column; gap: 9px; transition: border-color .15s, transform .15s; }
+  .kc:hover { border-color: var(--border-strong); }
+  .kpv { position: relative; width: 100%; aspect-ratio: 9 / 16; border-radius: 10px; overflow: hidden;
+    background: linear-gradient(165deg, #3a4150, #161a21 72%); box-shadow: inset 0 0 0 1px var(--border); }
+  .kpv img { position: absolute; transform: translate(-50%, -50%); height: auto; max-width: none; pointer-events: none; }
+  .kpv .none { position: absolute; inset: auto 10px 14% 10px; text-align: center; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .kpv .more { position: absolute; right: 7px; top: 7px; padding: 2px 7px; border-radius: 999px; background: rgba(0, 0, 0, .6); font-size: 11px; font-weight: 600; color: #fff; }
+  .kstrip { display: flex; gap: 6px; overflow-x: auto; }
+  .kstrip button { flex: none; width: 34px; aspect-ratio: 9 / 16; border-radius: 6px; overflow: hidden; position: relative; padding: 0; cursor: pointer;
+    border: 1.5px solid transparent; background: linear-gradient(165deg, #3a4150, #161a21 72%); }
+  .kstrip button.on { border-color: var(--accent); }
+  .kstrip img { position: absolute; transform: translate(-50%, -50%); height: auto; max-width: none; }
+  .kc .nm-row { gap: 4px; }
+  .kc .nm { font-size: 14px; padding: 3px 6px; margin-left: -6px; }
+  .kc .ib { width: 28px; height: 28px; }
+  .kc .ib .i { width: 14px; height: 14px; }
+  .ktags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: -4px; }
+  .ktags span { padding: 2px 8px; border-radius: 999px; background: var(--surface-2); font-size: 11px; color: var(--text-2); }
+  .ktags span.off { color: var(--muted); background: none; box-shadow: inset 0 0 0 1px var(--border); }
+  .kset { border-top: 1px solid var(--border); padding-top: 8px; }
+  .kset summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); list-style: none; display: flex; align-items: center; justify-content: space-between; }
+  .kset summary::-webkit-details-marker { display: none; }
+  .kset summary::after { content: '▾'; font-size: 11px; }
+  .kset[open] summary::after { content: '▴'; }
+  .kset[open] summary { margin-bottom: 8px; }
+  .kset .lg-row { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; padding: 6px; }
+  .kset .lg-c { grid-column: 1 / -1; grid-row: 2; }
+  .kset .lg-row > .ib { grid-column: 3; grid-row: 1; }
+  .kset .lg-th { width: 34px; height: 34px; }
+  .kset .lg-ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; }
+  .kset .lg-ctl select { grid-column: 1 / -1; width: 100%; padding-right: 26px; background-position: right 8px center; }
+  .kset .lg-ctl input[type=range] { width: 100%; min-width: 0; }
+  .kset .lg-ctl output { min-width: 30px; text-align: right; }
+  .kset .add-lg { height: 32px; font-size: 12px; }
+  .kgrid .nores { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .kbar .srch { max-width: none; } }
   .empty-box { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
   .empty-box b { color: var(--text); }
   @media (max-width: 560px) { .pc { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px; } .pv { width: 96px; }
@@ -146,41 +189,66 @@ async function bk(action, body) {
 }
 
 /* ---------- Tab Brand kit ---------- */
+// Galeri: satu kartu per brand (urut abjad) — preview layar 9:16 berisi headline & logo di posisi aslinya.
+// Laptop tim: kartu bersih (lihat saja). Laptop pemilik: nama bisa diganti, hapus, dan "Atur logo" (posisi, ukuran, unggah).
+let kq = '';
+const kitSel = {};   // template yang sedang dipreview per brand (kalau brand punya lebih dari satu)
+const tplImg = (key, t) => { const pl = t.place || GFX_PLACE;
+  return `<img class="hl" data-tk="${esc(key)}" alt="" style="left:${pl.x * 100}%;top:${pl.y * 100}%;width:${pl.w * 100}%"${thumbs[key] ? ` src="${thumbs[key]}"` : ' hidden'}>`; };
+function kitCard(k) {
+  const logos = kitLogos(k.id), tpls = kitTpls(k.id), np = presets.filter(p => p.kit === k.id).length;
+  const cur = tpls.find(([key]) => key === kitSel[k.id]) || tpls[0];
+  const lgImgs = logos.map(l => img(l.file, { ...logoPlace(l), opacity: l.opacity }, '')).join('');
+  return `<div class="card kc" data-k="${k.id}" data-name="${esc(k.name.toLowerCase())}">
+    <div class="kpv">${lgImgs}${cur ? tplImg(...cur) : `<div class="none">Belum ada template headline</div>`}</div>
+    ${tpls.length > 1 ? `<div class="kstrip">${tpls.map(([key, t]) => `<button type="button" data-tsel="${esc(key)}" class="${key === cur[0] ? 'on' : ''}" title="${esc(t.name)}" aria-label="${esc(t.name)}">${tplImg(key, t)}</button>`).join('')}</div>` : ''}
+    <div class="nm-row">${OWNER ? `<input class="nm" value="${esc(k.name)}" maxlength="50" spellcheck="false" aria-label="Nama brand" title="Klik untuk ganti nama">
+        <button class="ib" data-kdel title="Hapus Brand kit" aria-label="Hapus Brand kit">${ic('trash')}</button>`
+      : `<input class="nm" value="${esc(k.name)}" readonly tabindex="-1" aria-label="Nama brand">`}</div>
+    <div class="ktags">${tpls.length ? `<span>${tpls.length > 1 ? tpls.length + ' headline' : esc(cur[1].name)}</span>` : '<span class="off">Tanpa headline</span>'}
+      ${logos.length ? `<span>${logos.length > 1 ? logos.length + ' logo' : 'Logo'}</span>` : ''}
+      ${OWNER && np ? `<span>${np} preset</span>` : ''}</div>
+    ${OWNER ? `<details class="kset"${k.id === openSet ? ' open' : ''}><summary>Atur logo${logos.length ? ` (${logos.length})` : ''}</summary><div class="logos">${logos.map(l => `<div class="lg-row" data-l="${l.id}">
+        <span class="lg-th"><img src="previews/overlays/${esc(l.file)}" alt=""></span>
+        <div class="lg-c"><div class="lg-ctl"><select class="input" data-pos aria-label="Posisi logo">${LOGO_POS.map(([p, n]) => `<option value="${p}" ${l.pos === p ? 'selected' : ''}>${n}</option>`).join('')}</select>
+          <input type="range" data-w min="5" max="60" step="1" value="${Math.round((l.w || 0.22) * 100)}" aria-label="Ukuran logo"><output>${Math.round((l.w || 0.22) * 100)}%</output></div></div>
+        <button class="ib" data-ldel title="Hapus logo" aria-label="Hapus logo">${ic('trash')}</button></div>`).join('')}
+      <label class="add-lg">${ic('upload')} Unggah logo<input type="file" data-up accept="image/png,image/jpeg,image/webp" multiple hidden></label></div></details>` : ''}
+  </div>`;
+}
+let openSet = null;   // kartu yang "Atur logo"-nya terbuka tetap terbuka setelah digambar ulang
 function renderKits() {
   $('n-kit').textContent = BK.kits.length || '';
+  const form = OWNER ? `<form class="new" id="new-kit"><input class="input" id="new-name" maxlength="50" placeholder="Nama brand baru" autocomplete="off">
+      <button class="btn primary" type="submit">${ic('plus')} Buat Brand kit</button></form>` : '';
   const head = `<div class="bar"><p>${OWNER ? 'Satu Brand kit per brand / akun. Template headline khas brand dibuat dari desain atau capture yang kamu kirim.'
-      : 'Brand kit dikelola pemilik. Di laptop ini kamu tinggal memakainya lewat preset dan panel Grafik di editor.'}</p>
-    ${OWNER ? `<form class="new" id="new-kit"><input class="input" id="new-name" maxlength="50" placeholder="Nama brand, mis. Sinema Update" autocomplete="off">
-      <button class="btn primary" type="submit">${ic('plus')} Buat Brand kit</button></form>` : ''}</div>`;
+      : 'Visual brand siap pakai: pilih lewat menu <b>Brand kit</b> di editor clip, atau lewat preset.'}</p></div>`;
   if (!BK.kits.length) {
-    $('pane-kit').innerHTML = head + `<div class="card empty-box"><b>Belum ada Brand kit</b><br>${OWNER ? 'Isi nama brand di atas, lalu klik <b>Buat Brand kit</b>.' : 'Brand kit dari pemilik akan muncul di sini setelah aplikasi diperbarui.'}</div>`;
+    $('pane-kit').innerHTML = head + (form ? `<div class="kbar">${form}</div>` : '') + `<div class="card empty-box"><b>Belum ada Brand kit</b><br>${OWNER ? 'Isi nama brand di atas, lalu klik <b>Buat Brand kit</b>.' : 'Brand kit dari pemilik akan muncul di sini setelah aplikasi diperbarui.'}</div>`;
     return;
   }
-  $('pane-kit').innerHTML = head + `<div class="list">${BK.kits.map(k => {
-    const logos = kitLogos(k.id), tpls = kitTpls(k.id);
-    const lgImgs = logos.map(l => img(l.file, { ...logoPlace(l), opacity: l.opacity }, 'lg')).join('');
-    return `<div class="card pc one" data-k="${k.id}">
-      <div class="bd">
-        <div class="nm-row"><input class="nm" value="${esc(k.name)}" maxlength="50" spellcheck="false" aria-label="Nama brand" ${OWNER ? 'title="Klik untuk ganti nama"' : 'readonly'}>
-          ${OWNER ? `<button class="ib" data-kdel title="Hapus Brand kit" aria-label="Hapus Brand kit">${ic('trash')}</button>` : ''}</div>
-        <div class="meta">${tpls.length} template headline · ${logos.length} logo · dipakai ${presets.filter(p => p.kit === k.id).length} preset</div>
-        <div class="sec-t">Template headline<span>${tpls.length || ''}</span></div>
-        ${tpls.length ? `<div class="tpls">${tpls.map(([key, t]) => `<div class="pv" title="${esc(t.name)}">${lgImgs}<img class="hl" data-tk="${esc(key)}" alt="" style="left:${(t.place || GFX_PLACE).x * 100}%;top:${(t.place || GFX_PLACE).y * 100}%;width:${(t.place || GFX_PLACE).w * 100}%"${thumbs[key] ? ` src="${thumbs[key]}"` : ' hidden'}></div>`).join('')}</div>`
-          : `<div class="empty-s">Belum ada template headline khusus brand ini.${OWNER ? ' Kirim desain atau capture headline-nya ke Claude untuk dibuatkan template.' : ''}</div>`}
-        <div class="sec-t">Logo<span>${logos.length || ''}</span></div>
-        <div class="logos">${logos.map(l => `<div class="lg-row" data-l="${l.id}">
-            <span class="lg-th"><img src="previews/overlays/${esc(l.file)}" alt=""></span>
-            <div class="lg-c"><b title="${esc(l.name)}">${esc(l.name)}</b>
-              ${OWNER ? `<div class="lg-ctl"><select class="input" data-pos aria-label="Posisi logo">${LOGO_POS.map(([p, n]) => `<option value="${p}" ${l.pos === p ? 'selected' : ''}>${n}</option>`).join('')}</select>
-                <input type="range" data-w min="5" max="60" step="1" value="${Math.round((l.w || 0.22) * 100)}" aria-label="Ukuran logo"><output>${Math.round((l.w || 0.22) * 100)}%</output></div>`
-                : `<small>${LOGO_POS.find(([p]) => p === l.pos)?.[1] || ''} · ${Math.round((l.w || 0.22) * 100)}% lebar layar</small>`}</div>
-            ${OWNER ? `<button class="ib" data-ldel title="Hapus logo" aria-label="Hapus logo">${ic('trash')}</button>` : '<span></span>'}</div>`).join('')}
-          ${OWNER ? `<label class="add-lg">${ic('upload')} Unggah logo<input type="file" data-up accept="image/png,image/jpeg,image/webp" multiple hidden></label>`
-            : logos.length ? '' : '<div class="empty-s">Belum ada logo.</div>'}</div>
-      </div></div>`;
-  }).join('')}</div>`;
+  const kits = [...BK.kits].sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
+  $('pane-kit').innerHTML = head + `<div class="kbar"><label class="srch">${ic('search')}<input class="input" id="kq" type="search" placeholder="Cari brand…" value="${esc(kq)}" autocomplete="off" aria-label="Cari Brand kit"></label>
+      <span class="cnt" id="kcnt"></span>${form}</div>
+    <div class="kgrid" id="kgrid">${kits.map(kitCard).join('')}<div class="card empty-box nores" hidden>Tidak ada Brand kit bernama "<b id="kq-t"></b>".</div></div>`;
+  filterKits();
   paintThumbs();
 }
+function filterKits() {
+  const q = kq.trim().toLowerCase(); let n = 0;
+  document.querySelectorAll('#kgrid .kc').forEach(c => { const on = !q || c.dataset.name.includes(q); c.hidden = !on; n += on; });
+  $('kcnt').textContent = q ? `${n} dari ${BK.kits.length} brand` : `${BK.kits.length} brand`;
+  const nr = document.querySelector('#kgrid .nores'); nr.hidden = n > 0; $('kq-t').textContent = kq.trim();
+}
+$('pane-kit').addEventListener('input', e => { if (e.target.id === 'kq') { kq = e.target.value; filterKits(); } });
+$('pane-kit').addEventListener('toggle', e => { if (e.target.matches?.('.kset')) openSet = e.target.open ? kOf(e.target)?.id : (openSet === kOf(e.target)?.id ? null : openSet); }, true);
+$('pane-kit').addEventListener('click', e => {
+  const b = e.target.closest('[data-tsel]'); if (!b) return;
+  const k = kOf(b); kitSel[k.id] = b.dataset.tsel;
+  const c = b.closest('.kc'), [key, t] = kitTpls(k.id).find(([x]) => x === b.dataset.tsel);
+  c.querySelector('.kpv img.hl').outerHTML = tplImg(key, t);
+  c.querySelectorAll('[data-tsel]').forEach(x => x.classList.toggle('on', x === b));
+});
 // Thumbnail template headline brand digambar sekali (canvas → PNG)
 async function paintThumbs() {
   for (const k of BK.kits) for (const [key, t] of kitTpls(k.id)) {
