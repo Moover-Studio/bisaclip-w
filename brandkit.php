@@ -1,8 +1,11 @@
 <?php
-// Brand kit preset: daftar preset yang dibuat di editor (menu Preset → +). Di sini preset bisa diganti nama, dihapus,
-// dan diberi logo (diunggah per preset). Logo diaktifkan per clip di editor (menu Preset → Setting preset).
-// Template headline khas brand dibuat langsung sebagai template grafik (assets/gfx.js), bukan dari halaman ini.
-// API: api.php?action=presets / preset_rename / preset_delete / preset_logo_add / preset_logo_update / preset_logo_delete.
+// Halaman Brand kit, dua tab:
+//  - Brand kit: aset VISUAL per brand = template headline khas brand (template kode di assets/gfx.js, properti brand)
+//    + logo. Hanya laptop pemilik yang bisa membuat / mengubah; laptop tim melihat & memakai saja.
+//  - Preset: resep editing yang dibuat di editor (menu Preset → +): ganti nama, hapus, pilih Brand kit-nya.
+//    Logo preset = logo Brand kit yang dipilih (diaktifkan per clip di editor: menu Preset → Setting preset).
+// API: brandkit_api.php?action=list / kit_create / kit_rename / kit_delete,
+//      api.php?action=bk_logo_add / bk_logo_update / bk_logo_delete / presets / preset_kit / preset_rename / preset_delete.
 require __DIR__ . '/config.php';
 require_once __DIR__ . '/brandkit_lib.php';
 require_local();
@@ -16,18 +19,24 @@ ensure_dirs();
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0b0d">
 <link rel="icon" type="image/png" href="assets/favicon-32.png">
-<title>Brand kit preset · BisaClip</title>
+<title>Brand kit · BisaClip</title>
 <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
 <style>
   .wrap.mid { max-width: 1100px; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 20px;
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 20px; margin-bottom: 18px;
     background: linear-gradient(120deg, rgba(0, 88, 211, .14), transparent 55%), var(--surface); }
   .head h1 { font-size: 20px; margin: 0 0 4px; }
-  .head p { margin: 0; font-size: 13px; color: var(--muted); }
+  .head p { margin: 0; font-size: 13px; color: var(--muted); max-width: 640px; line-height: 1.5; }
   .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
-  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr)); gap: 16px; margin-top: 18px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .bar p { margin: 0; font-size: 13px; color: var(--muted); }
+  .new { display: flex; gap: 8px; }
+  .new .input { width: 260px; height: 36px; }
+  .note { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; color: var(--text-2); margin-bottom: 14px; }
+  .note .i { width: 15px; height: 15px; flex: none; color: var(--muted); }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr)); gap: 16px; }
   .pc { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 18px; padding: 16px; }
-  /* Mini layar 9:16: grafik & media preset, contoh subtitle, logo preset (garis putus-putus) */
+  /* Mini layar 9:16: grafik & media, contoh subtitle, logo (garis putus-putus) */
   .pv { position: relative; width: 150px; aspect-ratio: 9 / 16; border-radius: 12px; overflow: hidden; align-self: start;
     background: linear-gradient(165deg, #3a4150, #161a21 72%); box-shadow: inset 0 0 0 1px var(--border); }
   .pv img { position: absolute; transform: translate(-50%, -50%); height: auto; max-width: none; pointer-events: none; }
@@ -38,8 +47,9 @@ ensure_dirs();
   .nm-row { display: flex; align-items: center; gap: 8px; }
   .nm { flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 700; color: var(--text); background: none; border: 1px solid transparent;
     border-radius: 8px; padding: 5px 8px; margin-left: -8px; }
-  .nm:hover { border-color: var(--border); }
-  .nm:focus { outline: none; border-color: var(--accent); background: var(--surface-2); }
+  .nm:not([readonly]):hover { border-color: var(--border); }
+  .nm:not([readonly]):focus { outline: none; border-color: var(--accent); background: var(--surface-2); }
+  .nm[readonly] { cursor: default; }
   .ib { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
   .ib:hover { background: rgba(229, 72, 77, .14); color: #f87171; }
   .ib .i { width: 16px; height: 16px; }
@@ -48,6 +58,12 @@ ensure_dirs();
   .chips span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); font-size: 11.5px; color: var(--text-2); }
   .chips i { width: 9px; height: 9px; border-radius: 50%; }
   .sec-t { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .tpl { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 12px; background: var(--surface-2); }
+  .tpl .th { display: grid; place-items: center; height: 74px; border-radius: 8px; background: linear-gradient(165deg, #3a4150, #161a21); overflow: hidden; }
+  .tpl .th img { max-width: 92%; max-height: 90%; object-fit: contain; }
+  .tpl span { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .empty-s { font-size: 12.5px; color: var(--muted); line-height: 1.5; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
   .logos { display: flex; flex-direction: column; gap: 8px; }
   .lg-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; border-radius: 12px; background: var(--surface-2); }
   .lg-th { width: 44px; height: 44px; border-radius: 9px; display: grid; place-items: center; padding: 4px;
@@ -55,18 +71,24 @@ ensure_dirs();
   .lg-th img { max-width: 100%; max-height: 100%; object-fit: contain; }
   .lg-c { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .lg-c b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lg-c small { font-size: 11.5px; color: var(--muted); }
   .lg-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .lg-ctl select { height: 30px; padding: 0 34px 0 10px; background-position: right 11px center; font-size: 12px; width: auto; }
+  .lg-ctl select, .kit-sel select { height: 30px; padding: 0 34px 0 10px; background-position: right 11px center; font-size: 12px; width: auto; }
   .lg-ctl input[type=range] { width: 110px; }
   .lg-ctl output { font-size: 11.5px; color: var(--muted); min-width: 34px; }
   .add-lg { display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border: 1.5px dashed var(--border-strong); border-radius: 12px;
     color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color .15s, color .15s; }
   .add-lg:hover, .add-lg.over { border-color: var(--accent); color: var(--accent-fg); }
   .add-lg .i { width: 15px; height: 15px; }
-  .empty-box { margin-top: 18px; padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+  .kit-sel { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+  .kit-sel select { max-width: 100%; }
+  .mini-lg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mini-lg span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 999px; background: var(--surface-2); font-size: 11.5px; color: var(--text-2); }
+  .mini-lg img { width: 22px; height: 22px; object-fit: contain; border-radius: 6px; background: repeating-conic-gradient(#2a2d33 0 25%, #1f2227 0 50%) 50% / 8px 8px; }
+  .empty-box { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
   .empty-box b { color: var(--text); }
-  @media (max-width: 560px) { .pc { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px; } .pv { width: 96px; } .logos, .sec-t { grid-column: 1 / -1; }
-    .lg-ctl input[type=range] { width: 90px; } }
+  @media (max-width: 560px) { .pc { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px; } .pv { width: 96px; }
+    .lg-ctl input[type=range] { width: 90px; } .new .input { width: 100%; } .new { width: 100%; } }
 </style>
 </head>
 <body>
@@ -77,20 +99,28 @@ ensure_dirs();
   </header>
   <div class="card head">
     <div>
-      <div class="eyebrow"><span class="grad-text">Brand kit</span></div>
-      <h1>Brand kit preset</h1>
-      <p>Preset dibuat di editor (menu Preset → +). Di sini tambahkan logo, ganti nama, atau hapus.</p>
+      <div class="eyebrow"><span class="grad-text">Brand kit & preset</span></div>
+      <h1>Brand kit</h1>
+      <p><b>Brand kit</b> berisi visual brand: template headline khas brand dan logo. <b>Preset</b> adalah resep editing
+        (subtitle, grafik, musik, filter) yang memakai satu Brand kit.</p>
     </div>
   </div>
-  <div id="list" class="list"></div>
+  <div class="tabs" id="tabs" role="tablist">
+    <button class="tab" data-tab="kit" role="tab">Brand kit<span class="count" id="n-kit"></span></button>
+    <button class="tab" data-tab="preset" role="tab">Preset<span class="count" id="n-preset"></span></button>
+  </div>
+  <section id="pane-kit"></section>
+  <section id="pane-preset" hidden></section>
 </div>
 
 <script src="assets/common.js?v=<?= filemtime(__DIR__ . '/assets/common.js') ?>"></script>
 <?= brandkit_script() ?>
 <script src="assets/gfx.js?v=<?= filemtime(__DIR__ . '/assets/gfx.js') ?>"></script>
 <script>
-let presets = [];
-// Posisi logo preset di layar 1080x1920 (pusat x, y & lebar dalam pecahan layar) — sama dengan presetLogoPlace() di editor
+let BK = window.BRAND_KIT || { kits: [], items: [], can_edit: false }, presets = [], tab = 'kit';
+const OWNER = !!BK.can_edit;
+const thumbs = {};
+// Posisi logo di layar 1080x1920 (pusat x, y & lebar dalam pecahan layar) — sama dengan presetLogoPlace() di editor
 const LOGO_POS = [['tl', 'Kiri atas'], ['tc', 'Tengah atas'], ['tr', 'Kanan atas'], ['bl', 'Kiri bawah'], ['bc', 'Tengah bawah'], ['br', 'Kanan bawah']];
 function logoPlace(l) {
   const w = l.w || 0.22, hf = w * 1080 / (l.ar || 1) / 1920, mx = 0.05, my = 0.035;
@@ -98,10 +128,123 @@ function logoPlace(l) {
   const y = l.pos?.[0] === 'b' ? 1 - my - hf / 2 : my + hf / 2;
   return { x: Math.round(x * 1e4) / 1e4, y: Math.round(y * 1e4) / 1e4, w };
 }
-const FONT_NAMES = {};
+const kitLogos = id => (BK.items || []).filter(it => it.kit === id && it.kind === 'logo' && !it.deleted && it.pos);
+const kitTpls = id => Object.entries(GFX).filter(([, t]) => t.brand === id);
+const img = (src, m, cls = '') => `<img class="${cls}" src="previews/overlays/${esc(src)}" alt="" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;opacity:${(m.opacity ?? 100) / 100}">`;
+
+async function bk(action, body) {
+  const res = await fetch('brandkit_api.php?action=' + action, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const d = await res.json().catch(() => ({ error: 'Terjadi kesalahan di aplikasi.' }));
+  if (!res.ok || d.error) throw new Error(d.error || 'Terjadi kesalahan.');
+  return d;
+}
+
+/* ---------- Tab Brand kit ---------- */
+function renderKits() {
+  $('n-kit').textContent = BK.kits.length || '';
+  const head = `<div class="bar"><p>${OWNER ? 'Satu Brand kit per brand / akun. Template headline khas brand dibuat dari desain atau capture yang kamu kirim.'
+      : 'Brand kit dikelola pemilik. Di laptop ini kamu tinggal memakainya lewat preset dan panel Grafik di editor.'}</p>
+    ${OWNER ? `<form class="new" id="new-kit"><input class="input" id="new-name" maxlength="50" placeholder="Nama brand, mis. Sinema Update" autocomplete="off">
+      <button class="btn primary" type="submit">${ic('plus')} Buat Brand kit</button></form>` : ''}</div>`;
+  if (!BK.kits.length) {
+    $('pane-kit').innerHTML = head + `<div class="card empty-box"><b>Belum ada Brand kit</b><br>${OWNER ? 'Isi nama brand di atas, lalu klik <b>Buat Brand kit</b>.' : 'Brand kit dari pemilik akan muncul di sini setelah aplikasi diperbarui.'}</div>`;
+    return;
+  }
+  $('pane-kit').innerHTML = head + `<div class="list">${BK.kits.map(k => {
+    const logos = kitLogos(k.id), tpls = kitTpls(k.id);
+    return `<div class="card pc" data-k="${k.id}"><div class="pv">${logos.map(l => img(l.file, { ...logoPlace(l), opacity: l.opacity }, 'lg')).join('')}</div>
+      <div class="bd">
+        <div class="nm-row"><input class="nm" value="${esc(k.name)}" maxlength="50" spellcheck="false" aria-label="Nama brand" ${OWNER ? 'title="Klik untuk ganti nama"' : 'readonly'}>
+          ${OWNER ? `<button class="ib" data-kdel title="Hapus Brand kit" aria-label="Hapus Brand kit">${ic('trash')}</button>` : ''}</div>
+        <div class="meta">${tpls.length} template headline · ${logos.length} logo · dipakai ${presets.filter(p => p.kit === k.id).length} preset</div>
+        <div class="sec-t">Template headline<span>${tpls.length || ''}</span></div>
+        ${tpls.length ? `<div class="tpls">${tpls.map(([key, t]) => `<div class="tpl"><div class="th">${thumbs[key] ? `<img src="${thumbs[key]}" alt="">` : ''}</div><span title="${esc(t.name)}">${esc(t.name)}</span></div>`).join('')}</div>`
+          : `<div class="empty-s">Belum ada template headline khusus brand ini.${OWNER ? ' Kirim desain atau capture headline-nya ke Claude untuk dibuatkan template.' : ''}</div>`}
+        <div class="sec-t">Logo<span>${logos.length || ''}</span></div>
+        <div class="logos">${logos.map(l => `<div class="lg-row" data-l="${l.id}">
+            <span class="lg-th"><img src="previews/overlays/${esc(l.file)}" alt=""></span>
+            <div class="lg-c"><b title="${esc(l.name)}">${esc(l.name)}</b>
+              ${OWNER ? `<div class="lg-ctl"><select class="input" data-pos aria-label="Posisi logo">${LOGO_POS.map(([p, n]) => `<option value="${p}" ${l.pos === p ? 'selected' : ''}>${n}</option>`).join('')}</select>
+                <input type="range" data-w min="5" max="60" step="1" value="${Math.round((l.w || 0.22) * 100)}" aria-label="Ukuran logo"><output>${Math.round((l.w || 0.22) * 100)}%</output></div>`
+                : `<small>${LOGO_POS.find(([p]) => p === l.pos)?.[1] || ''} · ${Math.round((l.w || 0.22) * 100)}% lebar layar</small>`}</div>
+            ${OWNER ? `<button class="ib" data-ldel title="Hapus logo" aria-label="Hapus logo">${ic('trash')}</button>` : '<span></span>'}</div>`).join('')}
+          ${OWNER ? `<label class="add-lg">${ic('upload')} Unggah logo<input type="file" data-up accept="image/png,image/jpeg,image/webp" multiple hidden></label>`
+            : logos.length ? '' : '<div class="empty-s">Belum ada logo.</div>'}</div>
+      </div></div>`;
+  }).join('')}</div>`;
+  paintThumbs();
+}
+// Thumbnail template headline brand digambar sekali (canvas → PNG)
+async function paintThumbs() {
+  for (const k of BK.kits) for (const [key, t] of kitTpls(k.id)) {
+    if (thumbs[key]) continue;
+    try { thumbs[key] = (await gfxCanvas({ type: key, ...t, thumb: true }, 0.4)).toDataURL('image/png'); } catch { continue; }
+    const el = document.querySelector(`[data-k="${k.id}"] .tpls .tpl:nth-child(${kitTpls(k.id).findIndex(([x]) => x === key) + 1}) .th`);
+    if (el) el.innerHTML = `<img src="${thumbs[key]}" alt="">`;
+  }
+}
+const kOf = el => BK.kits.find(k => k.id === el.closest('[data-k]')?.dataset.k);
+async function uploadLogos(k, files) {
+  for (const f of files) {
+    const fd = new FormData();
+    fd.append('kit', k.id); fd.append('file', f);
+    try {
+      const res = await fetch('api.php?action=bk_logo_add', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (!res.ok || d.error) throw new Error(d.error || 'Logo gagal diunggah.');
+      BK = d;
+    } catch (e) { toast(`${f.name}: ${e.message}`); }
+  }
+  renderKits();
+  toast('Logo ditambahkan · aktifkan di editor: menu Preset → Setting preset');
+}
+$('pane-kit').addEventListener('submit', async e => {
+  if (e.target.id !== 'new-kit') return;
+  e.preventDefault();
+  const name = $('new-name').value.trim();
+  if (!name) return $('new-name').focus();
+  try { BK = await bk('kit_create', { name }); renderKits(); toast(`Brand kit "${name}" dibuat`); } catch (err) { toast(err.message); }
+});
+$('pane-kit').addEventListener('click', async e => {
+  const k = kOf(e.target);
+  if (!k || !OWNER) return;
+  if (e.target.closest('[data-kdel]')) {
+    const n = presets.filter(p => p.kit === k.id).length;
+    if (!await bcConfirm({ title: `Hapus Brand kit "${k.name}"?`, text: `Template headline & logonya hilang dari editor${n ? `, dan ${n} preset yang memakainya jadi tanpa Brand kit` : ''}. Clip yang sudah memakainya tidak berubah.`, ok: 'Hapus Brand kit' })) return;
+    try { BK = await bk('kit_delete', { id: k.id }); await loadPresets(); renderKits(); toast('Brand kit dihapus'); } catch (err) { toast(err.message); }
+  }
+  const ld = e.target.closest('[data-ldel]');
+  if (ld) {
+    const l = kitLogos(k.id).find(x => x.id === ld.closest('[data-l]').dataset.l);
+    if (!await bcConfirm({ title: `Hapus logo "${l.name}"?`, text: 'Logo hilang dari Setting preset di editor. Clip yang sudah memasangnya tidak berubah.', ok: 'Hapus logo' })) return;
+    try { BK = await api('bk_logo_delete', { id: l.id }); renderKits(); } catch (err) { toast(err.message); }
+  }
+});
+$('pane-kit').addEventListener('change', async e => {
+  const k = kOf(e.target);
+  if (!k || !OWNER) return;
+  try {
+    if (e.target.matches('.nm')) {
+      const name = e.target.value.trim();
+      if (!name || name === k.name) { e.target.value = k.name; return; }
+      BK = await bk('kit_rename', { id: k.id, name }); toast('Nama Brand kit disimpan');
+    } else if (e.target.matches('[data-up]')) { await uploadLogos(k, [...e.target.files]); return; }
+    else if (e.target.matches('[data-pos], [data-w]')) {
+      const row = e.target.closest('[data-l]');
+      BK = await api('bk_logo_update', { id: row.dataset.l, pos: row.querySelector('[data-pos]').value, w: +row.querySelector('[data-w]').value / 100 });
+    } else return;
+    renderKits();
+  } catch (err) { toast(err.message); }
+});
+$('pane-kit').addEventListener('input', e => { if (e.target.matches('[data-w]')) e.target.nextElementSibling.textContent = e.target.value + '%'; });
+$('pane-kit').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.nm')) e.target.blur(); });
+['dragenter', 'dragover'].forEach(ev => $('pane-kit').addEventListener(ev, e => { const z = e.target.closest?.('.add-lg'); if (z) { e.preventDefault(); z.classList.add('over'); } }));
+['dragleave', 'drop'].forEach(ev => $('pane-kit').addEventListener(ev, e => { const z = e.target.closest?.('.add-lg'); if (z) { e.preventDefault(); z.classList.remove('over'); } }));
+$('pane-kit').addEventListener('drop', e => { const z = e.target.closest?.('.add-lg'); const k = z && kOf(z); if (k) uploadLogos(k, [...e.dataTransfer.files].filter(f => /^image\//.test(f.type))); });
+
+/* ---------- Tab Preset ---------- */
 function preview(p) {
-  const S = p.edit || {}, img = (src, m, cls = '') => `<img class="${cls}" src="previews/overlays/${esc(src)}" alt="" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;opacity:${(m.opacity ?? 100) / 100}">`;
-  const st = S.style || {};
+  const S = p.edit || {}, st = S.style || {};
   return `<div class="pv">${(S.media || []).filter(m => m.file).map(m => img(m.file, m)).join('')}
     ${S.subtitles !== false && S.style ? `<span class="sb" style="top:${(st.pos ?? 0.71) * 100}%;color:${esc(st.color || '#fff')}">AB<span style="color:${esc(st.highlight || '#FFD400')}">CD</span></span>` : ''}
     ${(p.logos || []).map(l => img(l.file, { ...logoPlace(l), opacity: l.opacity }, 'lg')).join('')}</div>`;
@@ -115,58 +258,35 @@ function chips(S) {
   if (S.music?.length) out.push(`<span>♪ ${esc(S.music[0].name || 'Musik')}</span>`);
   return out.join('');
 }
-function render() {
+function renderPresets() {
+  $('n-preset').textContent = presets.length || '';
   if (!presets.length) {
-    $('list').outerHTML = `<div class="card empty-box" id="list"><b>Belum ada preset</b><br>Buka editor clip, atur style (subtitle, grafik, filter, musik), lalu klik <b>+</b> di menu Preset.</div>`;
+    $('pane-preset').innerHTML = `<div class="card empty-box"><b>Belum ada preset</b><br>Buka editor clip, atur style (subtitle, grafik, filter, musik), lalu klik <b>+</b> di menu Preset.</div>`;
     return;
   }
-  $('list').innerHTML = presets.map(p => `<div class="card pc" data-p="${p.id}">${preview(p)}
+  $('pane-preset').innerHTML = `<div class="bar"><p>Preset dibuat di editor (menu Preset → +). Di sini pilih Brand kit-nya, ganti nama, atau hapus.</p></div>
+    <div class="list">${presets.map(p => `<div class="card pc" data-p="${p.id}">${preview(p)}
     <div class="bd">
       <div class="nm-row"><input class="nm" value="${esc(p.name)}" maxlength="60" spellcheck="false" aria-label="Nama preset" title="Klik untuk ganti nama">
         <button class="ib" data-del title="Hapus preset" aria-label="Hapus preset">${ic('trash')}</button></div>
       <div class="meta">Diperbarui ${new Date((p.updated_at || p.created_at) * 1000).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
       <div class="chips">${chips(p.edit || {})}</div>
-      <div class="sec-t">Logo<span>${(p.logos || []).length || ''}</span></div>
-      <div class="logos">${(p.logos || []).map(l => `<div class="lg-row" data-l="${l.id}">
-          <span class="lg-th"><img src="previews/overlays/${esc(l.file)}" alt=""></span>
-          <div class="lg-c"><b title="${esc(l.name)}">${esc(l.name)}</b>
-            <div class="lg-ctl"><select class="input" data-pos aria-label="Posisi logo">${LOGO_POS.map(([k, n]) => `<option value="${k}" ${l.pos === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
-              <input type="range" data-w min="5" max="60" step="1" value="${Math.round((l.w || 0.22) * 100)}" aria-label="Ukuran logo"><output>${Math.round((l.w || 0.22) * 100)}%</output></div></div>
-          <button class="ib" data-ldel title="Hapus logo" aria-label="Hapus logo">${ic('trash')}</button></div>`).join('')}
-        <label class="add-lg">${ic('upload')} Unggah logo<input type="file" data-up accept="image/png,image/jpeg,image/webp" multiple hidden></label></div>
-    </div></div>`).join('');
+      <div class="sec-t">Brand kit</div>
+      <label class="kit-sel"><select class="input" data-kit aria-label="Brand kit preset ini"><option value="">Tanpa Brand kit</option>
+        ${BK.kits.map(k => `<option value="${esc(k.id)}" ${p.kit === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
+      ${(p.logos || []).length ? `<div class="mini-lg">${p.logos.map(l => `<span><img src="previews/overlays/${esc(l.file)}" alt="">${esc(l.name)}</span>`).join('')}</div>`
+        : `<div class="meta">${p.kit ? 'Brand kit ini belum punya logo.' : BK.kits.length ? 'Pilih Brand kit supaya logo brand bisa dipasang dari preset ini.' : 'Belum ada Brand kit.'}</div>`}
+    </div></div>`).join('')}</div>`;
 }
-const load = async () => { try { presets = (await api('presets')).presets; render(); } catch (e) { toast(e.message); } };
 const pOf = el => presets.find(p => p.id === el.closest('[data-p]')?.dataset.p);
-async function upload(p, files) {
-  for (const f of files) {
-    const fd = new FormData();
-    fd.append('id', p.id); fd.append('file', f);
-    try {
-      const res = await fetch('api.php?action=preset_logo_add', { method: 'POST', body: fd });
-      const d = await res.json();
-      if (!res.ok || d.error) throw new Error(d.error || 'Logo gagal diunggah.');
-      presets = d.presets;
-    } catch (e) { toast(`${f.name}: ${e.message}`); }
-  }
-  render();
-  toast('Logo ditambahkan · aktifkan di editor: menu Preset → Setting preset');
-}
-$('list').addEventListener('click', async e => {
+async function loadPresets() { try { presets = (await api('presets')).presets; } catch (e) { toast(e.message); } renderPresets(); }
+$('pane-preset').addEventListener('click', async e => {
   const p = pOf(e.target);
-  if (!p) return;
-  if (e.target.closest('[data-del]')) {
-    if (!await bcConfirm({ title: `Hapus preset "${p.name}"?`, text: `Preset${(p.logos || []).length ? ` & ${p.logos.length} logonya` : ''} hilang dari editor. Clip yang sudah memakai preset ini tidak berubah.`, ok: 'Hapus preset' })) return;
-    try { presets = (await api('preset_delete', { id: p.id })).presets; render(); toast('Preset dihapus'); } catch (err) { toast(err.message); }
-  }
-  const ld = e.target.closest('[data-ldel]');
-  if (ld) {
-    const l = p.logos.find(x => x.id === ld.closest('[data-l]').dataset.l);
-    if (!await bcConfirm({ title: `Hapus logo "${l.name}"?`, text: 'Logo hilang dari Setting preset di editor. Clip yang sudah memasangnya tidak berubah.', ok: 'Hapus logo' })) return;
-    try { presets = (await api('preset_logo_delete', { id: p.id, logo: l.id })).presets; render(); } catch (err) { toast(err.message); }
-  }
+  if (!p || !e.target.closest('[data-del]')) return;
+  if (!await bcConfirm({ title: `Hapus preset "${p.name}"?`, text: 'Preset hilang dari editor. Clip yang sudah memakai preset ini tidak berubah. Brand kit-nya tetap ada.', ok: 'Hapus preset' })) return;
+  try { presets = (await api('preset_delete', { id: p.id })).presets; renderPresets(); renderKits(); toast('Preset dihapus'); } catch (err) { toast(err.message); }
 });
-$('list').addEventListener('change', async e => {
+$('pane-preset').addEventListener('change', async e => {
   const p = pOf(e.target);
   if (!p) return;
   try {
@@ -174,25 +294,26 @@ $('list').addEventListener('change', async e => {
       const name = e.target.value.trim();
       if (!name || name === p.name) { e.target.value = p.name; return; }
       presets = (await api('preset_rename', { id: p.id, name })).presets; toast('Nama preset disimpan');
-    } else if (e.target.matches('[data-up]')) { await upload(p, [...e.target.files]); return; }
-    else if (e.target.matches('[data-pos], [data-w]')) {
-      const row = e.target.closest('[data-l]');
-      presets = (await api('preset_logo_update', { id: p.id, logo: row.dataset.l, pos: row.querySelector('[data-pos]').value, w: +row.querySelector('[data-w]').value / 100 })).presets;
-    }
-    render();
+    } else if (e.target.matches('[data-kit]')) {
+      presets = (await api('preset_kit', { id: p.id, kit: e.target.value })).presets; toast(e.target.value ? 'Brand kit preset disimpan' : 'Brand kit dilepas dari preset');
+    } else return;
+    renderPresets(); renderKits();
   } catch (err) { toast(err.message); }
 });
-// Geser slider ukuran: angka & pratinjau ikut langsung (disimpan saat dilepas)
-$('list').addEventListener('input', e => {
-  if (!e.target.matches('[data-w]')) return;
-  e.target.nextElementSibling.textContent = e.target.value + '%';
-});
-$('list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.nm')) e.target.blur(); });
-// Seret file logo ke kotak Unggah logo
-['dragenter', 'dragover'].forEach(ev => $('list').addEventListener(ev, e => { const z = e.target.closest?.('.add-lg'); if (z) { e.preventDefault(); z.classList.add('over'); } }));
-['dragleave', 'drop'].forEach(ev => $('list').addEventListener(ev, e => { const z = e.target.closest?.('.add-lg'); if (z) { e.preventDefault(); z.classList.remove('over'); } }));
-$('list').addEventListener('drop', e => { const z = e.target.closest?.('.add-lg'); const p = z && pOf(z); if (p) upload(p, [...e.dataTransfer.files].filter(f => /^image\//.test(f.type))); });
-load();
+$('pane-preset').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.nm')) e.target.blur(); });
+
+/* ---------- Tab ---------- */
+function setTab(t) {
+  tab = t === 'preset' ? 'preset' : 'kit';
+  document.querySelectorAll('#tabs .tab').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
+  $('pane-kit').hidden = tab !== 'kit';
+  $('pane-preset').hidden = tab !== 'preset';
+  try { localStorage.setItem('bk-tab', tab); } catch {}
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
+setTab(new URLSearchParams(location.search).get('tab') || (() => { try { return localStorage.getItem('bk-tab'); } catch { return null; } })() || 'kit');
+renderKits();
+loadPresets().then(renderKits);
 </script>
 </body>
 </html>

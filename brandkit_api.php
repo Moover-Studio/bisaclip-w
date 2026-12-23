@@ -38,7 +38,7 @@ function bk_kit_ids(array $kit): array
 $action = (string) ($_GET['action'] ?? '');
 // Laptop tim hanya boleh melihat & menerima Brand kit (impor file dari developer), tidak membuat / mengubah / mengekspor
 if (!in_array($action, ['list', 'import'], true) && !brandkit_can_edit()) {
-    bk_respond(['error' => 'Brand kit hanya bisa diubah dari laptop developer utama.'], 403);
+    bk_respond(['error' => 'Brand kit hanya bisa diubah dari laptop pemilik.'], 403);
 }
 switch ($action) {
     case 'list':
@@ -47,12 +47,12 @@ switch ($action) {
     case 'kit_create':
         $name = brandkit_kit_name((string) (bk_input()['name'] ?? ''));
         if ($name === '') {
-            bk_respond(['error' => 'Isi nama akun dulu.'], 400);
+            bk_respond(['error' => 'Isi nama brand dulu.'], 400);
         }
         $kit = brandkit_read();
         foreach ($kit['kits'] as $k) {
             if (empty($k['deleted']) && mb_strtolower($k['name']) === mb_strtolower($name)) {
-                bk_respond(['error' => "Akun \"$name\" sudah ada."], 400);
+                bk_respond(['error' => "Brand kit \"$name\" sudah ada."], 400);
             }
         }
         $new = ['id' => bin2hex(random_bytes(4)), 'name' => $name, 'updated' => time()] + brandkit_logo_opts(bk_input());
@@ -64,7 +64,7 @@ switch ($action) {
         $in = bk_input();
         $name = brandkit_kit_name((string) ($in['name'] ?? ''));
         if ($name === '') {
-            bk_respond(['error' => 'Isi nama akun dulu.'], 400);
+            bk_respond(['error' => 'Isi nama brand dulu.'], 400);
         }
         $kit = brandkit_read();
         $kit['kits'] = array_map(fn($k) => $k['id'] === ($in['id'] ?? '') ? ['name' => $name, 'updated' => time()] + $k : $k, $kit['kits']);
@@ -97,12 +97,12 @@ switch ($action) {
         bk_respond(brandkit_public());
 
     case 'kit_delete':
-        // Logo akun dilepas; template ditandai terhapus (grafik di clip lama tetap bisa diedit)
+        // Brand & semua isinya ditandai terhapus (bukan dibuang) supaya ikut terhapus di laptop tim;
+        // grafik di clip lama tetap bisa diedit
         $id = (string) (bk_input()['id'] ?? '');
         $kit = brandkit_read();
         $kit['kits'] = array_map(fn($k) => $k['id'] === $id ? ['deleted' => true, 'updated' => time()] + $k : $k, $kit['kits']);
-        $kit['items'] = array_values(array_filter(array_map(fn($it) => ($it['kit'] ?? '') !== $id ? $it
-            : (($it['kind'] ?? '') === 'headline' ? ['deleted' => true, 'updated' => time()] + $it : null), $kit['items'])));
+        $kit['items'] = array_map(fn($it) => ($it['kit'] ?? '') === $id ? ['deleted' => true, 'updated' => time()] + $it : $it, $kit['items']);
         bk_save($kit);
         bk_respond(brandkit_public());
 

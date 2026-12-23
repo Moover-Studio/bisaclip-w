@@ -1,5 +1,10 @@
 <?php
-// Brand kit: aset desain tim per akun (room), mis. akun "Sinema Update" berisi template headline hook + logo.
+// Brand kit: aset VISUAL per brand (mis. "Sinema Update"): template headline khas brand + logo.
+// Bedanya dengan preset: preset = resep editing (subtitle, musik, filter, grafik, dll.) yang memilih satu Brand kit;
+// logo preset diambil dari Brand kit itu (lihat brandkit_preset_view). Hanya laptop pemilik yang boleh mengubah.
+// Template headline brand = template grafik kode di assets/gfx.js dengan properti brand: '<id brand kit>'.
+// Item logo: {id, kit, kind: 'logo', name, file, ar, pos (tl/tc/tr/bl/bc/br), w (lebar, pecahan layar), opacity, updated, deleted?}.
+// Hapus = tanda deleted (bukan dibuang) supaya ikut terhapus juga di laptop tim saat Brand kit kiriman digabung.
 // Data: storage/brandkit.json = { kits: [{id, name, updated}], items: [...] }; tiap item punya 'kit' = id akunnya.
 // Gambar = file overlay biasa (previews/overlays/<sha1>.<ext>).
 // Template headline = gambar desain + maks. 2 kotak teks (src 'text' = headline / hook clip, 'label' = teks tambahan, mis. judul film).
@@ -22,7 +27,8 @@ define('BRANDKIT_SHIPPED_STAMP', STORAGE_DIR . '/brandkit.shipped');
 
 function brandkit_can_edit(): bool
 {
-    return is_file(BRANDKIT_OWNER_FILE);
+    // Laptop pemilik: storage/owner.key (sidik laptop ini, lihat usage_lib.php) atau penanda lama storage/brandkit.owner
+    return is_file(BRANDKIT_OWNER_FILE) || (function_exists('modal_is_owner') && modal_is_owner());
 }
 
 /**
@@ -290,6 +296,83 @@ function brandkit_public(): array
         || is_file(OVERLAY_DIR . '/' . ($it['file'] ?? ''))));
     return ['kits' => array_values(array_filter($kit['kits'], fn($k) => empty($k['deleted']))), 'kits_all' => $kit['kits'], 'items' => $items,
         'can_edit' => brandkit_can_edit()];
+}
+
+/** Logo aktif satu brand (urutan unggah). */
+function brandkit_logos(array $kit, string $kid): array
+{
+    return array_values(array_filter($kit['items'], fn($it) => ($it['kit'] ?? '') === $kid && ($it['kind'] ?? '') === 'logo'
+        && empty($it['deleted']) && isset($it['pos'])));
+}
+
+/** Logo baru dari gambar unggahan (bentuk sama dengan logo preset lama: posisi pojok + lebar). */
+function brandkit_logo_item(string $kid, string $file, int $w, int $h, string $name, array $from = []): array
+{
+    return [
+        'id' => bin2hex(random_bytes(5)), 'kit' => $kid, 'kind' => 'logo', 'name' => mb_substr(trim($name), 0, 40) ?: 'Logo', 'file' => $file,
+        'ar' => (float) ($from['ar'] ?? ($h ? round($w / $h, 4) : 1)),
+        'pos' => in_array($from['pos'] ?? '', ['tl', 'tc', 'tr', 'bl', 'bc', 'br'], true) ? $from['pos'] : 'tr',
+        'w' => round(max(0.05, min(0.9, (float) ($from['w'] ?? 0.22))), 3),
+        'opacity' => (int) max(10, min(100, (int) ($from['opacity'] ?? 100))),
+        'updated' => time(),
+    ];
+}
+
+/**
+ * Preset untuk halaman: logos = logo Brand kit yang dipilih preset (kit), bentuknya sama dengan logo preset lama,
+ * jadi editor clip & editor manual tetap membaca p.logos. Brand kit yang sudah dihapus dianggap tidak dipilih.
+ */
+function brandkit_preset_view(array $list): array
+{
+    $kit = brandkit_read();
+    $live = array_column(array_filter($kit['kits'], fn($k) => empty($k['deleted'])), 'name', 'id');
+    return array_map(function ($p) use ($kit, $live) {
+        unset($p['logos']);
+        $kid = (string) ($p['kit'] ?? '');
+        $p['kit'] = isset($live[$kid]) ? $kid : '';
+        $p['kit_name'] = $live[$kid] ?? '';
+        $p['logos'] = $p['kit'] !== '' ? array_map(fn($l) => array_intersect_key($l, array_flip(['id', 'name', 'file', 'ar', 'pos', 'w', 'opacity'])),
+            brandkit_logos($kit, $kid)) : [];
+        return $p;
+    }, $list);
+}
+
+/**
+ * Pindahkan logo yang dulu diunggah per preset ke Brand kit: satu brand per preset (nama sama dengan preset, atau brand
+ * bernama sama yang sudah ada), preset lalu memakai brand itu. Jalan sekali saja per preset (logos dihapus dari preset).
+ */
+function brandkit_migrate_preset_logos(array $list): array
+{
+    if (!array_filter($list, fn($p) => !empty($p['logos']))) {
+        return $list;
+    }
+    $kit = brandkit_read();
+    foreach ($list as &$p) {
+        if (empty($p['logos'])) {
+            continue;
+        }
+        $name = brandkit_kit_name((string) ($p['name'] ?? '')) ?: 'Brand';
+        $kid = '';
+        foreach ($kit['kits'] as $k) {
+            if (empty($k['deleted']) && mb_strtolower($k['name']) === mb_strtolower($name)) {
+                $kid = $k['id'];
+            }
+        }
+        if ($kid === '') {
+            $kid = bin2hex(random_bytes(4));
+            $kit['kits'][] = ['id' => $kid, 'name' => $name, 'updated' => time()];
+        }
+        foreach ((array) $p['logos'] as $l) {
+            if (preg_match('/^[a-f0-9]{40}\.(png|jpg|webp)$/', (string) ($l['file'] ?? ''))) {
+                $kit['items'][] = brandkit_logo_item($kid, $l['file'], 0, 0, (string) ($l['name'] ?? 'Logo'), $l);
+            }
+        }
+        $p['kit'] = !empty($p['kit']) ? $p['kit'] : $kid;
+        unset($p['logos']);
+    }
+    unset($p);
+    brandkit_write($kit);
+    return $list;
 }
 
 /** Script penyisip data kit untuk halaman yang memuat assets/gfx.js (harus sebelum gfx.js). */

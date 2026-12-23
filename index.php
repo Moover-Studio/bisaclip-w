@@ -541,7 +541,7 @@ ensure_dirs();
     <span><b>Cari bahan clip</b><small>AI mencarikan video YouTube yang cocok untuk gaya akunmu</small></span>
     <?= icon('arrow-right') ?></a>
   <a class="camp-cta" href="brandkit.php"><span class="ic"><?= icon('gfx') ?></span>
-    <span><b>Brand kit preset</b><small>Preset editor & logo brand</small></span>
+    <span><b>Brand kit</b><small>Template headline, logo brand & preset</small></span>
     <?= icon('arrow-right') ?></a>
   <a class="camp-cta" href="akun.php"><span class="ic"><?= icon('user') ?></span>
     <span><b>Akun</b><small>Clip per akun Repliz & status jadwal</small></span>

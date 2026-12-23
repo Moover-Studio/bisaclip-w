@@ -65,6 +65,13 @@ for (const K of KIT.items || []) {
     textName: s1?.name || 'Headline', labelName: s2?.name || 'Label',
     c1: '#FFFFFF', c2: '#FFFFFF', c3: s1?.color || '#FFFFFF', ...(s2 ? { c4: s2.color, c5: s2.color } : {}), cn: [] };
 }
+// Template headline khas brand: template kode di GFX dengan brand: '<id Brand kit>' (tipe bk_*). Kategorinya = nama brand,
+// tampil paling atas (kitCat); tersembunyi kalau Brand kit-nya dihapus / belum terpasang di laptop ini.
+for (const t of Object.values(GFX)) {
+  if (!t.brand) continue;
+  t.cat = kitName(t.brand); t.kitCat = true;
+  t.hidden = !(KIT.kits || []).some(k => k.id === t.brand);
+}
 const GFX_W = 900;  // lebar desain grafik (px pada layar 1080)
 const gfxFont = (st, sz) => `${st} ${sz}px "Clip Montserrat", "Arial Black", sans-serif`;
 function wrapText(g, text, maxW) {

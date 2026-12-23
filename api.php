@@ -26,6 +26,7 @@ require_once __DIR__ . '/editor_lib.php';
 require_once __DIR__ . '/source.php';
 require_once __DIR__ . '/holidays.php';
 require_once __DIR__ . '/image_dl_lib.php';
+require_once __DIR__ . '/brandkit_lib.php';
 
 require_local();
 ensure_dirs();
@@ -895,7 +896,16 @@ function room_all_uploaded(string $analysisId): bool
 function read_presets(): array
 {
     $p = json_decode((string) @file_get_contents(STORAGE_DIR . '/presets.json'), true);
-    return is_array($p) ? array_values($p) : [];
+    $list = is_array($p) ? array_values($p) : [];
+    // Logo dulu diunggah per preset; sekarang milik Brand kit (sekali pindah otomatis)
+    if (array_filter($list, fn($x) => !empty($x['logos']))) {
+        try {
+            $list = brandkit_migrate_preset_logos($list);
+            write_presets($list);
+        } catch (Throwable) {
+        }
+    }
+    return $list;
 }
 
 function write_presets(array $list): void
@@ -3605,7 +3615,7 @@ switch ($action) {
         respond(['ok' => true, 'count' => $n, 'items' => array_map(fn($it) => ['iid' => $it['iid'], 'en' => $it['en'] ?? null], $project['items'])]);
 
     case 'presets':
-        respond(['presets' => read_presets()]);
+        respond(['presets' => brandkit_preset_view(read_presets())]);
 
     case 'preset_save':
         // Simpan preset baru, atau timpa preset yang ada (id) dengan style clip yang sedang diedit
@@ -3635,72 +3645,77 @@ switch ($action) {
             array_unshift($list, ['id' => bin2hex(random_bytes(5)), 'name' => $name, 'edit' => $edit, 'created_at' => time(), 'updated_at' => time()]);
         }
         write_presets($list);
-        respond(['presets' => $list]);
+        respond(['presets' => brandkit_preset_view($list)]);
 
-    /* ---------- Logo preset (halaman Brand kit preset): diunggah per preset, diaktifkan per clip di editor ---------- */
-    case 'preset_logo_add':
-        // multipart: id (preset) + file (PNG / JPG / WEBP). Posisi bawaan: pojok kanan atas, lebar 22% layar
-        $id = preg_replace('/[^a-z0-9]/', '', (string) ($_POST['id'] ?? ''));
-        $list = read_presets();
-        $k = array_search($id, array_column($list, 'id'), true);
-        if ($k === false) {
-            respond(['error' => 'Preset tidak ditemukan.'], 404);
+    case 'preset_kit':
+        // Brand kit yang dipakai preset ('' = tanpa Brand kit): logo preset = logo Brand kit itu
+        $in = input();
+        $kid = (string) ($in['kit'] ?? '');
+        $kit = brandkit_read();
+        if ($kid !== '' && !in_array($kid, array_column(array_filter($kit['kits'], fn($k) => empty($k['deleted'])), 'id'), true)) {
+            respond(['error' => 'Brand kit tidak ditemukan.'], 404);
         }
-        if (count($list[$k]['logos'] ?? []) >= 8) {
-            respond(['error' => 'Maksimal 8 logo per preset.'], 400);
+        $list = array_map(fn($p) => $p['id'] === ($in['id'] ?? '') ? ['kit' => $kid, 'updated_at' => time()] + $p : $p, read_presets());
+        write_presets($list);
+        respond(['presets' => brandkit_preset_view($list)]);
+
+    /* ---------- Logo Brand kit (halaman Brand kit, laptop pemilik saja) ---------- */
+    case 'bk_logo_add':
+        // multipart: kit + file (PNG / JPG / WEBP). Posisi bawaan: pojok kanan atas, lebar 22% layar
+        if (!brandkit_can_edit()) {
+            respond(['error' => 'Brand kit hanya bisa diubah dari laptop pemilik.'], 403);
+        }
+        $kid = (string) ($_POST['kit'] ?? '');
+        $kit = brandkit_read();
+        if (!in_array($kid, array_column(array_filter($kit['kits'], fn($k) => empty($k['deleted'])), 'id'), true)) {
+            respond(['error' => 'Brand kit tidak ditemukan.'], 404);
+        }
+        if (count(brandkit_logos($kit, $kid)) >= 8) {
+            respond(['error' => 'Maksimal 8 logo per Brand kit.'], 400);
         }
         [$file, $w, $h] = save_image_upload();
-        $nm = trim(mb_substr(preg_replace('/\.\w+$/', '', basename((string) ($_FILES['file']['name'] ?? 'Logo'))), 0, 40)) ?: 'Logo';
-        $list[$k]['logos'][] = ['id' => bin2hex(random_bytes(4)), 'file' => $file, 'name' => $nm, 'ar' => $h ? round($w / $h, 4) : 1,
-            'pos' => 'tr', 'w' => 0.22, 'opacity' => 100];
-        $list[$k]['updated_at'] = time();
-        write_presets($list);
-        respond(['presets' => $list]);
+        $kit['items'][] = brandkit_logo_item($kid, $file, $w, $h, preg_replace('/\.\w+$/', '', basename((string) ($_FILES['file']['name'] ?? 'Logo'))));
+        brandkit_write($kit);
+        respond(brandkit_public());
 
-    case 'preset_logo_update':
+    case 'bk_logo_update':
         // pos: tl/tc/tr/bl/bc/br · w: lebar (pecahan layar) · opacity · name
+        if (!brandkit_can_edit()) {
+            respond(['error' => 'Brand kit hanya bisa diubah dari laptop pemilik.'], 403);
+        }
         $in = input();
-        $list = read_presets();
-        foreach ($list as &$p) {
-            if ($p['id'] !== ($in['id'] ?? '')) {
+        $kit = brandkit_read();
+        foreach ($kit['items'] as &$l) {
+            if (($l['id'] ?? '') !== ($in['id'] ?? '') || ($l['kind'] ?? '') !== 'logo') {
                 continue;
             }
-            foreach ($p['logos'] ?? [] as &$l) {
-                if ($l['id'] !== ($in['logo'] ?? '')) {
-                    continue;
-                }
-                if (in_array($in['pos'] ?? '', ['tl', 'tc', 'tr', 'bl', 'bc', 'br'], true)) {
-                    $l['pos'] = $in['pos'];
-                }
-                if (isset($in['w'])) {
-                    $l['w'] = round(max(0.05, min(0.9, (float) $in['w'])), 3);
-                }
-                if (isset($in['opacity'])) {
-                    $l['opacity'] = (int) max(10, min(100, (int) $in['opacity']));
-                }
-                if (isset($in['name'])) {
-                    $l['name'] = trim(mb_substr((string) $in['name'], 0, 40)) ?: $l['name'];
-                }
+            if (in_array($in['pos'] ?? '', ['tl', 'tc', 'tr', 'bl', 'bc', 'br'], true)) {
+                $l['pos'] = $in['pos'];
             }
-            unset($l);
-            $p['updated_at'] = time();
+            if (isset($in['w'])) {
+                $l['w'] = round(max(0.05, min(0.9, (float) $in['w'])), 3);
+            }
+            if (isset($in['opacity'])) {
+                $l['opacity'] = (int) max(10, min(100, (int) $in['opacity']));
+            }
+            if (isset($in['name'])) {
+                $l['name'] = trim(mb_substr((string) $in['name'], 0, 40)) ?: $l['name'];
+            }
+            $l['updated'] = time();
         }
-        unset($p);
-        write_presets($list);
-        respond(['presets' => $list]);
+        unset($l);
+        brandkit_write($kit);
+        respond(brandkit_public());
 
-    case 'preset_logo_delete':
-        $in = input();
-        $list = read_presets();
-        foreach ($list as &$p) {
-            if ($p['id'] === ($in['id'] ?? '')) {
-                $p['logos'] = array_values(array_filter($p['logos'] ?? [], fn($l) => $l['id'] !== ($in['logo'] ?? '')));
-                $p['updated_at'] = time();
-            }
+    case 'bk_logo_delete':
+        if (!brandkit_can_edit()) {
+            respond(['error' => 'Brand kit hanya bisa diubah dari laptop pemilik.'], 403);
         }
-        unset($p);
-        write_presets($list);
-        respond(['presets' => $list]);
+        $id = (string) (input()['id'] ?? '');
+        $kit = brandkit_read();
+        $kit['items'] = array_map(fn($it) => ($it['id'] ?? '') === $id ? ['deleted' => true, 'updated' => time()] + $it : $it, $kit['items']);
+        brandkit_write($kit);
+        respond(brandkit_public());
 
     case 'preset_rename':
         $in = input();
@@ -3710,13 +3725,13 @@ switch ($action) {
         }
         $list = array_map(fn($p) => $p['id'] === ($in['id'] ?? '') ? ['name' => $name] + $p : $p, read_presets());
         write_presets($list);
-        respond(['presets' => $list]);
+        respond(['presets' => brandkit_preset_view($list)]);
 
     case 'preset_delete':
         $in = input();
         $list = array_values(array_filter(read_presets(), fn($p) => $p['id'] !== ($in['id'] ?? '')));
         write_presets($list);
-        respond(['presets' => $list]);
+        respond(['presets' => brandkit_preset_view($list)]);
 
     case 'room_cleanup_info':
         // Ukuran file berat room yang bisa dibersihkan (untuk kartu & modal di Studio)

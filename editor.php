@@ -1371,6 +1371,9 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .ps-set-h { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .ps-set-empty { font-size: 11.5px; color: var(--muted); }
   .ps-set-empty a { color: var(--accent-fg); }
+  .ps-kit { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .ps-kit > span:first-child { flex: none; }
+  .ps-kit .ts-f { flex: 1; min-width: 0; }
   .ps-lg { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 9px; background: var(--surface); cursor: pointer; }
   .ps-lg-th { width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; padding: 3px; background: repeating-conic-gradient(#2a2d33 0 25%, #1f2227 0 50%) 50% / 8px 8px; }
   .ps-lg-th img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -1810,7 +1813,7 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
           <button class="btn sm primary" type="submit">Simpan</button>
         </form>
         <div class="ps-list" id="preset-list"></div>
-        <div class="mu-note">Logo, ganti nama & hapus preset: <a href="brandkit.php" target="_blank" style="color:var(--accent-fg)">Brand kit preset</a>.</div>
+        <div class="mu-note">Brand kit, logo, ganti nama & hapus preset: <a href="brandkit.php?tab=preset" target="_blank" style="color:var(--accent-fg)">Brand kit</a>.</div>
       </div>
       <div class="lp-pane" id="lp-gfx" hidden>
         <div class="lp-title">Template grafik</div>
@@ -4044,7 +4047,7 @@ function addMediaToTimeline(lib, at = null) {
 /* ---------- Logo dari Brand kit: sekali klik terpasang di posisi & ukuran bawaannya, sepanjang clip ---------- */
 const KIT_LOGOS = (KIT.items || []).filter(it => it.kind === 'logo' && (KIT.kits || []).some(k => k.id === it.kit));
 function renderKitLogos() {
-  return void ($('kit-logos').innerHTML = '');   // logo sekarang dari Brand kit preset (menu Preset → Setting preset)
+  return void ($('kit-logos').innerHTML = '');   // logo sekarang dari Brand kit yang dipilih preset (menu Preset → Setting preset)
   $('kit-logos').innerHTML = KIT_LOGOS.length
     ? `<div class="kl-h"><span>Logo brand kit</span><a href="brandkit.php" target="_blank">${KIT.can_edit ? 'Kelola' : 'Lihat'}</a></div>
       <div class="kl-row">${(KIT.kits || []).flatMap(k => KIT_LOGOS.filter(l => l.kit === k.id).map(l => {
@@ -8926,12 +8929,15 @@ function renderPresets() {
         <div class="ps-chips">${presetChips(p.edit)}</div>
         <div class="ps-acts"><button class="btn sm primary" data-ps-use title="Pakai di clip ini / clip lain">Pakai</button>
           <button class="btn sm ghost ic" data-ps-over title="Timpa dengan style clip ini">${ic('save')}</button>
-          <button class="btn sm ghost ic${psOpen === p.id ? ' on' : ''}" data-ps-set title="Setting preset (logo)" aria-expanded="${psOpen === p.id}">${ic('settings')}</button></div></div>
+          <button class="btn sm ghost ic${psOpen === p.id ? ' on' : ''}" data-ps-set title="Setting preset (Brand kit & logo)" aria-expanded="${psOpen === p.id}">${ic('settings')}</button></div></div>
       ${psOpen === p.id ? `<div class="ps-set"><div class="ps-set-h">Setting preset</div>
+        <label class="ps-kit"><span>Brand kit</span><span class="ts-f"><select data-ps-kit aria-label="Brand kit preset ini">
+          <option value="">Tanpa Brand kit</option>${(KIT.kits || []).map(k => `<option value="${esc(k.id)}" ${p.kit === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>${ic('chevron-down').replace('class="i"', 'class="i chev"')}</span></label>
         ${(p.logos || []).length ? p.logos.map(l => `<label class="ps-lg"><span class="ps-lg-th"><img src="previews/overlays/${esc(l.file)}" alt=""></span>
           <span class="ps-lg-n">${esc(l.name)}</span><span class="ps-lg-s">Aktifkan logo</span>
           <span class="switch"><input type="checkbox" data-ps-logo="${l.id}" ${E?.media.some(m => m.file === l.file && !m.ref) ? 'checked' : ''}></span></label>`).join('')
-          : '<div class="ps-set-empty">Belum ada logo. Tambahkan di <a href="brandkit.php" target="_blank">Brand kit preset</a>.</div>'}</div>` : ''}
+          : `<div class="ps-set-empty">${p.kit ? `Brand kit ini belum punya logo.${KIT.can_edit ? ' Tambahkan di <a href="brandkit.php" target="_blank">Brand kit</a>.' : ''}`
+            : (KIT.kits || []).length ? 'Pilih Brand kit untuk memakai logonya.' : `Belum ada Brand kit.${KIT.can_edit ? ' Buat di <a href="brandkit.php" target="_blank">Brand kit</a>.' : ''}`}</div>`}</div>` : ''}
     </div>`).join('')
     : `<div class="ps-empty" id="preset-empty"><b>Belum ada preset</b><br>Atur style clip ini (subtitle, grafik, filter, dll.), lalu klik <b>+</b> untuk menyimpannya sebagai preset.</div>`;
   paintPresetUse();
@@ -8976,7 +8982,7 @@ $('preset-list').addEventListener('click', async e => {
     renderPresets();
   } catch (err) { toast(err.message); }
 });
-// Setting preset → Aktifkan logo: logo preset dipasang sepanjang clip di posisi & ukuran dari Brand kit preset; mati = dilepas
+// Setting preset → Brand kit & Aktifkan logo: logo Brand kit preset dipasang sepanjang clip di posisi & ukuran dari Brand kit; mati = dilepas
 let psOpen = null;
 // Preset dianggap terpasang kalau bagian khasnya sama dengan clip ini: gaya subtitle, template grafik utama (jenis & warna),
 // dan filter warna (yang ada di preset saja yang dicek)
@@ -9008,7 +9014,13 @@ function presetLogoPlace(l) {   // sama dengan logoPlace() di brandkit.php
   const y = l.pos?.[0] === 'b' ? 1 - my - hf / 2 : my + hf / 2;
   return { x: round3(x), y: round3(y), w };
 }
-$('preset-list').addEventListener('change', e => {
+$('preset-list').addEventListener('change', async e => {
+  const sk = e.target.closest('[data-ps-kit]');
+  if (sk) {
+    try { presets = (await api('preset_kit', { id: sk.closest('[data-ps]').dataset.ps, kit: sk.value })).presets; renderPresets(); toast(sk.value ? 'Brand kit preset disimpan' : 'Brand kit dilepas dari preset'); }
+    catch (err) { toast(err.message); }
+    return;
+  }
   const t = e.target.closest('[data-ps-logo]');
   if (!t || !E) return;
   const p = presets.find(x => x.id === t.closest('[data-ps]').dataset.ps), l = p?.logos?.find(x => x.id === t.dataset.psLogo);
