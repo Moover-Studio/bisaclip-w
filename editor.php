@@ -186,21 +186,18 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .kit-empty .i { flex: none; width: 16px; height: 16px; }
   /* Menu Brand kit: daftar Brand kit (template headline khas brand + logo); klik template = pasang grafik, saklar logo = pasang / lepas logo */
   .bk-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 12px 14px; scrollbar-width: thin; }
-  .bk { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .bk-h { display: flex; align-items: center; gap: 10px; }
-  .bk-pv { flex: none; position: relative; width: 44px; aspect-ratio: 9 / 16; border-radius: 7px; overflow: hidden; background: linear-gradient(160deg, #3a4150, #161a21 70%); }
-  .bk-pv img { position: absolute; transform: translate(-50%, -50%); height: auto; max-width: none; pointer-events: none; }
-  .bk-h div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .bk { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+  .bk:last-child { border-bottom: 0; }
+  .bk-h { display: flex; flex-direction: column; gap: 2px; }
   .bk-h b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bk-h small { font-size: 11.5px; color: var(--muted); }
   .bk-st { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-  .bk-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .bk-tpl { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-2);
-    font: inherit; font-size: 11px; cursor: pointer; text-align: left; }
-  .bk-tpl:hover { border-color: var(--accent); color: var(--text); }
-  .bk-tpl .gpk-img { display: grid; place-items: center; height: 52px; border-radius: 7px; background: linear-gradient(160deg, #3a4150, #161a21 70%); overflow: hidden; }
-  .bk-tpl .gpk-img img { max-width: 92%; max-height: 88%; object-fit: contain; }
-  .bk-tpl span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Template headline = layar portrait 9:16 berisi template (posisi bawaan grafik baru) + logo brand; klik = pasang */
+  .bk-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .bk-pv { position: relative; aspect-ratio: 9 / 16; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; padding: 0; cursor: pointer;
+    background: linear-gradient(160deg, #3a4150, #161a21 70%); transition: border-color .15s; }
+  .bk-pv:hover { border-color: var(--accent); }
+  .bk-pv img { position: absolute; transform: translate(-50%, -50%); height: auto; max-width: none; pointer-events: none; }
   .bk-lg { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; cursor: pointer; }
   .bk-lg .th { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; padding: 3px; background: repeating-conic-gradient(#2a2d33 0 25%, #1f2227 0 50%) 50% / 8px 8px; }
   .bk-lg .th img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -9059,14 +9056,15 @@ function renderBrandKits() {
     $('bk-list').innerHTML = `<div class="bk-empty"><b>Belum ada Brand kit</b>${KIT.can_edit ? 'Buat brand & unggah logonya di <a href="brandkit.php" target="_blank">halaman Brand kit</a>.' : 'Brand kit dari pemilik akan muncul di sini setelah aplikasi diperbarui.'}</div>`;
     return;
   }
+  const at = (m, extra = '') => `style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%${extra}"`;
   $('bk-list').innerHTML = kits.map(k => {
     const logos = bkLogos(k.id), tpls = bkTpls(k.id);
+    const lgImgs = logos.map(l => `<img src="previews/overlays/${esc(l.file)}" alt="" ${at(presetLogoPlace(l), `;opacity:${(l.opacity ?? 100) / 100}`)}>`).join('');
     return `<div class="bk" data-bk="${esc(k.id)}">
-      <div class="bk-h"><span class="bk-pv">${logos.map(l => { const m = presetLogoPlace(l); return `<img src="previews/overlays/${esc(l.file)}" alt="" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;opacity:${(l.opacity ?? 100) / 100}">`; }).join('')}</span>
-        <div><b title="${esc(k.name)}">${esc(k.name)}</b><small>${tpls.length} template headline · ${logos.length} logo</small></div></div>
+      <div class="bk-h"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${tpls.length} template headline · ${logos.length} logo</small></div>
       <div class="bk-st">Template headline</div>
-      ${tpls.length ? `<div class="bk-tpls">${tpls.map(([key, t]) => `<button type="button" class="bk-tpl" data-bk-tpl="${esc(key)}" title="Pasang ${esc(t.name)} ke clip ini">
-          <span class="gpk-img" data-gthumb="${esc(key)}">${gfxThumbs[key] ? `<img src="${gfxThumbs[key]}" alt="">` : ''}</span><span>${esc(t.name)}</span></button>`).join('')}</div>`
+      ${tpls.length ? `<div class="bk-tpls">${tpls.map(([key, t]) => `<button type="button" class="bk-pv" data-bk-tpl="${esc(key)}" title="Pasang ${esc(t.name)} ke clip ini" aria-label="Pasang ${esc(t.name)}">${lgImgs}
+          <img class="hl" data-bkth="${esc(key)}" alt="" ${at({ x: 0.5, y: 0.3, w: 0.84 })}${bkThumbs[key] ? ` src="${bkThumbs[key]}"` : ' hidden'}></button>`).join('')}</div>`
         : '<div class="bk-none">Belum ada template headline.</div>'}
       <div class="bk-st">Logo</div>
       ${logos.length ? logos.map(l => `<label class="bk-lg"><span class="th"><img src="previews/overlays/${esc(l.file)}" alt=""></span><span title="${esc(l.name)}">${esc(l.name)}</span>
@@ -9074,7 +9072,17 @@ function renderBrandKits() {
         : '<div class="bk-none">Belum ada logo.</div>'}
     </div>`;
   }).join('');
-  ensureGfxThumbs();
+  paintBkThumbs();
+}
+// Gambar template untuk preview portrait (ukuran penuh, bukan versi ringkas thumbnail panel Grafik)
+const bkThumbs = {};
+async function paintBkThumbs() {
+  for (const k of KIT.kits || []) for (const [key, t] of bkTpls(k.id)) {
+    if (!bkThumbs[key]) {
+      try { bkThumbs[key] = (await gfxCanvas({ type: key, ...t }, 0.4)).toDataURL('image/png'); } catch { continue; }
+    }
+    document.querySelectorAll(`#bk-list img.hl[data-bkth="${key}"]`).forEach(el => { el.src = bkThumbs[key]; el.hidden = false; });
+  }
 }
 $('bk-list').addEventListener('click', e => {
   const b = e.target.closest('[data-bk-tpl]');
