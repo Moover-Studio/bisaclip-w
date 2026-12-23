@@ -105,6 +105,27 @@ const GFX = {
     text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FD7C5C', c2: '#111111', cn: ['Kotak', 'Teks'], hi: '#FFFFFF',
     sb: { fs: 56, lh: 68, top: 117, gap: 98, sf: 20, bot: 21, pad: 56, w: 700, stops: ['#FD7C5C', '#FDAC77', '#F5F8DD'],
       lab: { x: 56, y: 52, f: 32, w1: 800, w2: 800, col: 'c2' }, sub: { t: 'Talk About Music & Stuff.', x: 73, y: 72, f: 12, w: 500 } } },
+  // audio sphere: kotak putih + aksen oranye kanan & bawah (acc), ikon speaker + wordmark oranye (kata pertama medium)
+  bk_audiosphere: { cat: 'Kotak sumber', brand: '1b3eb0fb', name: 'Kotak aksen', label: 'audio sphere', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FFFFFF', c2: '#202020', c3: '#E75033', cn: ['Kotak', 'Teks', 'Aksen & nama'], hi: '#E75033',
+    sb: { fs: 56, lh: 68, top: 120, gap: 72, sf: 20, bot: 36, pad: 56, w: 700, acc: 11, mark: [{ k: 'poly', pts: [[77.6,29.3],[74.3,29.6],[70.4,31.1],[66.7,34.3],[64.6,37.2],[63.9,36.9],[64.0,32.1],[63.3,31.9],[60.6,33.9],[57.8,37.2],[56.1,41.4],[56.2,46.7],[58.6,51.7],[63.2,55.7],[64.0,55.6],[63.9,50.3],[64.6,49.9],[66.7,52.9],[69.6,55.6],[73.3,57.4],[77.8,57.8]], fill: 'c3' }],
+      lab: { x: 81, y: 53, f: 41, w1: 500, w2: 700, col: 'c3' } } },
+  // reff room: kotak putih bulat, judul & sumber pink
+  bk_reffroom: { cat: 'Kotak sumber', brand: 'b935f85f', name: 'Kotak putih bulat', label: 'Source:', labelName: 'Sumber',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FFFFFF', c2: '#FF0084', cn: ['Kotak', 'Teks'], hi: '#111111',
+    sb: { fs: 55, lh: 66, top: 70, gap: 75, sf: 20, sw: 500, bot: 54, pad: 54, pr: 150, r: 49, w: 700 } },
+  // SOUND SPILL: kotak merah bulat bergradasi mendatar, kapsul putih di tengah atas berisi logo bulat + nama akun + tagline merah
+  bk_soundspill: { cat: 'Kotak sumber', brand: '4f43d6cc', name: 'Kotak kapsul', label: 'SOUND SPILL', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#E74129', c2: '#FFFFFF', c3: '#E21B14', cn: ['Kotak', 'Teks', 'Logo & nama'], hi: '#FFD43B',
+    sb: { fs: 52, lh: 62, top: 103, gap: 48, sf: 20, bot: 56, pad: 34, r: 49, w: 500, oy: 32, hstops: ['#E74129', '#E20403'],
+      mark: [{ k: 'box', x: 318, y: -32, w: 265, h: 85, r: 42.5, fill: '#FFFFFF' }, { k: 'poly', pts: [[370.5,-19.3],[363.6,-18.2],[357.4,-15.7],[353.2,-12.7],[348.6,-8.3],[345.4,-3.8],[342.9,2.2],[341.8,8.3],[341.8,14.4],[343.7,22.3],[344.4,22.4],[347.2,20.1],[348.5,17.9],[352.9,1.3],[354.7,-1.3],[368.3,-14.8],[369.9,-14.2],[371.1,-11.4],[376.0,-14.4],[377.3,-14.2],[377.9,-11.1],[376.9,-8.2],[367.1,-1.6],[364.9,1.5],[364.2,4.5],[364.5,18.9],[365.5,19.0],[375.0,13.9],[375.9,15.1],[375.3,20.5],[371.6,23.6],[352.9,34.4],[355.4,36.8],[361.5,39.8],[367.0,41.3],[372.7,41.7],[378.2,41.1],[385.8,38.5],[391.3,35.0],[395.4,31.0],[398.4,26.8],[400.9,21.4],[402.2,16.4],[402.5,9.8],[401.4,2.1],[400.8,1.8],[397.4,5.9],[393.5,21.2],[391.8,24.3],[389.6,26.4],[370.3,37.6],[368.9,37.6],[368.1,36.0],[369.1,31.8],[380.1,24.0],[382.0,18.7],[381.9,4.8],[380.7,4.4],[371.2,9.7],[370.2,7.9],[370.6,3.4],[373.1,0.7],[393.0,-10.7],[389.6,-13.9],[383.4,-17.3],[376.6,-19.0]], fill: 'c3' }],
+      lab: { x: 422, y: 9, f: 20, w1: 700, w2: 700, col: 'c3' }, sub: { t: 'Music Media & Culture', x: 422, y: 26, f: 12, w: 500 } } },
+  // TEMPONESIA: kotak kuning selebar desain (kiri atas siku), kubah setengah lingkaran di kiri atas berisi not musik + nama akun + tagline di tengah
+  bk_temponesia: { cat: 'Kotak sumber', brand: 'c116a81c', name: 'Kotak kubah', label: 'TEMPONESIA', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#F9E224', c2: '#282828', cn: ['Kotak', 'Teks'], hi: '#E3262E',
+    sb: { fs: 48, lh: 58, top: 96, gap: 62, sf: 20, bot: 36, pad: 51, w: 500, oy: 104, r: [0, 21, 21, 21],
+      mark: [{ k: 'circle', x: 114.6, y: 10.4, r: 114.6, fill: 'c1' }, { k: 'poly', pts: [[83.5,-47.8],[83.5,-46.5],[86.8,-41.9],[103.3,-22.6],[105.6,-17.1],[105.0,-13.6],[103.1,-11.5],[101.9,-11.5],[100.7,-12.6],[99.9,-17.9],[96.9,-20.4],[93.2,-19.7],[88.8,-15.8],[85.3,-10.7],[82.8,-4.0],[82.8,3.1],[83.5,5.0],[85.4,7.1],[88.5,7.2],[91.4,4.3],[92.1,2.1],[92.5,-5.3],[94.7,-8.5],[96.0,-8.8],[97.4,-7.9],[99.4,-2.6],[100.6,-2.1],[102.9,-2.2],[105.1,-3.2],[107.2,-5.3],[110.6,-12.6],[111.4,-16.1],[110.7,-19.7],[98.1,-35.1],[98.3,-36.1],[111.7,-33.2],[120.8,-17.2],[127.4,-13.6],[126.7,-9.0],[120.0,2.2],[120.1,5.1],[121.1,6.4],[124.9,7.8],[128.5,7.8],[134.2,6.4],[139.4,3.2],[144.6,-2.1],[147.2,-7.9],[147.2,-12.1],[146.2,-14.0],[143.5,-15.6],[141.2,-15.1],[139.2,-14.0],[133.9,-8.9],[132.9,-8.8],[133.9,-12.8],[133.1,-16.1],[130.3,-18.8],[124.6,-20.7],[123.2,-22.1],[111.9,-43.2],[90.7,-47.4]], fill: 'c2' }],
+      lab: { x: 114.6, y: 35, f: 17.5, w1: 800, w2: 800, col: 'c2', align: 'center' }, sub: { t: 'Music Media Zine', x: 114.6, y: 47.5, f: 10, w: 500, align: 'center' } } },
   // Hidup Bercerita: label akun bertingkat (kata pertama di atas, sisanya di bawah) di kotak hitam menempel di atas kotak ungu,
   // lipatan segitiga hitam di pojok kiri atas kotak, ekor balon di kanan bawah. Baris sumber = isian src. c3 latar label & lipatan
   bk_hidupbercerita: { cat: 'Kotak sumber', brand: '5674a74a', name: 'Kotak cerita', label: 'HIDUP BERCERITA', labelName: 'Label akun', src: 'Source:',
@@ -346,12 +367,16 @@ async function gfxCanvas(p, scale = 2) {
     }
     const hf = TF || tw ? titleFont('700', S.fs) : `${S.w || 600} ${S.fs * ts}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`;
     meas.font = hf;
-    const pad = S.pad, lines = richLines(meas, String(p.text || ''), BW - pad * 2), lh = LH(S.lh), pl = place('left', pad, BW - pad);
+    const pad = S.pad, pr = S.pr ?? pad, lines = richLines(meas, String(p.text || ''), BW - pad - pr), lh = LH(S.lh), pl = place('left', pad, BW - pr);
     const b0 = S.top + S.fs * ts * 0.74, last = b0 + (lines.length - 1) * lh;
     const sf = `${S.sw || 600} ${S.sf * k}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`, sy = last + S.gap + S.sf * k;
     const bh = src ? sy + S.bot : last + S.gap;
     if (acc) ops.push({ k: 'box', x: 0, y: oy, w: W, h: bh + acc, r: 0, fill: p.c3 });
-    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c1, stops: S.stops && p.c1 === GFX[T].c1 ? S.stops : null });
+    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c1, stops: S.stops && p.c1 === GFX[T].c1 ? S.stops : null,
+      hstops: S.hstops && p.c1 === GFX[T].c1 ? S.hstops : null });
+    // Tanda brand dari bentuk dasar (S.mark: circle / box / poly, relatif pojok kiri atas kotak), di bawah teks; fill = kunci warna ('c1'…) atau hex
+    const colOf = v => /^c\d$/.test(v) ? p[v] : v;
+    for (const m of S.mark || []) ops.push({ ...m, fill: colOf(m.fill), y: m.y != null ? oy + m.y : undefined, pts: m.pts && m.pts.map(([x, y]) => [x, oy + y]) });
     if (S.fold && oy) ops.push({ k: 'poly', pts: [[0, oy - 1], [S.fold[0], oy - 1], [0, oy + S.fold[1]]], fill: p.c3 });
     if (S.tail) ops.push({ k: 'poly', pts: [[S.tail.x - S.tail.w / 2, oy + bh - 1], [S.tail.x + S.tail.w / 2, oy + bh - 1], [S.tail.x, oy + bh + S.tail.h]], fill: p.c1 });
     lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: oy + b0 + i * lh, words: l, font: hf, fill: p.c2, hi: p.hc || GFX[T].hi }));
@@ -361,18 +386,18 @@ async function gfxCanvas(p, scale = 2) {
       // kata pertama tipis, sisanya tebal, di tepi atas kotak
       ops.push({ k: 'poly', pts: S.star.pts.map(([x, y]) => [x, oy + y]), fill: p.c3 });
     }
-    // Tanda brand dari bentuk dasar (S.mark: circle / box / poly, relatif pojok kiri atas kotak); fill = kunci warna ('c1'…) atau hex
-    const colOf = v => /^c\d$/.test(v) ? p[v] : v;
-    for (const m of S.mark || []) ops.push({ ...m, fill: colOf(m.fill), y: m.y != null ? oy + m.y : undefined, pts: m.pts && m.pts.map(([x, y]) => [x, oy + y]) });
     if (S.lab && label.trim()) {
       // Nama akun di tepi atas kotak: kata pertama ketebalan w1, sisanya w2 — sebaris, atau di baris berikut (nl = jarak baris)
       const L = S.lab, fam = '"ClipW Poppins", "Clip Poppins", sans-serif', fill = colOf(L.col || 'c2');
       const [w1, ...rest] = label.trim().split(/\s+/), f1 = `${L.w1 ?? 400} ${L.f * k}px ${fam}`, f2 = `${L.w2 ?? 700} ${L.f * k}px ${fam}`;
       meas.font = f1;
-      const x2 = L.nl ? L.x : L.x + meas.measureText(w1 + ' ').width, y2 = oy + L.y + (L.nl ? L.nl * k : 0);
-      ops.push({ k: 'text', x: L.x, y: oy + L.y, t: w1, font: f1, fill });
-      if (rest.length) ops.push({ k: 'text', x: x2, y: y2, t: rest.join(' '), font: f2, fill });
-      if (S.sub) ops.push({ k: 'text', x: S.sub.x, y: oy + S.sub.y, t: S.sub.t, font: `${S.sub.w} ${S.sub.f * k}px ${fam}`, fill });
+      if (L.align === 'center') ops.push({ k: 'text', x: L.x, y: oy + L.y, t: label.trim(), font: f1, fill, align: 'center' });   // rata tengah: satu ketebalan
+      else {
+        const x2 = L.nl ? L.x : L.x + meas.measureText(w1 + ' ').width, y2 = oy + L.y + (L.nl ? L.nl * k : 0);
+        ops.push({ k: 'text', x: L.x, y: oy + L.y, t: w1, font: f1, fill });
+        if (rest.length) ops.push({ k: 'text', x: x2, y: y2, t: rest.join(' '), font: f2, fill });
+      }
+      if (S.sub) ops.push({ k: 'text', x: S.sub.x, y: oy + S.sub.y, t: S.sub.t, font: `${S.sub.w} ${S.sub.f * k}px ${fam}`, fill, align: S.sub.align });
     }
     if (S.ptag && label.trim()) {
       // Tag jajaran genjang (sisi kiri & kanan miring sl) berisi nama akun, menumpuk di tepi atas kotak
@@ -423,7 +448,8 @@ async function gfxCanvas(p, scale = 2) {
     if (o.k === 'box') {
       if (o.shadow) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 16; g.shadowOffsetY = 5; }
       g.globalAlpha = o.alpha ?? 1;
-      if (o.stops) { const gr = g.createLinearGradient(0, o.y, 0, o.y + o.h); o.stops.forEach((c, i) => gr.addColorStop(i / (o.stops.length - 1), c)); g.fillStyle = gr; }
+      if (o.hstops) { const gr = g.createLinearGradient(o.x, 0, o.x + o.w, 0); o.hstops.forEach((c, i) => gr.addColorStop(i / (o.hstops.length - 1), c)); g.fillStyle = gr; }
+      else if (o.stops) { const gr = g.createLinearGradient(0, o.y, 0, o.y + o.h); o.stops.forEach((c, i) => gr.addColorStop(i / (o.stops.length - 1), c)); g.fillStyle = gr; }
       else if (o.grad2) { const gr = g.createLinearGradient(o.x, o.y, o.x + o.w, o.y + o.h); gr.addColorStop(0, o.fill); gr.addColorStop(1, o.grad2); g.fillStyle = gr; }
       else if (o.grad) { const gr = g.createLinearGradient(0, o.y, 0, o.y + o.h); gr.addColorStop(0, shade(o.fill, .06)); gr.addColorStop(1, shade(o.fill, -.12)); g.fillStyle = gr; }
       else g.fillStyle = o.fill;
