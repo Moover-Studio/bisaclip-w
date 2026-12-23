@@ -184,25 +184,32 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
     font-size: 12px; color: var(--muted); text-decoration: none; line-height: 1.4; }
   .kit-empty:hover { border-color: var(--accent); color: var(--text); }
   .kit-empty .i { flex: none; width: 16px; height: 16px; }
-  /* Menu Brand kit: satu kartu per kit (preview 9:16 headline + logo di posisi aslinya), Pasang = ganti grafik & logo */
-  .kit-manage { font-size: 12px; font-weight: 600; color: var(--accent-fg); text-decoration: none; }
+  /* Menu Brand kit: daftar Brand kit (template headline khas brand + logo); klik template = pasang grafik, saklar logo = pasang / lepas logo */
   .bk-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 12px 14px; scrollbar-width: thin; }
-  .bk { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); padding: 10px; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; }
-  .bk.on { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(30, 112, 240, .35); }
-  .bk-pv { position: relative; aspect-ratio: 9 / 16; border-radius: 9px; overflow: hidden; background: linear-gradient(160deg, #3a4150, #161a21 70%); }
+  .bk { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .bk-h { display: flex; align-items: center; gap: 10px; }
+  .bk-pv { flex: none; position: relative; width: 44px; aspect-ratio: 9 / 16; border-radius: 7px; overflow: hidden; background: linear-gradient(160deg, #3a4150, #161a21 70%); }
   .bk-pv img { position: absolute; transform: translate(-50%, -50%); height: auto; max-width: none; pointer-events: none; }
-  .bk-bd { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .bk-bd b { font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
-  .bk-bd b em { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: #fff; }
-  .bk-bd small { font-size: 11.5px; color: var(--muted); }
-  .bk-del { margin-left: auto; flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
-  .bk-del:hover { background: rgba(229, 72, 77, .14); color: #f87171; }
-  .bk-del .i { width: 14px; height: 14px; }
-  .bk-hs { display: flex; gap: 4px; flex-wrap: wrap; }
-  .bk-hs button { height: 24px; max-width: 100%; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--muted); font: inherit;
-    font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .bk-hs button.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
-  .bk-bd .btn { margin-top: auto; justify-content: center; }
+  .bk-h div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .bk-h b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bk-h small { font-size: 11.5px; color: var(--muted); }
+  .bk-st { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .bk-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .bk-tpl { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-2);
+    font: inherit; font-size: 11px; cursor: pointer; text-align: left; }
+  .bk-tpl:hover { border-color: var(--accent); color: var(--text); }
+  .bk-tpl .gpk-img { display: grid; place-items: center; height: 52px; border-radius: 7px; background: linear-gradient(160deg, #3a4150, #161a21 70%); overflow: hidden; }
+  .bk-tpl .gpk-img img { max-width: 92%; max-height: 88%; object-fit: contain; }
+  .bk-tpl span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bk-lg { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; cursor: pointer; }
+  .bk-lg .th { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; padding: 3px; background: repeating-conic-gradient(#2a2d33 0 25%, #1f2227 0 50%) 50% / 8px 8px; }
+  .bk-lg .th img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .bk-lg span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bk-none { font-size: 11.5px; color: var(--muted); }
+  .bk-empty { margin: 4px 12px; padding: 18px 14px; border: 1px dashed var(--border-strong); border-radius: 12px; font-size: 12.5px; color: var(--muted); line-height: 1.5; text-align: center; }
+  .bk-empty b { display: block; color: var(--text); margin-bottom: 2px; }
+  .bk-empty a, .bk-manage { color: var(--accent-fg); text-decoration: none; font-weight: 600; }
+  .bk-manage { font-size: 12px; }
   .gfx-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 10px; padding: 6px 12px 12px; align-content: start; overflow-y: auto; }
   .gfxt { display: flex; flex-direction: column; gap: 7px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
     color: var(--text-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
@@ -1744,6 +1751,7 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
         <button class="lp-tab" data-lp="tr" title="Transisi" aria-label="Transisi"><svg class="i ri" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-tr"/></svg><svg class="i ri-on" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-tr-fill"/></svg><span class="cnt" id="tr-info"></span></button>
         <button class="lp-tab" data-lp="intro" title="Intro video (hook + suara AI)" aria-label="Intro video"><svg class="i ri" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-intro"/></svg><svg class="i ri-on" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-intro-fill"/></svg><span class="cnt" id="intro-info"></span></button>
         <button class="lp-tab" data-lp="gfx" title="Template grafik" aria-label="Template grafik"><svg class="i ri" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-gfx"/></svg><svg class="i ri-on" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-gfx-fill"/></svg></button>
+        <button class="lp-tab" data-lp="brand" title="Brand kit" aria-label="Brand kit"><svg class="i ri" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-brand"/></svg><svg class="i ri-on" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-brand-fill"/></svg></button>
         <button class="lp-tab" data-lp="preset" title="Preset editing" aria-label="Preset editing"><svg class="i ri" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-preset"/></svg><svg class="i ri-on" aria-hidden="true"><use href="assets/icons.svg?v=<?= filemtime(__DIR__ . '/assets/icons.svg') ?>#rail-preset-fill"/></svg><span class="cnt" id="preset-info"></span></button>
       </div>
       <div class="lp-body">
@@ -1814,6 +1822,10 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
         </form>
         <div class="ps-list" id="preset-list"></div>
         <div class="mu-note">Brand kit, logo, ganti nama & hapus preset: <a href="brandkit.php?tab=preset" target="_blank" style="color:var(--accent-fg)">Brand kit</a>.</div>
+      </div>
+      <div class="lp-pane" id="lp-brand" hidden>
+        <div class="lp-title lp-title-row"><span>Brand kit</span><a class="bk-manage" href="brandkit.php" target="_blank"><?= brandkit_can_edit() ? 'Kelola' : 'Lihat' ?></a></div>
+        <div class="bk-list" id="bk-list"></div>
       </div>
       <div class="lp-pane" id="lp-gfx" hidden>
         <div class="lp-title">Template grafik</div>
@@ -4557,6 +4569,7 @@ document.querySelector('.lp-tabs').addEventListener('click', e => {
   if (!b) return;
   const lp = b.dataset.lp;
   setSide(lp);
+  if (lp === 'brand') renderBrandKits();
   if (!E) return;
   if (lp === 'intro') { renderIntro(); selectIntroPanel(); }
   else if (sel.type === 'intro') select({ type: 'clip' });
@@ -9037,6 +9050,56 @@ $('preset-list').addEventListener('change', async e => {
   }
   pause(); changed(); renderTimeline(); renderProps(); draw();
 });
+/* ---------- Menu Brand kit: Brand kit yang tersedia, klik template = pasang grafik, saklar = pasang / lepas logo ---------- */
+const bkLogos = id => (KIT.items || []).filter(it => it.kit === id && it.kind === 'logo' && !it.deleted && it.pos);
+const bkTpls = id => Object.entries(GFX).filter(([, t]) => t.brand === id);
+function renderBrandKits() {
+  const kits = KIT.kits || [];
+  if (!kits.length) {
+    $('bk-list').innerHTML = `<div class="bk-empty"><b>Belum ada Brand kit</b>${KIT.can_edit ? 'Buat brand & unggah logonya di <a href="brandkit.php" target="_blank">halaman Brand kit</a>.' : 'Brand kit dari pemilik akan muncul di sini setelah aplikasi diperbarui.'}</div>`;
+    return;
+  }
+  $('bk-list').innerHTML = kits.map(k => {
+    const logos = bkLogos(k.id), tpls = bkTpls(k.id);
+    return `<div class="bk" data-bk="${esc(k.id)}">
+      <div class="bk-h"><span class="bk-pv">${logos.map(l => { const m = presetLogoPlace(l); return `<img src="previews/overlays/${esc(l.file)}" alt="" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;opacity:${(l.opacity ?? 100) / 100}">`; }).join('')}</span>
+        <div><b title="${esc(k.name)}">${esc(k.name)}</b><small>${tpls.length} template headline · ${logos.length} logo</small></div></div>
+      <div class="bk-st">Template headline</div>
+      ${tpls.length ? `<div class="bk-tpls">${tpls.map(([key, t]) => `<button type="button" class="bk-tpl" data-bk-tpl="${esc(key)}" title="Pasang ${esc(t.name)} ke clip ini">
+          <span class="gpk-img" data-gthumb="${esc(key)}">${gfxThumbs[key] ? `<img src="${gfxThumbs[key]}" alt="">` : ''}</span><span>${esc(t.name)}</span></button>`).join('')}</div>`
+        : '<div class="bk-none">Belum ada template headline.</div>'}
+      <div class="bk-st">Logo</div>
+      ${logos.length ? logos.map(l => `<label class="bk-lg"><span class="th"><img src="previews/overlays/${esc(l.file)}" alt=""></span><span title="${esc(l.name)}">${esc(l.name)}</span>
+          <span class="switch"><input type="checkbox" data-bk-logo="${esc(l.id)}" ${E?.media.some(m => m.file === l.file && !m.ref) ? 'checked' : ''} aria-label="Pasang logo ${esc(l.name)}"></span></label>`).join('')
+        : '<div class="bk-none">Belum ada logo.</div>'}
+    </div>`;
+  }).join('');
+  ensureGfxThumbs();
+}
+$('bk-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-bk-tpl]');
+  if (!b) return;
+  if (!E) return toast('Tunggu editor selesai dimuat.');
+  addGraphic(b.dataset.bkTpl);
+});
+$('bk-list').addEventListener('change', e => {
+  const t = e.target.closest('[data-bk-logo]');
+  if (!t) return;
+  const l = (KIT.items || []).find(x => x.id === t.dataset.bkLogo);
+  if (!l || !E) { t.checked = !t.checked; return toast('Tunggu editor selesai dimuat.'); }
+  if (isLocked('media')) { t.checked = !t.checked; return toast('Track Media sedang dikunci.'); }
+  if (t.checked) {
+    const [t0, t1] = E.trim;
+    E.media.push({ id: Math.random().toString(36).slice(2, 10), file: l.file, name: l.name, s: round3(t0), e: round3(t1), ...presetLogoPlace(l), opacity: l.opacity ?? 100 });
+    toast(`Logo ${l.name} dipasang sepanjang clip`);
+  } else {
+    E.media = E.media.filter(m => m.ref || m.file !== l.file);
+    if (sel.type === 'media') sel = { type: 'clip' };
+    toast(`Logo ${l.name} dilepas`);
+  }
+  pause(); changed(); renderTimeline(); renderProps(); draw();
+});
+renderBrandKits();
 loadPresets();
 $('sty-cancel').onclick = closeStyle;
 $('sty').addEventListener('click', e => { if (e.target === $('sty')) closeStyle(); });
