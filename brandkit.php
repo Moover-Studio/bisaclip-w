@@ -24,6 +24,7 @@ ensure_dirs();
 <style>
   /* Font template grafik (preview headline sama dengan editor) */
   @font-face { font-family: "Clip Montserrat"; src: url("assets/fonts/montserrat.ttf") format("truetype"); font-display: swap; }
+  @font-face { font-family: "Clip Bebas Neue"; src: url("assets/fonts/bebas-neue.ttf") format("truetype"); font-display: swap; }
   @font-face { font-family: "Clip Poppins"; src: url("assets/fonts/poppins.ttf") format("truetype"); font-display: swap; }
 <?php foreach (['montserrat' => 'Montserrat', 'poppins' => 'Poppins', 'inter' => 'Inter'] as $fk => $fl) foreach ([400, 500, 600, 700, 800, 900] as $fw): ?>
   @font-face { font-family: "ClipW <?= $fl ?>"; src: url("assets/fonts/<?= $fk ?>-w<?= $fw ?>.ttf") format("truetype"); font-weight: <?= $fw ?>; font-display: swap; }

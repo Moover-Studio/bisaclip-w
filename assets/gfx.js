@@ -77,6 +77,15 @@ const GFX = {
   bk_trendloop: { cat: 'Kotak sumber', brand: '965b5474', name: 'Kotak tag', label: 'trendloop', labelName: 'Nama akun', src: 'Source:',
     text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#0048FF', c2: '#FFFFFF', c3: '#FA9722', cn: ['Kotak', 'Teks', 'Tag'], hi: '#FFD43B',
     sb: { fs: 48, lh: 58, top: 70, gap: 36, sf: 20, bot: 29, pad: 51, w: 500, ptag: { x: 28, up: 27, h: 53, sl: 8, f: 37, pl: 19, pr: 27, ty: 37, g2: '#FACB23' } } },
+  // Next Up Daily: kotak hitam bersudut bulat kecuali kiri bawah
+  bk_nextupdaily: { cat: 'Kotak sumber', brand: 'be5bf1cf', name: 'Kotak gelap', label: 'Source:', labelName: 'Sumber',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#111111', c2: '#FFFFFF', cn: ['Kotak', 'Teks'], hi: '#FFD43B',
+    sb: { fs: 52, lh: 62, top: 62, gap: 50, sf: 20, bot: 46, pad: 25, r: [49, 49, 49, 0] } },
+  // DAYBRIEF.ID: kotak kuning bulat, tag nama akun gelap di tengah atas (S.ctag, huruf ramping) menumpuk di tepi atas kotak
+  bk_daybrief: { cat: 'Kotak sumber', brand: '791b711d', name: 'Kotak tag tengah', label: 'DAYBRIEF.ID', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FFF701', c2: '#2E2E2E', c3: '#2E2E2E', cn: ['Kotak', 'Teks', 'Tag'], hi: '#E3262E',
+    sb: { fs: 52, lh: 62, top: 93, gap: 34, sf: 20, bot: 31, pad: 24, r: 49, w: 500,
+      ctag: { up: 44, h: 97, f: 104, px: 11, ty: 84, r: [0, 0, 13, 0], font: '"Clip Bebas Neue", "Clip Oswald", sans-serif', tc: '#FFFFFF' } } },
   // Hidup Bercerita: label akun bertingkat (kata pertama di atas, sisanya di bawah) di kotak hitam menempel di atas kotak ungu,
   // lipatan segitiga hitam di pojok kiri atas kotak, ekor balon di kanan bawah. Baris sumber = isian src. c3 latar label & lipatan
   bk_hidupbercerita: { cat: 'Kotak sumber', brand: '5674a74a', name: 'Kotak cerita', label: 'HIDUP BERCERITA', labelName: 'Label akun', src: 'Source:',
@@ -160,7 +169,7 @@ async function gfxCanvas(p, scale = 2) {
   const TF = gfxTitleFont(p), tw = p.tw && (!TF || TF.ws.includes(+p.tw)) ? p.tw : '';
   if (tw) await document.fonts.load(`${tw} 40px "${TF ? TF.wf : 'ClipW Montserrat'}"`).catch(() => {});
   if (TF) await document.fonts.load(`40px "${TF.fam}"`).catch(() => {});
-  if (GFX[p.type]?.sb) await Promise.all(['400 40px "ClipW Poppins"', '500 40px "ClipW Poppins"', '600 40px "ClipW Poppins"', '700 40px "ClipW Poppins"', '800 40px "ClipW Inter"'].map(f => document.fonts.load(f).catch(() => {})));
+  if (GFX[p.type]?.sb) await Promise.all(['40px "Clip Bebas Neue"', '400 40px "ClipW Poppins"', '500 40px "ClipW Poppins"', '600 40px "ClipW Poppins"', '700 40px "ClipW Poppins"', '800 40px "ClipW Inter"'].map(f => document.fonts.load(f).catch(() => {})));
   if (String(p.type).startsWith('quote')) await Promise.all(['Clip Anton', 'Clip Roboto Slab', 'Clip Playfair Display']
     .map(f => document.fonts.load(`700 40px "${f}"`).catch(() => {})));
   const meas = document.createElement('canvas').getContext('2d');
@@ -306,7 +315,7 @@ async function gfxCanvas(p, scale = 2) {
     // Label akun bertingkat (S.tag) di atas kotak: kotak mulai di oy. Template dengan isian src: label = nama akun,
     // baris sumber = src; tanpa isian src, label = baris sumber
     const src = GFX[T].src !== undefined ? String(p.src ?? GFX[T].src) : label;
-    let oy = S.star ? S.star.oy : S.ptag && label.trim() ? S.ptag.up : 0;
+    let oy = S.star ? S.star.oy : S.ptag && label.trim() ? S.ptag.up : S.ctag && label.trim() ? S.ctag.up * k : 0;
     if (S.tag && label.trim()) {
       const tf = `800 ${S.tag.f * k}px "ClipW Inter", "Clip Inter", "Clip Montserrat", sans-serif`, rh = S.tag.h * k, px = S.tag.px * k;
       const [w1, ...rest] = label.trim().split(/\s+/), rows = rest.length ? [w1, rest.join(' ')] : [w1];
@@ -347,6 +356,13 @@ async function gfxCanvas(p, scale = 2) {
       ops.push({ k: 'poly', pts: [[x0 + T2.sl, y0], [x0 + T2.sl + tw2, y0], [x0 + tw2, y0 + th], [x0, y0 + th]], fill: p.c3,
         grad2: p.c3 === GFX[T].c3 ? T2.g2 : null });
       ops.push({ k: 'text', x: x0 + T2.sl / 2 + T2.pl * k, y: y0 + T2.ty * k, t: label.trim(), font: tf, fill: p.c2 });
+    }
+    if (S.ctag && label.trim()) {
+      // Tag nama akun di tengah atas kotak (bagian atasnya menyembul up), teks huruf ramping warna tc
+      const C = S.ctag, tf = `${C.f * k}px ${C.font}`; meas.font = tf;
+      const tw2 = meas.measureText(label.trim()).width + C.px * 2 * k;
+      ops.push({ k: 'box', x: (BW - tw2) / 2, y: 0, w: tw2, h: C.h * k, r: C.r, fill: p.c3 });
+      ops.push({ k: 'text', x: BW / 2, y: C.ty * k, t: label.trim(), font: tf, fill: C.tc, align: 'center' });
     }
     if (ox) for (const o of ops.slice(op0)) { if (o.pts) o.pts = o.pts.map(([x, y]) => [x + ox, y]); else o.x += ox; }
     H = oy + bh + Math.max(acc, S.tail ? S.tail.h : 0);
