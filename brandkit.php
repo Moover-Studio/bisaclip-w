@@ -58,11 +58,9 @@ ensure_dirs();
   .chips span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); font-size: 11.5px; color: var(--text-2); }
   .chips i { width: 9px; height: 9px; border-radius: 50%; }
   .sec-t { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-  .tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-  .tpl { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 12px; background: var(--surface-2); }
-  .tpl .th { display: grid; place-items: center; height: 74px; border-radius: 8px; background: linear-gradient(165deg, #3a4150, #161a21); overflow: hidden; }
-  .tpl .th img { max-width: 92%; max-height: 90%; object-fit: contain; }
-  .tpl span { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc.one { grid-template-columns: minmax(0, 1fr); }
+  .tpls { display: flex; gap: 12px; flex-wrap: wrap; }
+  .tpls .pv { width: 170px; }
   .empty-s { font-size: 12.5px; color: var(--muted); line-height: 1.5; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
   .logos { display: flex; flex-direction: column; gap: 8px; }
   .lg-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; border-radius: 12px; background: var(--surface-2); }
@@ -130,6 +128,7 @@ function logoPlace(l) {
 }
 const kitLogos = id => (BK.items || []).filter(it => it.kit === id && it.kind === 'logo' && !it.deleted && it.pos);
 const kitTpls = id => Object.entries(GFX).filter(([, t]) => t.brand === id);
+const GFX_PLACE = { x: 0.5, y: 0.3, w: 0.84 };   // posisi bawaan grafik baru di editor (addGraphic)
 const img = (src, m, cls = '') => `<img class="${cls}" src="previews/overlays/${esc(src)}" alt="" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;opacity:${(m.opacity ?? 100) / 100}">`;
 
 async function bk(action, body) {
@@ -152,13 +151,14 @@ function renderKits() {
   }
   $('pane-kit').innerHTML = head + `<div class="list">${BK.kits.map(k => {
     const logos = kitLogos(k.id), tpls = kitTpls(k.id);
-    return `<div class="card pc" data-k="${k.id}"><div class="pv">${logos.map(l => img(l.file, { ...logoPlace(l), opacity: l.opacity }, 'lg')).join('')}</div>
+    const lgImgs = logos.map(l => img(l.file, { ...logoPlace(l), opacity: l.opacity }, 'lg')).join('');
+    return `<div class="card pc one" data-k="${k.id}">
       <div class="bd">
         <div class="nm-row"><input class="nm" value="${esc(k.name)}" maxlength="50" spellcheck="false" aria-label="Nama brand" ${OWNER ? 'title="Klik untuk ganti nama"' : 'readonly'}>
           ${OWNER ? `<button class="ib" data-kdel title="Hapus Brand kit" aria-label="Hapus Brand kit">${ic('trash')}</button>` : ''}</div>
         <div class="meta">${tpls.length} template headline · ${logos.length} logo · dipakai ${presets.filter(p => p.kit === k.id).length} preset</div>
         <div class="sec-t">Template headline<span>${tpls.length || ''}</span></div>
-        ${tpls.length ? `<div class="tpls">${tpls.map(([key, t]) => `<div class="tpl"><div class="th">${thumbs[key] ? `<img src="${thumbs[key]}" alt="">` : ''}</div><span title="${esc(t.name)}">${esc(t.name)}</span></div>`).join('')}</div>`
+        ${tpls.length ? `<div class="tpls">${tpls.map(([key, t]) => `<div class="pv" title="${esc(t.name)}">${lgImgs}<img class="hl" data-tk="${esc(key)}" alt="" style="left:${GFX_PLACE.x * 100}%;top:${GFX_PLACE.y * 100}%;width:${GFX_PLACE.w * 100}%"${thumbs[key] ? ` src="${thumbs[key]}"` : ' hidden'}></div>`).join('')}</div>`
           : `<div class="empty-s">Belum ada template headline khusus brand ini.${OWNER ? ' Kirim desain atau capture headline-nya ke Claude untuk dibuatkan template.' : ''}</div>`}
         <div class="sec-t">Logo<span>${logos.length || ''}</span></div>
         <div class="logos">${logos.map(l => `<div class="lg-row" data-l="${l.id}">
@@ -177,10 +177,10 @@ function renderKits() {
 // Thumbnail template headline brand digambar sekali (canvas → PNG)
 async function paintThumbs() {
   for (const k of BK.kits) for (const [key, t] of kitTpls(k.id)) {
-    if (thumbs[key]) continue;
-    try { thumbs[key] = (await gfxCanvas({ type: key, ...t, thumb: true }, 0.4)).toDataURL('image/png'); } catch { continue; }
-    const el = document.querySelector(`[data-k="${k.id}"] .tpls .tpl:nth-child(${kitTpls(k.id).findIndex(([x]) => x === key) + 1}) .th`);
-    if (el) el.innerHTML = `<img src="${thumbs[key]}" alt="">`;
+    if (!thumbs[key]) {
+      try { thumbs[key] = (await gfxCanvas({ type: key, ...t }, 0.5)).toDataURL('image/png'); } catch { continue; }
+    }
+    document.querySelectorAll(`img.hl[data-tk="${key}"]`).forEach(el => { el.src = thumbs[key]; el.hidden = false; });
   }
 }
 const kOf = el => BK.kits.find(k => k.id === el.closest('[data-k]')?.dataset.k);
