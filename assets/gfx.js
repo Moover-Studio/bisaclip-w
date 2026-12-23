@@ -44,11 +44,11 @@ const GFX = {
     text: 'Siapa sangka, *sahabat sendiri* yang jadi *dalang semuanya*… persahabatan mereka sampai hancur 😱',
     c1, c2, c3, cn: ['Aksen & sorotan', 'Kartu', 'Teks'], rich: true }])),
   // Kartu tab: kotak berwarna bergaris putih tebal + tab label di pojok kiri atas (kata pertama di tab putih, sisanya di bawahnya).
-  // c1 kotak, c2 garis & tab, c3 teks
+  // c1 kotak, c2 garis & tab, c3 teks. Template khas brand: Brand kit "Lucu Terus" (2e641f11) & "Bahas Terus" (6244458d).
   ...Object.fromEntries([
-    ['tab_orange', 'Oranye', 'LUCU TERUS', '#E46E34'],
-    ['tab_blue', 'Biru', 'Bahas Terus', '#0D28AE'],
-  ].map(([k, name, label, c1]) => [k, { cat: 'Kartu tab', name, label, text: 'Tulis judul atau kalimat hook kamu di sini',
+    ['tab_orange', '2e641f11', 'LUCU TERUS', '#E46E34'],
+    ['tab_blue', '6244458d', 'Bahas Terus', '#0D28AE'],
+  ].map(([k, brand, label, c1]) => [k, { cat: 'Kartu tab', brand, name: 'Kartu tab', label, text: 'Tulis judul atau kalimat hook kamu di sini',
     c1, c2: '#FFFFFF', c3: '#FFFFFF', cn: ['Kotak', 'Garis & tab', 'Teks'], bw: true }])),
   minimal: { cat: 'Grafik news', name: 'Minimal', label: 'TERKINI', text: 'Pemerintah Umumkan Kebijakan Baru untuk Pekerja Muda',
     c1: '#2F7BF0', c2: '#0E131B', c3: '#FFFFFF', cn: ['Aksen', 'Kotak', 'Teks'] },
