@@ -128,7 +128,7 @@ function logoPlace(l) {
 }
 const kitLogos = id => (BK.items || []).filter(it => it.kit === id && it.kind === 'logo' && !it.deleted && it.pos);
 const kitTpls = id => Object.entries(GFX).filter(([, t]) => t.brand === id);
-const GFX_PLACE = { x: 0.5, y: 0.3, w: 0.84 };   // posisi bawaan grafik baru di editor (addGraphic)
+const GFX_PLACE = { x: 0.5, y: 0.3, w: 0.84 };   // posisi bawaan grafik baru di editor; template brand pakai t.place (bawah layar)
 const img = (src, m, cls = '') => `<img class="${cls}" src="previews/overlays/${esc(src)}" alt="" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;opacity:${(m.opacity ?? 100) / 100}">`;
 
 async function bk(action, body) {
@@ -158,7 +158,7 @@ function renderKits() {
           ${OWNER ? `<button class="ib" data-kdel title="Hapus Brand kit" aria-label="Hapus Brand kit">${ic('trash')}</button>` : ''}</div>
         <div class="meta">${tpls.length} template headline · ${logos.length} logo · dipakai ${presets.filter(p => p.kit === k.id).length} preset</div>
         <div class="sec-t">Template headline<span>${tpls.length || ''}</span></div>
-        ${tpls.length ? `<div class="tpls">${tpls.map(([key, t]) => `<div class="pv" title="${esc(t.name)}">${lgImgs}<img class="hl" data-tk="${esc(key)}" alt="" style="left:${GFX_PLACE.x * 100}%;top:${GFX_PLACE.y * 100}%;width:${GFX_PLACE.w * 100}%"${thumbs[key] ? ` src="${thumbs[key]}"` : ' hidden'}></div>`).join('')}</div>`
+        ${tpls.length ? `<div class="tpls">${tpls.map(([key, t]) => `<div class="pv" title="${esc(t.name)}">${lgImgs}<img class="hl" data-tk="${esc(key)}" alt="" style="left:${(t.place || GFX_PLACE).x * 100}%;top:${(t.place || GFX_PLACE).y * 100}%;width:${(t.place || GFX_PLACE).w * 100}%"${thumbs[key] ? ` src="${thumbs[key]}"` : ' hidden'}></div>`).join('')}</div>`
           : `<div class="empty-s">Belum ada template headline khusus brand ini.${OWNER ? ' Kirim desain atau capture headline-nya ke Claude untuk dibuatkan template.' : ''}</div>`}
         <div class="sec-t">Logo<span>${logos.length || ''}</span></div>
         <div class="logos">${logos.map(l => `<div class="lg-row" data-l="${l.id}">

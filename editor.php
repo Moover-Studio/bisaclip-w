@@ -2385,6 +2385,7 @@ const mainGfx = () => E.media.find(m => m.gfx && !m.ref);
 function gfxGeom(m, type, trim = E.trim, hookDur = E.hook?.duration) {
   const [t0, t1] = trim, pre = GFX[type], hook = /^hook/.test(type) || pre.kit?.show === 'hook';
   if (pre.kit) Object.assign(m, { ...pre.kit.place });   // template tim: posisi & ukuran dari Brand kit
+  else if (pre.place) Object.assign(m, { ...pre.place });   // template headline brand: bawah layar
   else Object.assign(m, { x: 0.5, y: pre.full ? 0.85 : hook ? 0.17 : 0.3, w: pre.full ? 1 : hook ? 0.87 : 0.84 });
   m.s = round3(t0);
   m.e = round3(hook ? Math.min(t1, t0 + Math.min(hookDur || 3.5, Math.max(0.5, t1 - t0 - 0.1))) : t1);
@@ -9069,7 +9070,7 @@ function renderBrandKits() {
         title="${on ? 'Lepas' : 'Pasang'} logo ${esc(k.name)} sepanjang clip">${on ? '✓ ' : ''}Logo</button>` : ''}</div>`;
     return (tpls.length ? tpls : [[null, null]]).map(([key, t]) => `<div class="bk-it" data-bk="${esc(k.id)}">
       ${key ? `<button type="button" class="bk-pv" data-bk-tpl="${esc(key)}" title="Pasang ${esc(t.name)} ke clip ini" aria-label="Pasang ${esc(t.name)} dari ${esc(k.name)}">${lgImgs}
-          <img class="hl" data-bkth="${esc(key)}" alt="" ${at({ x: 0.5, y: 0.3, w: 0.84 })}${bkThumbs[key] ? ` src="${bkThumbs[key]}"` : ' hidden'}></button>`
+          <img class="hl" data-bkth="${esc(key)}" alt="" ${at(t.place || { x: 0.5, y: 0.3, w: 0.84 })}${bkThumbs[key] ? ` src="${bkThumbs[key]}"` : ' hidden'}></button>`
         : `<div class="bk-pv">${lgImgs}${logos.length ? '' : '<span class="none">Belum ada template & logo</span>'}</div>`}
       ${foot}${tpls.length > 1 ? `<div class="bk-sub">${esc(t.name)}</div>` : ''}</div>`).join('');
   }).join('');

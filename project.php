@@ -1274,12 +1274,13 @@ function switchGfx(o, type) {
   const keepText = g.text && g.text !== old.text, keepLabel = g.label && g.label !== old.label;
   o.gfx = { ...g, type, c1: t.c1, c2: t.c2, c3: t.c3, c4: t.c4 || '', c5: t.c5 || '',
     text: keepText ? g.text : t.text, label: t.noLabel ? '' : keepLabel ? g.label : t.label, ext: 0 };
-  if (!!old.full !== !!t.full || old.kit || t.kit) { Object.assign(o, defaultBox(t)); o.gfx.fill = !!t.full; }
+  if (!!old.full !== !!t.full || old.kit || t.kit || !!old.place !== !!t.place) { Object.assign(o, defaultBox(t)); o.gfx.fill = !!t.full; }
   scheduleGfx(o, true);
 }
 function defaultBox(pre) {
   const [rw, rh] = RATIO_WH[P.ratio] || [9, 16], a = rw / rh;
   if (pre.kit) return { ...pre.kit.place };   // template tim: posisi & ukuran dari Brand kit
+  if (pre.place) return { ...pre.place, w: a > 1.2 ? 0.48 : a > 0.9 ? 0.7 : pre.place.w };   // template headline brand: bawah layar
   return { x: 0.5, y: pre.full ? 0.82 : 0.28, w: pre.full ? 1 : a > 1.2 ? 0.48 : a > 0.9 ? 0.7 : 0.84 };
 }
 function markGfxTiles() {

@@ -70,6 +70,7 @@ for (const K of KIT.items || []) {
 for (const t of Object.values(GFX)) {
   if (!t.brand) continue;
   t.cat = kitName(t.brand); t.kitCat = true;
+  t.place ??= { x: 0.5, y: 0.78, w: 0.84 };   // posisi bawaan template brand: bagian bawah layar (pusat x, y & lebar, pecahan layar)
   t.hidden = !(KIT.kits || []).some(k => k.id === t.brand);
 }
 const GFX_W = 900;  // lebar desain grafik (px pada layar 1080)
