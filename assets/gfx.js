@@ -53,7 +53,7 @@ const GFX = {
   // Kotak sumber (Brand kit "sudutgaya" 4e9a03c0): kotak gelap persegi tanpa sudut bulat, judul Poppins tebal kuning,
   // baris sumber kecil di bawahnya (label). c1 kotak, c2 teks
   bk_sudutgaya: { cat: 'Kotak sumber', brand: '4e9a03c0', name: 'Kotak sumber', label: 'Source:', labelName: 'Sumber',
-    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#2E2E2E', c2: '#F7FF00', cn: ['Kotak', 'Teks'], place: { x: 0.5, y: 0.78, w: 0.975 } },
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#2E2E2E', c2: '#F7FF00', cn: ['Kotak', 'Teks'] },
   minimal: { cat: 'Grafik news', name: 'Minimal', label: 'TERKINI', text: 'Pemerintah Umumkan Kebijakan Baru untuk Pekerja Muda',
     c1: '#2F7BF0', c2: '#0E131B', c3: '#FFFFFF', cn: ['Aksen', 'Kotak', 'Teks'] },
 };

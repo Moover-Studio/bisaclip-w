@@ -2426,6 +2426,7 @@ function addGraphic(type) {
   if (cur) {
     // Sudah ada template: ganti, bukan menambah
     setGfxType(cur, type);
+    if (!cur.ref) swapBrandLogos(type);
     changed(); select({ type: 'media', i: E.media.indexOf(cur) }); renderTimeline(); scheduleGfx(cur, true);
     return syncGfxOthers(cur);
   }
@@ -2435,9 +2436,10 @@ function addGraphic(type) {
     anim: { ...GFX_ANIM } };
   gfxGeom(m, type);
   E.media.push(m);
+  swapBrandLogos(type);
   if (E.hook) E.hook.enabled = false;   // hook lama tidak tampil dobel
   changed();
-  select({ type: 'media', i: E.media.length - 1 });
+  select({ type: 'media', i: E.media.indexOf(m) });
   scheduleGfx(m, true);
   syncGfxOthers(m);
 }
@@ -8317,6 +8319,7 @@ function bindProps() {
       // Ganti template: teks & font dipertahankan, warna & label mengikuti template baru; clip lain ikut
       const m = E.media[sel.i];
       setGfxType(m, b.dataset.gfxType);
+      if (!m.ref) { swapBrandLogos(m.gfx.type); sel.i = E.media.indexOf(m); }
       changed(); renderProps(); renderTimeline(); scheduleGfx(m, true);
       if (!m.ref) syncGfxOthers(m);
       return;
@@ -9123,6 +9126,20 @@ function setBrandLogos(kid, on) {
   const first = on && E.media.findIndex(m => !m.ref && m.file === logos[0].file);
   if (on && first >= 0) select({ type: 'media', i: first }); else { renderProps(); }
   draw();
+}
+// Template headline brand dipasang / diganti: logo brand lain yang sedang tampil diganti logo brand template ini
+// (posisi & ukuran bawaan Brand kit). Tanpa logo brand yang tampil = tidak menambah logo; template umum = tidak mengubah logo.
+function swapBrandLogos(type) {
+  const kid = GFX[type]?.brand || GFX[type]?.kit?.kit;
+  if (!kid || !E || isLocked('media')) return;
+  const old = E.media.filter(m => !m.ref && m.file && !m.gfx && brandOfLogo(m.file) && brandOfLogo(m.file).kit !== kid);
+  if (!old.length) return;
+  E.media = E.media.filter(m => !old.includes(m));
+  const [t0, t1] = E.trim, logos = bkLogos(kid);
+  for (const l of logos.filter(l => !E.media.some(m => m.file === l.file && !m.ref)))
+    E.media.push({ id: Math.random().toString(36).slice(2, 10), file: l.file, name: l.name, s: round3(t0), e: round3(t1), ...presetLogoPlace(l), opacity: l.opacity ?? 100 });
+  toast(logos.length ? `Logo diganti ke ${kitName(kid)}` : `Logo brand dilepas · ${kitName(kid)} belum punya logo`);
+  renderTimeline(); renderBrandKits();
 }
 const toggleBrandLogos = kid => setBrandLogos(kid, !brandLogosOn(kid));
 renderBrandKits();
