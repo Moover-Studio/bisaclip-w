@@ -4262,7 +4262,8 @@ switch ($action) {
                     $s0 = round($clamp($o['s'] ?? 0, 0, 3600), 3);
                     $ov[] = ['oid' => preg_match('/^[a-z0-9]{4,12}$/', (string) ($o['oid'] ?? '')) ? $o['oid'] : bin2hex(random_bytes(4)), 'gfx' => $g, 'file' => $file,
                         's' => $s0, 'e' => round(max($s0 + 0.2, $clamp($o['e'] ?? $s0 + 3, 0, 3600)), 3),
-                        'x' => round($clamp($o['x'] ?? 0.5, -1, 2), 4), 'y' => round($clamp($o['y'] ?? 0.3, -1, 2), 4), 'w' => round($clamp($o['w'] ?? 0.84, 0.05, 2), 4),
+                        'x' => round($clamp($o['x'] ?? 0.5, -1, 2), 4), 'y' => round($clamp($o['y'] ?? 0.3, -1, 2), 4), 'w' => round($clamp($o['w'] ?? 0.84, 0.02, 2), 4),
+                        'rot' => round($clamp($o['rot'] ?? 0, -180, 180), 1),
                         'opacity' => (int) $clamp($o['opacity'] ?? 100, 0, 100), 'anim' => anim_sanitize($o['anim'] ?? null)];
                 }
                 $p['overlays'] = $ov;

@@ -421,6 +421,17 @@ function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $
         [$dxo, $dyo, $sco] = $dout > 0 ? anim_expr($anim['out'], 'out', $q) : ['0', '0', '1'];
         $scaled = $sci !== '1' || $sco !== '1';
         $chain = sprintf('[%d:v]format=rgba,scale=%d:-2:flags=lanczos', $idx, $scaled ? (int) round($ow * 1.12 / 2) * 2 : $ow) . $alpha;
+        // Rotasi (derajat, searah jarum jam) di titik tengah; kanvas diperbesar selebar bayangan putarannya, sudut kosong transparan.
+        // Dengan animasi skala, lebar akhir = lebar bayangan putaran pada ukuran normal ($rw) × skala animasi
+        $rot = (float) ($o['rot'] ?? 0);
+        $rw = $ow;
+        if (abs($rot) >= 0.05) {
+            $a = deg2rad($rot);
+            $sz = @getimagesize($file);
+            $oh = $sz && $sz[0] > 0 ? $ow * $sz[1] / $sz[0] : $ow * 0.3;
+            $rw = max(2, (int) (round(($ow * abs(cos($a)) + $oh * abs(sin($a))) / 2) * 2));
+            $chain .= sprintf(",rotate=a=%.6f:ow='rotw(%.6f)':oh='roth(%.6f)':c=none", $a, $a, $a);
+        }
         if ($din > 0) {
             $pop = $anim['in'] === 'pop';
             $chain .= sprintf(',fade=t=in:st=%.3f:d=%.3f:alpha=1', $s0, $pop ? $din / 3 : $din);
@@ -430,7 +441,7 @@ function mproj_graph(array $p, array $clips, int $W, int $H, float $fps, array $
             $chain .= sprintf(',fade=t=out:st=%.3f:d=%.3f:alpha=1', $pop ? $e0 - 0.4 * $dout : $e0 - $dout, $pop ? 0.4 * $dout : $dout);
         }
         if ($scaled) {
-            $chain .= ",scale=w='max(2,trunc($ow*($sci)*($sco)/2)*2)':h=-2:eval=frame";
+            $chain .= ",scale=w='max(2,trunc($rw*($sci)*($sco)/2)*2)':h=-2:eval=frame";
         }
         $parts[] = "{$chain}[o$k]";
         $parts[] = sprintf("[$cur][o%d]overlay=x='%.1f-w/2+(%s)+(%s)':y='%.1f-h/2+(%s)+(%s)':enable='between(t,%.3f,%.3f)':format=auto[ov%d]",

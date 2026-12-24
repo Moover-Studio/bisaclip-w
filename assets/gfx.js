@@ -14,6 +14,14 @@ const GFX = {
     c1: '#003A8C', c2: '#2F7BF0', c3: '#FFFFFF', cn: ['Gradasi', 'Kotak', 'Teks'], noLabel: true },
   hook_outline: { name: 'Outline', cat: 'Teks hook', label: '', text: 'Kalimat pembuka yang bikin penasaran',
     c1: '#FFFFFF', c2: '#000000', c3: '#FFFFFF', cn: [null, 'Garis', 'Teks'], noLabel: true },
+  // Teks polos (menu Teks editor manual; seperti Judul / Teks biasa / Teks kotak di editor clip): kanvas selebar teks.
+  // c1 teks, c2 garis tepi (Judul & Teks biasa) atau kotak (Teks kotak). hidden: tidak tampil di daftar Grafik
+  txt_title: { cat: 'Teks', name: 'Judul', label: '', text: 'Judul di sini', c1: '#FFFFFF', c2: '#000000', c3: '#FFFFFF', cn: ['Teks', 'Garis tepi'], noLabel: true, hidden: true, hi: '#FFD43B',
+    plain: { fs: 96, w: 800, fam: 'Montserrat', sw: 8 } },
+  txt_body: { cat: 'Teks', name: 'Teks biasa', label: '', text: 'Tulis teks di sini', c1: '#FFFFFF', c2: '#000000', c3: '#FFFFFF', cn: ['Teks', 'Garis tepi'], noLabel: true, hidden: true, hi: '#FFD43B',
+    plain: { fs: 60, w: 500, fam: 'Inter', sw: 5 } },
+  txt_box: { cat: 'Teks', name: 'Teks kotak', label: '', text: 'Teks kotak', c1: '#111111', c2: '#FFFFFF', c3: '#FFFFFF', cn: ['Teks', 'Kotak'], noLabel: true, hidden: true, hi: '#E3262E',
+    plain: { fs: 56, w: 700, fam: 'Inter', box: true } },
   clipnews: { cat: 'Grafik news', name: 'Clip News', label: 'Clip News', text: 'INDONESIA GAWAT DARURAT! KEUANGAN NEGARA HAMPIR HABIS, TERNYATA INI PENYEBABNYA!',
     c1: '#E5432E', c2: '#FFFFFF', c3: '#111111', cn: ['Label', 'Kotak', 'Teks'] },
   news: { cat: 'Grafik news', name: 'News', label: 'NEWS', text: 'DETIK-DETIK BOCAH BAKAR RUMPUT KERING DI KALIMANTAN, HITUNGAN MENIT API LANGSUNG MEMBESAR',
@@ -265,7 +273,8 @@ async function gfxCanvas(p, scale = 2) {
   if (String(p.type).startsWith('quote')) await Promise.all(['Clip Anton', 'Clip Roboto Slab', 'Clip Playfair Display']
     .map(f => document.fonts.load(`700 40px "${f}"`).catch(() => {})));
   const meas = document.createElement('canvas').getContext('2d');
-  const M = 18, W = GFX_W, ops = [];
+  const M = 18, ops = [];
+  let W = GFX_W;   // teks polos: kanvas selebar teks
   let H = 0;
   const text = (font, upper) => { meas.font = font; return upper ? String(p.text || '').toUpperCase() : String(p.text || ''); };
   const label = String(p.label || '');
@@ -286,7 +295,21 @@ async function gfxCanvas(p, scale = 2) {
     const align = p.ta || def;
     return { align, x: align === 'left' ? left : align === 'right' ? right : (left + right) / 2 };
   };
-  if (T === 'clipnews') {
+  if (GFX[T]?.plain) {
+    // Teks polos: rata tengah (bisa diubah), garis tepi tebal sw atau kotak bulat di belakang teks; lebar kanvas = baris terpanjang
+    const P = GFX[T].plain, hf = TF || tw ? titleFont(String(P.w), P.fs) : `${P.w} ${P.fs * ts}px "ClipW ${P.fam}", "Clip ${P.fam}", "Clip Montserrat", sans-serif`;
+    await document.fonts.load(hf).catch(() => {});
+    meas.font = hf;
+    const fs = P.fs * ts, sw = P.box ? 0 : P.sw * 2, padX = P.box ? fs * 0.45 : sw / 2 + 6, padY = P.box ? fs * 0.3 : sw / 2 + 6;
+    const lines = richLines(meas, String(p.text || ' '), GFX_W - padX * 2), lh = LH(P.fs * 1.22);
+    const sp = meas.measureText(' ').width, lw = l => l.reduce((a, w) => a + meas.measureText(w.w).width, 0) + sp * Math.max(0, l.length - 1);
+    W = Math.max(40, Math.ceil(Math.max(...lines.map(lw), fs * 0.5) + padX * 2));
+    const bh = Math.ceil(lines.length * lh + padY * 2), pl = place('center', padX, W - padX);
+    if (P.box) ops.push({ k: 'box', x: 0, y: 0, w: W, h: bh, r: Math.round(fs * 0.22), fill: p.c2 });
+    lines.forEach((l, i) => ops.push({ k: 'rich', x: pl.x, align: pl.align, y: padY + i * lh + (lh - fs) / 2 + fs * 0.8, words: l, font: hf, fill: p.c1,
+      hi: p.hc || GFX[T].hi, stroke: sw ? p.c2 : null, lw: sw }));
+    H = bh;
+  } else if (T === 'clipnews') {
     const bf = gfxFont('italic 800', 42 * k); meas.font = bf;
     const bw = Math.min(W - 22, meas.measureText(label).width + 56 * k), bh = 74 * k;
     const hf = titleFont('italic 800', 46), lines = richLines(meas, text(hf, true), W - 88), lh = LH(60), pl = place('left', 44, W - 44);
@@ -550,7 +573,7 @@ async function gfxCanvas(p, scale = 2) {
         o.words.forEach((w, i) => {
           let rx = x;
           for (const r of w.runs) {
-            if (pass === 'stroke') { g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = o.stroke; g.strokeText(r.t, rx, o.y); }
+            if (pass === 'stroke') { g.lineJoin = 'round'; g.lineWidth = o.lw || 12; g.strokeStyle = o.stroke; g.strokeText(r.t, rx, o.y); }
             else { g.fillStyle = r.hi ? o.hi : o.fill; g.fillText(r.t, rx, o.y); }
             rx += g.measureText(r.t).width;
           }

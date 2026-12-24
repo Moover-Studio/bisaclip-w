@@ -225,6 +225,21 @@ foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
   .tbox i { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 3px; background: #fff; border: 1.5px solid #1E70F0; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
   .tbox i[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; } .tbox i[data-h="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
   .tbox i[data-h="sw"] { left: 0; top: 100%; cursor: nesw-resize; } .tbox i[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+  /* Putar: area kecil di luar tiap sudut, ikon putar muncul saat kursor di sana; tarik = putar (Shift = per 15°) */
+  .tbox b[data-rot] { position: absolute; width: 30px; height: 30px; display: grid; place-items: center; opacity: 0; transition: opacity .12s;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M20 12a8 8 0 1 1-2.3-5.7' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M20 4v4.5h-4.5' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M20 12a8 8 0 1 1-2.3-5.7' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M20 4v4.5h-4.5' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab; }
+  .tbox b[data-rot]:hover, .tbox.rot b[data-rot].on { opacity: 1; }
+  .tbox b[data-rot] .i { width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: #fff; color: #1E70F0; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
+  .tbox b[data-rot="nw"] { left: -30px; top: -30px; } .tbox b[data-rot="ne"] { left: 100%; top: -30px; }
+  .tbox b[data-rot="sw"] { left: -30px; top: 100%; } .tbox b[data-rot="se"] { left: 100%; top: 100%; }
+  .tbox.fixed b[data-rot], .tbox.norot b[data-rot] { display: none; }
+  .tpl { display: flex; flex-direction: column; gap: 8px; }
+  .tpre { display: grid; place-items: center; min-height: 64px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; color: #fff; cursor: pointer; transition: border-color .15s;
+    background: repeating-conic-gradient(#1b1d22 0 25%, #15171b 0 50%) 0 0 / 14px 14px; font: inherit; }
+  .tpre:hover { border-color: var(--accent); }
+  .tpre.title { font-family: "Clip Montserrat", sans-serif; font-weight: 800; font-size: 22px; -webkit-text-stroke: 4px #000; paint-order: stroke fill; }
+  .tpre.body { font-family: "ClipW Inter", "Clip Inter", sans-serif; font-weight: 500; font-size: 15px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+  .tpre.box span { font-family: "ClipW Inter", "Clip Inter", sans-serif; font-weight: 700; font-size: 14px; color: #111; background: #fff; padding: 5px 12px; border-radius: 6px; }
   .tbox .tsize { position: absolute; left: 50%; top: -30px; transform: translateX(-50%); padding: 2px 8px; border-radius: 6px; background: #1E70F0; color: #fff;
     font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; }
   .tbox.act .tsize { opacity: 1; }
@@ -274,6 +289,7 @@ foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
   .num { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); font-size: 11.5px; color: var(--muted); }
   .num input { width: 100%; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .num input:focus { outline: none; }
+  .rotrow { display: flex; align-items: center; gap: 6px; } .rotrow .rng { flex: 1; margin-top: 0; }
   .rng { display: flex; align-items: center; gap: 9px; margin-top: 6px; } .rng input[type=range] { flex: 1; min-width: 0; }
   .rng > .i { width: 15px; height: 15px; color: var(--muted); opacity: .8; }
   .rng .v { width: 40px; text-align: right; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -552,7 +568,7 @@ function select(s) {
 }
 
 /* ---------- Simpan & riwayat (undo / redo) ---------- */
-const ovData = o => ({ oid: o.oid, gfx: o.gfx, file: o.file, s: o.s, e: o.e, x: o.x, y: o.y, w: o.w, opacity: o.opacity ?? 100, anim: o.anim || null });
+const ovData = o => ({ oid: o.oid, gfx: o.gfx, file: o.file, s: o.s, e: o.e, x: o.x, y: o.y, w: o.w, rot: o.rot || 0, opacity: o.opacity ?? 100, anim: o.anim || null });
 const snap = () => JSON.stringify({ timeline: P.timeline, overlays: P.overlays.map(ovData), music: P.music, pips: P.pips, tracks: P.tracks, fit: P.fit, ratio: P.ratio, subs: P.subs });
 const hist = { u: [], r: [], last: null };
 let recT = null;
@@ -661,7 +677,8 @@ function build() {
             <div class="media" id="media"></div></div></div>
         <div class="lp-pane" id="lp-sub" hidden><div class="pane-h"><span class="t">Subtitle</span><span class="muted" id="sb-count" style="font-weight:500;font-size:11.5px"></span></div>
           <div class="pane-b" id="sb-pane"></div></div>
-        <div class="lp-pane" id="lp-text" hidden><div class="pane-h"><span class="t">Teks</span></div><div class="pane-b"><div class="gl one" id="g-text"></div></div></div>
+        <div class="lp-pane" id="lp-text" hidden><div class="pane-h"><span class="t">Teks</span></div><div class="pane-b"><div class="tpl" id="g-text"></div>
+          <div class="muted" style="font-size:11.5px;margin-top:10px">Teks hook ada di menu Grafik.</div></div></div>
         <div class="lp-pane" id="lp-gfx" hidden><div class="pane-h"><span class="t">Grafik</span></div><div class="pane-b" id="g-gfx"></div></div>
         <div class="lp-pane" id="lp-music" hidden><div class="pane-h"><span class="t">Musik</span>
             <label class="ib sm" title="Unggah musik" aria-label="Unggah musik">${hi('upload')}<input type="file" id="mu-in" accept="audio/*" hidden></label></div>
@@ -680,7 +697,7 @@ function build() {
       <section class="card stage" id="stage">
         <div class="screen-wrap" id="screen-wrap"><div class="screen" id="screen"><canvas id="cv"></canvas><div class="sub" id="sub" hidden></div><div class="safe" id="safe"></div>
           <i class="tguide v" id="gv" hidden></i><i class="tguide h" id="gh" hidden></i><i class="tguide gl" id="g-l" hidden></i><i class="tguide gr" id="g-r" hidden></i><i class="tguide gt" id="g-t" hidden></i><i class="tguide gb" id="g-b" hidden></i>
-          <div class="tbox" id="tbox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><span class="tsize" id="tsize"></span></div>
+          <div class="tbox" id="tbox" hidden>${['nw', 'ne', 'sw', 'se'].map(k => `<b data-rot="${k}" title="Putar">${hi('rotate')}</b>`).join('')}<i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><span class="tsize" id="tsize"></span></div>
           <div class="ftool" id="ftool" hidden><button data-fa="edit" title="Edit teks (Enter / klik dua kali)">${hi('edit')}Edit</button><button class="del" data-fa="del" title="Hapus (Delete)">${hi('delete')}Hapus</button></div>
           <div class="pv-load" id="pv-load" hidden><span class="spin"></span>Memuat video…</div>
           <div class="empty-s" id="empty-s">${hi('video')}Seret footage ke timeline</div></div></div>
@@ -947,7 +964,9 @@ const ovVisible = (o, t) => t >= o.s && t < o.e;
  * dari posisi mana pun (sama dengan fitBand() di editor clip, dihitung untuk rasio project).
  */
 const isFullGfx = o => !!o?.gfx && !!GFX[o.gfx.type]?.full;
-const isHook = o => GFX[o?.gfx?.type]?.cat === 'Teks hook';
+// Teks (hook & teks polos) boleh banyak; grafik lain hanya satu per project
+const isTextT = t => t?.cat === 'Teks hook' || !!t?.plain;
+const isHook = o => isTextT(GFX[o?.gfx?.type]);
 async function fitBand(o) {
   const g = o.gfx;
   if (!isFullGfx(o)) { g.fill = false; g.ext = 0; return; }
@@ -963,7 +982,16 @@ async function fitBand(o) {
 const gfxJobs = new Map();
 async function previewGfx(o) {
   await fitBand(o);
+  // Teks polos: kanvas selebar teks; lebar di layar ikut berubah supaya ukuran huruf tetap (teks baru: 1 px desain = 1 px layar 1080)
+  const plain = !!GFX[o.gfx.type]?.plain, old = plain && !o._fresh ? ovImg(o) : null;
+  const dw0 = o._dw || (old ? (old.naturalWidth || old.width) / (old === o._prev ? 1 : 2) : 0);
   o._prev = await gfxCanvas(o.gfx, 1);
+  if (plain) {
+    const dw = o._prev.width;
+    if (o._fresh) { o.w = Math.round(dw / 1080 * 1e4) / 1e4; delete o._fresh; }
+    else if (dw0 > 0) o.w = Math.round(o.w * dw / dw0 * 1e4) / 1e4;
+    o._dw = dw;
+  }
   draw();
 }
 function scheduleGfx(o, now) {
@@ -1025,7 +1053,10 @@ function draw() {
     // Saat jeda, grafik terpilih tampil penuh (tidak ikut fade) supaya mudah diatur
     const A = !playing && isSel('ov', o.oid) ? { dx: 0, dy: 0, s: 1, a: 1 } : animAt(o.anim, o.s, Math.min(o.e, total()), T), k = W / 1080;
     const cx = r.x + r.w / 2 + A.dx * k, cy = r.y + r.h / 2 + A.dy * k, w = r.w * A.s, h = r.h * A.s;
-    g.save(); g.globalAlpha = A.a * (o.opacity ?? 100) / 100; g.drawImage(im, cx - w / 2, cy - h / 2, w, h); g.restore();
+    g.save(); g.globalAlpha = A.a * (o.opacity ?? 100) / 100;
+    if (o.rot) { g.translate(cx, cy); g.rotate(o.rot * Math.PI / 180); g.drawImage(im, -w / 2, -h / 2, w, h); }
+    else g.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+    g.restore();
   }
   drawSub();
   updateTime();
@@ -1039,7 +1070,7 @@ function boxShow() {
   let r = null, label = '';
   if (!playing && sel?.t === 'ov') {
     const o = selItem();
-    if (o && ovVisible(o, T)) { r = ovRect(o, W, H); label = Math.round(o.w * 100) + '%'; }
+    if (o && ovVisible(o, T)) { r = ovRect(o, W, H); label = $('tbox')?.classList.contains('rot') ? Math.round(o.rot || 0) + '°' : Math.round(o.w * 100) + '%'; }
   } else if (!playing && sel?.t === 'pip') {
     const q = selItem();
     if (q && pipVisible(q)) { r = pipRect(q, W, H); label = Math.round(q.w * 100) + '%'; }
@@ -1050,7 +1081,9 @@ function boxShow() {
   const ft = $('ftool');
   if (!r) { b.hidden = true; ft.hidden = true; return; }
   b.classList.toggle('fixed', sel?.t === 'ov' && isFullGfx(selItem()));
-  Object.assign(b.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  b.classList.toggle('norot', sel?.t !== 'ov');
+  const rot = sel?.t === 'ov' ? selItem()?.rot || 0 : 0;
+  Object.assign(b.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', transform: rot ? `rotate(${rot}deg)` : '' });
   $('tsize').textContent = label;
   b.hidden = false;
   // Toolbar kecil di atas objek (pindah ke bawah kalau terlalu dekat tepi atas); disembunyikan saat digeser
@@ -1213,9 +1246,11 @@ async function ensureGfxThumbs() {
 const gthumb = k => `<span data-gthumb="${k}">${gfxThumbs[k] ? `<img src="${gfxThumbs[k]}" alt="">` : ''}</span>`;
 function renderLeft() {
   const tile = ([k, t]) => `<button class="gt" data-gfx-add="${k}" title="${esc(t.cat)} · ${esc(t.name)}">${gthumb(k)}</button>`;
-  $('g-text').innerHTML = Object.entries(GFX).filter(([, t]) => t.cat === 'Teks hook').map(tile).join('');
+  // Menu Teks: teks polos (Judul / Teks biasa / Teks kotak), sama dengan editor clip; teks hook ada di menu Grafik
+  $('g-text').innerHTML = `<button class="tpre title" data-gfx-add="txt_title">Judul</button><button class="tpre body" data-gfx-add="txt_body">Teks biasa</button>
+    <button class="tpre box" data-gfx-add="txt_box"><span>Teks kotak</span></button>`;
   const shown = Object.entries(GFX).filter(([, t]) => !t.hidden);
-  const cats = [...new Set([...shown.filter(([, g]) => g.kitCat).map(([, g]) => g.cat), ...shown.map(([, g]) => g.cat)])].filter(c => c !== 'Teks hook');
+  const cats = [...new Set([...shown.filter(([, g]) => g.kitCat).map(([, g]) => g.cat), ...shown.map(([, g]) => g.cat)])].sort((a, b) => (b === 'Teks hook') - (a === 'Teks hook'));   // Teks hook paling atas
   $('g-gfx').innerHTML = cats.map(c => `<div class="sec">${esc(c)}</div><div class="gl${c === 'Banner judul' || c === 'Kartu kutipan' || c === 'Kartu tab' || Object.values(GFX).some(t => t.brand && t.cat === c) ? ' one' : ''}">`
     + shown.filter(([, t]) => t.cat === c).map(tile).join('') + '</div>').join('')
 ;
@@ -1279,6 +1314,7 @@ function switchGfx(o, type) {
 }
 function defaultBox(pre) {
   const [rw, rh] = RATIO_WH[P.ratio] || [9, 16], a = rw / rh;
+  if (pre.plain) return { x: 0.5, y: 0.5, w: 0.5 };   // teks polos: tengah layar (lebar menyesuaikan teks)
   if (pre.kit) return { ...pre.kit.place };   // template tim: posisi & ukuran dari Brand kit
   if (pre.place) return { ...pre.place, w: a > 1.2 ? 0.48 : a > 0.9 ? 0.7 : pre.place.w };   // template headline brand: bawah layar
   return { x: 0.5, y: pre.full ? 0.82 : 0.28, w: pre.full ? 1 : a > 1.2 ? 0.48 : a > 0.9 ? 0.7 : 0.84 };
@@ -1290,7 +1326,7 @@ function markGfxTiles() {
 function addGfx(type) {
   if (!P.timeline.length) return toast('Tambahkan footage ke timeline dulu.');
   if (trk('gfx').lock) return toast('Track teks & grafik sedang dikunci.');
-  const pre = GFX[type], hook = pre.cat === 'Teks hook', tot = total();
+  const pre = GFX[type], hook = isTextT(pre), tot = total();
   // Grafik hanya satu per project: klik variasi lain = ganti template grafik yang sudah ada
   const ex = !hook && P.overlays.find(o => !isHook(o));
   if (ex) {
@@ -1303,7 +1339,7 @@ function addGfx(type) {
   }
   // Teks hook: 5 dtk dari playhead; grafik lain: sepanjang video
   const s = hook ? Math.min(T, Math.max(0, tot - 0.5)) : 0, e = hook ? Math.min(tot, s + 5) : tot;
-  const o = { oid: rid(), file: '', s: r3(s), e: r3(Math.max(s + 0.5, e)), ...defaultBox(pre),
+  const o = { oid: rid(), file: '', s: r3(s), e: r3(Math.max(s + 0.5, e)), ...defaultBox(pre), ...(pre.plain ? { _fresh: true } : {}),
     gfx: { type, label: pre.label, text: pre.text, c1: pre.c1, c2: pre.c2, c3: pre.c3, ...(pre.c4 ? { c4: pre.c4, c5: pre.c5 } : {}), fill: !!pre.full },
     opacity: 100, anim: { ...GFX_ANIM } };
   P.overlays.push(o);
@@ -1387,7 +1423,7 @@ function applyKitPreset(p) {
   // Grafik & gambar: template grafik menggantikan grafik yang ada (seperti preset biasa); yang sepanjang clip dipasang sepanjang video
   const ov = (S.media || []).filter(m => m.gfx && m.file);
   if (ov.length) {
-    if (ov.some(m => GFX[m.gfx.type]?.cat !== 'Teks hook')) P.overlays = P.overlays.filter(o => isHook(o));
+    if (ov.some(m => !isTextT(GFX[m.gfx.type]))) P.overlays = P.overlays.filter(o => isHook(o));
     const t0 = S.trim?.[0] ?? 0;
     for (const m of ov) {
       const full = kpSpanFull(m, S), s = full ? 0 : clamp(m.s - t0, 0, Math.max(0, tot - 0.5)), e = full ? tot : clamp(m.e - t0, s + 0.5, tot);
@@ -1463,7 +1499,7 @@ function applyPreset(p) {
   if (d.fit) P.fit = d.fit;
   if (d.tr) P.timeline.forEach((c, i) => { if (i) c.tin = { ...d.tr }; });
   // Grafik hanya satu: grafik dari preset menggantikan grafik yang sudah ada
-  if ((d.ov || []).some(o => GFX[o.gfx?.type]?.cat !== 'Teks hook')) P.overlays = P.overlays.filter(o => isHook(o));
+  if ((d.ov || []).some(o => !isTextT(GFX[o.gfx?.type]))) P.overlays = P.overlays.filter(o => isHook(o));
   for (const o of d.ov || []) {
     const s = o.full ? 0 : Math.min(o.s, Math.max(0, tot - 0.5)), e = o.full ? tot : Math.min(tot, Math.max(s + 0.5, o.e));
     P.overlays.push({ oid: rid(), gfx: o.gfx, file: o.file, x: o.x, y: o.y, w: o.w, opacity: o.opacity ?? 100, anim: o.anim || null, s: r3(s), e: r3(e) });
@@ -1575,7 +1611,7 @@ function renderTimeline() {
     return `<div class="it ${k}${isSel(k, idOf(k, it)) ? ' on' : ''}${t.lock ? ' lk' : ''}${t.hide || (k === 'mu' && (t.mute || it.mute)) ? ' hid' : ''}" data-${k}="${idOf(k, it)}"
     style="left:${it.s * pps}px;width:${Math.max(16, (it.e - it.s) * pps - 2)}px;top:${top}px${bg ? `;background-image:url('${esc(bg)}')` : ''}"><span class="h l" data-it="l"></span>${hi(icon)}${it.mute ? `<i class="imute" title="Dibisukan">${hi('mute')}</i>` : ''}<span>${esc(label)}</span><span class="h r" data-it="r"></span></div>`;
   };
-  const ovs = P.overlays.map(o => item('ov', o, ovTop + oRow.get(o) * (LANE + GAP), GFX[o.gfx.type]?.cat === 'Teks hook' ? 'text' : 'gfx', o.gfx.text || GFX[o.gfx.type]?.name || '')).join('');
+  const ovs = P.overlays.map(o => item('ov', o, ovTop + oRow.get(o) * (LANE + GAP), isHook(o) ? 'text' : 'gfx', o.gfx.text || GFX[o.gfx.type]?.name || '')).join('');
   const pips = P.pips.map(q => { const m = media(q.mid); return item('pip', q, pipTop + qRow.get(q) * (LANE + GAP), m?.kind === 'image' ? 'image' : 'video', m?.name || '', m?.thumb); }).join('');
   const mus = P.music.map(m => item('mu', m, muTop + mRow.get(m) * (LANE + GAP), 'music', m.name)).join('');
   const subs = P.subs.on ? P.subs.lines.map(l => item('sub', l, subTop, 'caption', l.words.map(w => w.w).join(' '))).join('') : '';
@@ -1997,7 +2033,7 @@ function renderProps() {
   }
   if (sel.t === 'ov') {
     // Sama dengan panel grafik editor clip: template, label, teks, perataan & ketebalan, ukuran, jarak baris, warna (hex), waktu, ukuran, opacity, animasi
-    const o = it, g = o.gfx, pre = GFX[g.type] || GFX.hook, hook = pre.cat === 'Teks hook';
+    const o = it, g = o.gfx, pre = GFX[g.type] || GFX.hook, hook = isTextT(pre);
     $('props-h').innerHTML = head(hook ? 'text' : 'gfx', `${hook ? 'Teks' : 'Grafik'} · ${pre.name}`, actBtns(hook));
     const cval = k => g[k] || (k === 'c4' ? g.c1 : k === 'c5' ? g.c3 : '#FFFFFF');
     const col = (k, n) => `<div class="colr"><span>${esc(n)}</span><label class="sw" style="--c:${cval(k)}"><input type="color" data-gc="${k}" value="${cval(k).toLowerCase()}" aria-label="${esc(n)}"></label>
@@ -2006,10 +2042,10 @@ function renderProps() {
     const a = { ...ANIM_NONE, ...(o.anim || {}) };
     const animSec = (ph, title) => `<div class="lbl">${title}</div><div class="anims">${ANIMS.map(([k, n]) => `<button class="${a[ph] === k ? 'on' : ''}" data-anim="${ph}" data-v="${k}">${n}</button>`).join('')}</div>
       ${a[ph] !== 'none' ? rng('d' + ph, (+a['d' + ph]).toFixed(2), 0.1, 1.5, 0.05, 's', 'ui-dur', 'Durasi animasi') : ''}`;
-    setHTML($('props'), `<div class="gpick">${Object.entries(GFX).filter(([k, t]) => t.cat === pre.cat && (!t.hidden || k === g.type)).map(([k, t]) => `<button data-gtype="${k}" class="${k === g.type ? 'on' : ''}" title="${esc(t.name)}">${gthumb(k)}<span>${esc(t.name)}</span></button>`).join('')}</div>
+    setHTML($('props'), `<div class="gpick">${Object.entries(GFX).filter(([k, t]) => t.cat === pre.cat && (!t.hidden || k === g.type || t.plain)).map(([k, t]) => `<button data-gtype="${k}" class="${k === g.type ? 'on' : ''}" title="${esc(t.name)}">${gthumb(k)}<span>${esc(t.name)}</span></button>`).join('')}</div>
       ${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}${esc(pre.labelName || 'Label')}<span class="cnt">${(g.label || '').length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false">
         ${rng('ls', g.ls ?? 100, 60, 200, 5, '%', 'ui-label', 'Ukuran ' + (pre.labelName || 'label').toLowerCase())}`}
-      <div class="lbl">${hi('ui-text')}${pre.kit ? esc(pre.textName) : hook ? 'Teks hook' : 'Judul'}<span class="cnt">${g.text.length}/200</span></div><textarea class="fld" data-g="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
+      <div class="lbl">${hi('ui-text')}${pre.kit ? esc(pre.textName) : pre.plain ? 'Teks' : hook ? 'Teks hook' : 'Judul'}<span class="cnt">${g.text.length}/200</span></div><textarea class="fld" data-g="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
       ${pre.src !== undefined ? `<div class="lbl">${hi('ui-text')}Sumber<span class="cnt">${(g.src ?? pre.src).length}/60</span></div><input class="fld" data-g="src" value="${esc(g.src ?? pre.src)}" maxlength="60" spellcheck="false">` : ''}
       ${pre.rich ? '<div class="hint">Apit kata dengan <b>*tanda bintang*</b> untuk warna sorotan, mis. *sahabat sendiri*. Label = baris sumber di bawah.</div>' : ''}
       <div class="trow"><div class="seg c4" style="padding:2px">${[['', 'Rata bawaan', 'reset'], ['left', 'Rata kiri', 'al-left'], ['center', 'Rata tengah', 'al-center'], ['right', 'Rata kanan', 'al-right']].map(([v, t, i]) =>
@@ -2022,7 +2058,8 @@ function renderProps() {
       <div class="lbl">${hi('ui-color')}Warna</div><div class="colrs">${pre.kit ? col('c3', pre.textName) + (pre.noLabel ? '' : col('c5', pre.labelName)) : ''}${pre.kit ? '' : cn[0] ? col('c1', cn[0]) : ''}${cn[1] ? col('c2', cn[1]) : ''}${cn[2] ? col('c3', cn[2]) : ''}${cn[3] && !pre.noLabel ? col('c4', cn[3]) + col('c5', cn[4]) : ''}</div>
       <div class="lbl">Tampil</div><div class="row2">${num('s', o.s, 'Mulai')}${num('e', o.e, 'Selesai')}</div>
       ${pre.full ? `<label class="chk"><input type="checkbox" data-gfill ${g.fill !== false ? 'checked' : ''}> Pita sampai bawah layar</label>`
-        : `<div class="lbl">Ukuran</div>${rng('w', Math.round(o.w * 100), 30, 100, 1, '%', 'ui-width', 'Ukuran')}`}
+        : `${pre.plain ? '' : `<div class="lbl">Ukuran</div>${rng('w', Math.round(o.w * 100), 30, 100, 1, '%', 'ui-width', 'Ukuran')}`}
+          <div class="lbl">Rotasi</div><div class="rotrow">${rng('rot', Math.round(o.rot || 0), -180, 180, 1, '°', 'rotate', 'Rotasi')}<button class="ib sm" data-oq="rot0" title="Tanpa rotasi" ${o.rot ? '' : 'disabled'}>${hi('reset')}</button></div>`}
       <div class="lbl">Opacity</div>${rng('op', o.opacity ?? 100, 0, 100, 1, '%', 'ui-opacity', 'Opacity')}
       <div class="tools">${pre.full ? '' : `<button class="ib sm" data-oq="center" title="Ke tengah">${hi('ui-center')}</button>`}<button class="ib sm" data-oq="full" title="Sepanjang video">${hi('ui-span')}</button></div>
       ${animSec('in', 'Animasi masuk')}${animSec('out', 'Animasi keluar')}
@@ -2480,6 +2517,7 @@ function bindEditor() {
     else if (b.dataset.gtype && it) { switchGfx(it, b.dataset.gtype); save(); renderProps(); renderTimeline(); markGfxTiles(); }
     else if (b.dataset.oq && it) {
       if (b.dataset.oq === 'center') { it.x = 0.5; if (sel.t === 'pip') it.y = 0.5; }
+      else if (b.dataset.oq === 'rot0') it.rot = 0;
       else if (b.dataset.oq === 'fill') Object.assign(it, { w: 1, x: 0.5, y: 0.5 });
       else if (sel.t === 'pip' && media(it.mid).kind === 'video') { it.s = 0; it.e = r3(Math.min(total(), media(it.mid).duration - it.in)); }
       else { it.s = 0; it.e = r3(total()); }
@@ -2536,6 +2574,7 @@ function bindEditor() {
     else if (k === 'vol') { it.vol = v; if (cur) cur.volume = Math.min(1, v / 100); }
     else if (k === 'ts' || k === 'ls' || k === 'lh' || k === 'bw') { it.gfx[k] = v; scheduleGfx(it); }
     else if (k === 'op') { it.opacity = v; draw(); }
+    else if (k === 'rot') { it.rot = v; draw(); }
     else if (k === 'din' || k === 'dout') { it.anim = { ...ANIM_NONE, ...(it.anim || {}), [k]: v }; }
     else if (k === 'w') { it.w = v / 100; draw(); }
     else if (k === 'mvol' || k === 'pvol') { it.vol = v; syncPips(); }
@@ -2578,13 +2617,31 @@ function bindEditor() {
     if (!P.timeline.length || e.button !== 0 || e.target.closest('#ftool')) return;
     pause();
     const sc = $('screen'), W = sc.clientWidth, H = sc.clientHeight, box = sc.getBoundingClientRect();
-    const px = e.clientX - box.left, py = e.clientY - box.top, h = e.target.closest('[data-h]');
+    const px = e.clientX - box.left, py = e.clientY - box.top, h = e.target.closest('[data-h]'), rz = e.target.closest('[data-rot]');
     const inR = r => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+    // Grafik yang diputar: titik klik diputar balik ke koordinat grafik sebelum dicek
+    const inOv = o => {
+      const r = ovRect(o, W, H);
+      if (!o.rot) return inR(r);
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, a = -o.rot * Math.PI / 180, dx = px - cx, dy = py - cy;
+      const qx = cx + dx * Math.cos(a) - dy * Math.sin(a), qy = cy + dx * Math.sin(a) + dy * Math.cos(a);
+      return qx >= r.x && qx <= r.x + r.w && qy >= r.y && qy <= r.y + r.h;
+    };
+    if (rz && sel?.t === 'ov' && selItem() && !isFullGfx(selItem())) {
+      const it = selItem(), cx = box.left + it.x * W, cy = box.top + it.y * H;
+      e.preventDefault();
+      try { sc.setPointerCapture(e.pointerId); } catch {}
+      tdrag = { kind: 'rot', it, isOv: true, st: { rot: it.rot || 0 }, cx, cy, a0: Math.atan2(e.clientY - cy, e.clientX - cx), W, H };
+      $('tbox').classList.add('act', 'rot');
+      rz.classList.add('on');
+      draw();
+      return;
+    }
     // Urutan dari paling atas: teks & grafik, overlay media, footage utama (track tersembunyi / terkunci dilewati)
     const free = k => !trk(k).hide && !trk(k).lock;
     let target = null, kind = null;
     if (h && sel && selItem()) { target = selItem(); kind = sel.t; }
-    if (!target && free('gfx')) { target = [...P.overlays].reverse().find(o => ovVisible(o, T) && ovImg(o) && inR(ovRect(o, W, H))); kind = 'ov'; }
+    if (!target && free('gfx')) { target = [...P.overlays].reverse().find(o => ovVisible(o, T) && ovImg(o) && inOv(o)); kind = 'ov'; }
     if (!target && free('pip')) { target = [...P.pips].reverse().find(q => pipVisible(q) && inR(pipRect(q, W, H))); kind = 'pip'; }
     if (!target && free('video')) { const c = P.timeline[clipAt(T).i]; if (inR(layerRect(media(c.mid), effTr(c, W, H), W, H))) { target = c; kind = 'clip'; } }
     if (!target) { if (sel) select(null); return; }
@@ -2611,6 +2668,17 @@ function bindEditor() {
   $('screen').addEventListener('pointermove', e => {
     if (!tdrag) return;
     const { it, isOv, st, W, H } = tdrag, t = { ...st };
+    if (tdrag.kind === 'rot') {
+      // Sudut dari titik tengah objek; magnet ke 0 / ±90 / 180 (±4°), Shift = kelipatan 15°
+      let d = st.rot + (Math.atan2(e.clientY - tdrag.cy, e.clientX - tdrag.cx) - tdrag.a0) * 180 / Math.PI;
+      d = ((d + 180) % 360 + 360) % 360 - 180;
+      if (e.shiftKey) d = Math.round(d / 15) * 15;
+      else for (const q of [-180, -90, 0, 90, 180]) if (Math.abs(d - q) < 4) d = q;
+      if (d === -180) d = 180;
+      it.rot = Math.round(d * 10) / 10;
+      draw();
+      return;
+    }
     let gv = false, gh = false;
     Object.keys(hit).forEach(k => { hit[k] = false; });
     if (tdrag.kind === 'move') {
@@ -2650,7 +2718,8 @@ function bindEditor() {
   const tend = () => {
     if (!tdrag) return;
     tdrag = null;
-    $('tbox').classList.remove('act');
+    $('tbox').classList.remove('act', 'rot');
+    document.querySelectorAll('#tbox b[data-rot].on').forEach(x => x.classList.remove('on'));
     $('safe').classList.remove('on');
     ['gv', 'gh', 'g-l', 'g-r', 'g-t', 'g-b'].forEach(k => { $(k).hidden = true; });
     // Banner judul pindah posisi: pitanya dihitung ulang supaya tetap menjulur sampai bawah layar
