@@ -562,20 +562,38 @@ function repliz_accounts_one(bool $fresh = false): array
     if (is_array($c) && ($c['at'] ?? 0) > time() - ($fresh ? 15 : 120)) {
         return $c['list'];
     }
-    $q = 'page=1&limit=100&status=connected&' . implode('&', array_map(fn($t) => 'types[]=' . $t, REPLIZ_TYPES));
-    try {
-        [$code, $d] = repliz_http('GET', '/public/account?' . $q, null, 12);
-    } catch (Throwable $e) {
-        if (is_array($c) && !empty($c['list'])) {
-            return $c['list'];   // internet / DNS bermasalah: daftar akun terakhir
+    // Repliz membatasi 100 akun per halaman: baca semua halaman (akun Repliz bisa lebih dari 100)
+    $q = 'limit=100&status=connected&' . implode('&', array_map(fn($t) => 'types[]=' . $t, REPLIZ_TYPES));
+    $docs = [];
+    for ($page = 1; $page <= 20; $page++) {
+        try {
+            [$code, $d] = repliz_http('GET', "/public/account?page=$page&" . $q, null, 12);
+        } catch (Throwable $e) {
+            if (is_array($c) && !empty($c['list'])) {
+                return $c['list'];   // internet / DNS bermasalah: daftar akun terakhir
+            }
+            throw $e;
         }
-        throw $e;
+        if ($code < 200 || $code >= 300) {
+            throw new RuntimeException(repliz_error_text($code, $d));
+        }
+        $got = (array) ($d['docs'] ?? []);
+        array_push($docs, ...$got);
+        if (!$got || empty($d['hasNextPage'])) {
+            break;
+        }
     }
-    if ($code < 200 || $code >= 300) {
-        throw new RuntimeException(repliz_error_text($code, $d));
+    $seen = [];
+    $list = [];
+    foreach ($docs as $a) {
+        $id = (string) ($a['_id'] ?? '');
+        if ($id === '' || isset($seen[$id])) {
+            continue;
+        }
+        $seen[$id] = 1;
+        $list[] = ['id' => $id, 'type' => (string) $a['type'], 'name' => (string) ($a['name'] ?? ''),
+            'username' => (string) ($a['username'] ?? ''), 'picture' => (string) ($a['picture'] ?? '')];
     }
-    $list = array_map(fn($a) => ['id' => (string) $a['_id'], 'type' => (string) $a['type'], 'name' => (string) ($a['name'] ?? ''),
-        'username' => (string) ($a['username'] ?? ''), 'picture' => (string) ($a['picture'] ?? '')], (array) ($d['docs'] ?? []));
     repliz_write_json($cache, ['at' => time(), 'list' => $list]);
     return $list;
 }
