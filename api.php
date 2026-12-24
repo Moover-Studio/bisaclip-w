@@ -4978,7 +4978,7 @@ switch ($action) {
                     'error' => $j['error'] ?? '', 'project_id' => $b['project_id'] ?? '', 'thumb' => $pr['video']['thumbnail'] ?? '',
                     'title' => $v['title'] ?? '', 'dur' => $v['dur'] ?? 0, 'scenes' => $v['scenes'] ?? [], 'research' => $v['research'] ?? null,
                     'safe' => !empty($v['safe']), 'credits' => (string) ($v['credits'] ?? ''),
-                    'headline' => (string) ($v['headline'] ?? ''), 'script' => array_values(array_map(fn($x) => (string) ($x['text'] ?? ''), $v['script'] ?? [])),
+                    'headline' => (string) ($v['headline'] ?? ''), 'struct' => (string) ($v['struct_label'] ?? ''), 'script' => array_values(array_map(fn($x) => (string) ($x['text'] ?? ''), $v['script'] ?? [])),
                     'started' => (int) ($j['created_at'] ?? $b['at']), 'updated' => (int) ($j['updated_at'] ?? 0),
                     'review' => ($j['status'] ?? '') === 'review' ? nar_review_get($b['job']) : null,
                     'render_error' => ($j['status'] ?? '') === 'review' ? (string) ($j['render_error'] ?? '') : ''];

@@ -404,7 +404,7 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
     // Storyboard disimpan untuk render ulang / perbaikan nanti
     @copy("$tmpDir/storyboard.json", STORAGE_DIR . "/analyses/{$aid}_storyboard.json");
     @copy("$tmpDir/storyboard_raw.json", STORAGE_DIR . "/analyses/{$aid}_storyboard_raw.json");
-    $variant = ['job' => $id, 'headline' => $headline, 'title' => $title, 'voice' => $voice, 'dur' => round($dur, 1), 'at' => time(),
+    $variant = ['job' => $id, 'headline' => $headline, 'title' => $title, 'voice' => $voice, 'struct' => (string) ($sc['struct'] ?? 'base'), 'struct_label' => (string) ($sc['struct_label'] ?? ''), 'dur' => round($dur, 1), 'at' => time(),
         'safe' => false, 'credits' => $credits, 'anim' => true, 'scenes' => [],
         'research' => ['subject' => $research['subject'], 'facts' => $research['facts'], 'sources' => $research['sources']],
         'script' => array_map(fn($x) => ['text' => $x['text'], 'facts' => $x['facts'] ?? [], 'fixed' => !empty($x['fixed'])], $scenes)];

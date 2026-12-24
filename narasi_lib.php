@@ -531,6 +531,48 @@ function nar_titles(string $topic, string $lang, ?array $research = null, ?array
 
 /* ---------- Naskah ---------- */
 
+/**
+ * Struktur naskah untuk "Versi lain". Versi pertama memakai alur bawaan (kunci 'base'); tiap versi berikutnya memakai struktur yang
+ * belum pernah dipakai di video ini, supaya naskahnya benar-benar beda (bukan cuma ganti footage & suara). Tiga kelompok:
+ * cerita biasa, penjelasan langkah (explainer / Clip animasi: langkahnya tetap ada, cara bercerita yang berubah), dan mode jualan.
+ */
+const NAR_STRUCTS = [
+    'story' => [
+        'mundur' => ['Mulai dari akhir', 'Alur MUNDUR: buka dengan hasil / momen paling mengejutkan dari fakta, lalu "semua berawal dari…" dan ceritakan dari awal sampai kembali ke momen itu, tutup dengan makna / dampaknya + ajakan ringan.'],
+        'tanya' => ['Pertanyaan & jawaban', 'Alur PERTANYAAN: buka dengan pertanyaan besar yang bikin penasaran, lalu jawab lewat 3–4 poin bernomor ("Pertama…", "Kedua…"), tiap poin 1 fakta konkret, tutup dengan jawaban singkat + pertanyaan balik ke penonton.'],
+        'mitos' => ['Anggapan vs fakta', 'Alur ANGGAPAN VS FAKTA: buka dengan anggapan umum / yang orang kira tentang topik ini, lalu bongkar satu per satu dengan fakta ("Banyak yang kira…, padahal…"), tutup dengan fakta paling tak terduga + ajakan ringan. Anggapan yang dibantah harus wajar, jangan mengarang kutipan orang.'],
+        'angka' => ['Hitung angka', 'Alur ANGKA: bangun cerita dari angka / tanggal / ukuran penting di fakta, urut dari yang kecil ke yang paling besar / mengejutkan; tiap scene berporos pada satu angka (isi callout dengan angkanya), tutup dengan angka paling besar + ajakan ringan.'],
+        'tokoh' => ['Dari sisi tokoh', 'Alur SUDUT PANDANG: ceritakan lewat satu tokoh / tempat / benda utama yang ada di fakta (bukan narator umum): apa yang terjadi padanya dari awal sampai akhir, tanpa mengarang isi pikiran / perasaan, tutup dengan nasibnya sekarang + ajakan ringan.'],
+        'kontras' => ['Dulu vs sekarang', 'Alur KONTRAS: bandingkan dua keadaan dari fakta (dulu vs sekarang / harapan vs kenyataan / sini vs sana) bolak-balik scene demi scene, tutup dengan apa yang berubah + ajakan ringan.'],
+    ],
+    'steps' => [
+        'mundur' => ['Hasil dulu', 'Buka dengan HASIL AKHIR yang mengejutkan (bukan pertanyaan paradoks), lalu "gimana caranya? Ada N langkah." dan bedah langkahnya; twist ditaruh sebelum langkah terakhir.'],
+        'angka' => ['Angka besar dulu', 'Buka dengan SATU ANGKA paling mengejutkan dari fakta, lalu konteks, lalu langkahnya; tiap langkah dibuka dengan angka / ukurannya. Pakai analogi yang berbeda dari versi sebelumnya.'],
+        'mitos' => ['Salah kaprah dulu', 'Buka dengan ANGGAPAN SALAH yang umum tentang cara kerjanya ("Kamu pasti kira…"), lalu langkah yang sebenarnya satu per satu; tutup dengan fakta yang membantah anggapan itu.'],
+        'tanya' => ['Pertanyaan penonton', 'Buka dengan pertanyaan yang biasa ditanyakan orang awam, jawab lewat langkahnya; tiap langkah diberi analogi baru yang belum dipakai versi sebelumnya; tutup dengan pertanyaan lanjutan untuk penonton.'],
+    ],
+    'brand' => [
+        'masalah' => ['Masalah → solusi', 'Pola MASALAH → SOLUSI: buka dengan situasi / keluhan sehari-hari target pembeli, perbesar sedikit, lalu kenalkan produk sebagai jawabannya.'],
+        'alasan' => ['3 alasan', 'Pola DAFTAR ALASAN: "3 alasan kenapa…" lalu tiap alasan = 1 keunggulan dari info brand, bernomor.'],
+        'momen' => ['Momen pemakaian', 'Pola MOMEN: ceritakan satu momen / rutinitas sehari-hari saat produk dipakai (tanpa testimoni karangan), keunggulan muncul di tengah cerita.'],
+        'tanya' => ['Pertanyaan', 'Pola PERTANYAAN: buka dengan pertanyaan yang langsung kena ke target pembeli, jawab dengan keunggulan produk satu per satu.'],
+    ],
+];
+
+/** Pilih struktur untuk versi berikutnya: versi pertama = bawaan, berikutnya struktur acak yang belum dipakai (habis = ulang dari awal). */
+function nar_pick_struct(array $c, string $group): array
+{
+    $vs = $c['variants'] ?? [];
+    if (!$vs) {
+        return ['base', '', ''];
+    }
+    $pool = NAR_STRUCTS[$group];
+    $used = array_column($vs, 'struct');
+    $free = array_diff(array_keys($pool), $used) ?: array_diff(array_keys($pool), [end($used)]) ?: array_keys($pool);
+    $k = $free[array_rand($free)];
+    return [$k, $pool[$k][0], $pool[$k][1]];
+}
+
 function nar_script(array $c, array $set, callable $stage, string $cancelFlag, array $research = [], array $assets = []): array
 {
     // Bahan dari user (poster / foto / video): wajib dinarasikan & ditampilkan. Isinya dari keterangan user + yang terlihat di gambar.
@@ -547,9 +589,16 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
     require_once __DIR__ . '/gemini.php';
     $words = (int) round($set['dur'] * ART_WPS);
     $lang = $set['lang'] === 'en' ? 'English' : 'Bahasa Indonesia santai ala kreator konten (pakai "kamu")';
-    $prev = array_map(fn($v) => '"' . $v['headline'] . '"', $c['variants'] ?? []);
     $brand = nar_brand_clean(($c['brand'] ?? null) ? ['on' => 1] + $c['brand'] : null);
     $steps = !empty(nar_style($set['style'] ?? '')['steps']) || ($set['visual'] ?? '') === 'anim';   // style Penjelasan Langkah / Clip animasi
+    // Versi lain: struktur baru + naskah versi sebelumnya dilampirkan supaya AI tidak mengulang kalimat / urutan yang sama
+    [$struct, $structLabel, $structRule] = nar_pick_struct($c, $brand ? 'brand' : ($steps ? 'steps' : 'story'));
+    $prevTxt = '';
+    foreach (array_slice($c['variants'] ?? [], -3) as $v) {
+        $lines = array_column($v['script'] ?? [], 'text');
+        $prevTxt .= '- (headline "' . ($v['headline'] ?? '') . '"): ' . mb_substr(implode(' ', $lines), 0, 900) . "\n";
+    }
+    $isNew = $struct !== 'base';
     $prompt = ($brand
         ? 'Kamu adalah penulis naskah video jualan pendek faceless untuk TikTok Shop / Reels (voice over + footage + foto / video produk dari brand). '
           . nar_brand_brief($brand, $set['lang']) . nar_brand_rules($brand, $set['lang'])
@@ -557,7 +606,10 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
           . "jangan menyebut / menjelekkan brand lain; jangan mengarang promo, diskon, stok, atau batas waktu.\n"
         : "Kamu adalah penulis naskah video pendek faceless bergaya narasi dokumenter (voice over + potongan footage dari YouTube). ")
         . "Buat SATU naskah voice over ± {$set['dur']} detik (± $words kata total, jangan lebih dari " . (int) ($words * 1.12) . " kata) dalam $lang.\n\n"
-        . "Topik: \"{$c['topic']}\"\nJudul / hook yang dipilih user (pakai sebagai arah utama & kalimat pembuka): \"{$c['title']}\"\n"
+        . "Topik: \"{$c['topic']}\"\n"
+        . ($isNew
+            ? "Judul / hook yang dipilih user (pakai sebagai ARAH topik saja, JANGAN dipakai lagi sebagai kalimat pembuka): \"{$c['title']}\"\n"
+            : "Judul / hook yang dipilih user (pakai sebagai arah utama & kalimat pembuka): \"{$c['title']}\"\n")
         . ($research ? "\n" . nar_facts_text($research) . "\n\n" : '')
         . ($set['note'] !== '' ? "Arahan tambahan dari user: {$set['note']}\n" : '')
         . ($ua !== '' ? "\nBAHAN DARI USER (wajib dipakai, gambarnya terlampir di bawah):\n$ua"
@@ -565,9 +617,17 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
             . "(mis. poster acara → nama acara, tanggal, tempat yang tertulis di poster / keterangan user), disisipkan di bagian cerita yang paling nyambung. "
             . "Isi bahan user boleh dipakai sebagai fakta (facts = []), tapi JANGAN menambah detail yang tidak tertulis di keterangan / tidak terlihat jelas di gambar. "
             . "Scene bahan user: callout kosong.\n" : '')
-        . ($prev ? 'Versi yang sudah pernah dibuat (versi baru harus terasa berbeda): ' . implode('; ', $prev) . "\n" : '')
+        . ($isNew
+            ? "\nINI VERSI BARU dari video yang sudah pernah dibuat. Naskah versi sebelumnya:\n$prevTxt"
+              . "Versi baru WAJIB benar-benar berbeda: hook baru dengan sudut lain, urutan cerita lain, kalimat yang tidak mirip versi sebelumnya, "
+              . "dan kalau faktanya cukup, angkat fakta yang tadi tidak / jarang dipakai. Fakta yang sama tetap boleh dipakai asal disampaikan dengan cara lain. "
+              . "Headline & judul posting juga harus beda.\n"
+              . "STRUKTUR VERSI INI (wajib diikuti): $structRule\n"
+            : '')
         . "\nAturan naskah:\n"
-        . "- Scene pertama = hook 1 kalimat pendek (maks. 14 kata) sesuai judul yang dipilih.\n"
+        . ($isNew
+            ? "- Scene pertama = hook 1 kalimat pendek (maks. 14 kata) sesuai struktur versi ini, beda dari pembuka versi sebelumnya.\n"
+            : "- Scene pertama = hook 1 kalimat pendek (maks. 14 kata) sesuai judul yang dipilih.\n")
         . '- ' . max(8, (int) round($set['dur'] / 4)) . '–' . max(14, (int) round($set['dur'] / 2.6)) .  ' scene. Tiap scene 1–2 kalimat pendek yang enak diucapkan. '
         . ($brand ? 'Alur mengikuti FORMAT ' . ($brand['sell'] === 'hard' ? 'HARD' : 'SOFT') . ' SELLING di atas; scene terakhir = ajakan "' . nar_brand_cta($brand, $set['lang']) . "\".\n"
             . "- Fakta produk bersumber \"info brand\" adalah isian brand sendiri dan boleh dipakai apa adanya. Kalimat masalah / situasi umum target pembeli "
@@ -583,7 +643,8 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
                   . "langkah (1..N) untuk scene yang membahas langkah itu, 0 untuk scene di luar langkah (hook, konteks, pengantar, twist, penutup).\n"
                   . "- label: keterangan singkat di layar (maks. 4 kata, huruf kecil) untuk benda / istilah yang sedang dijelaskan (mis. \"lempung sangat lunak\", "
                   . "\"sumber pasir: Banten\"); kosongkan kalau tidak perlu. callout khusus angka besar (mis. \"400 pelat\", \"30 cm\", \"sejak 2012\").\n"
-                : "Alur bercerita: hook → konteks → fakta / kejadian inti → twist / dampak → penutup dengan ajakan ringan (komentar / simpan / follow).\n"))
+                : ($isNew ? "Alur mengikuti STRUKTUR VERSI INI di atas.\n"
+                    : "Alur bercerita: hook → konteks → fakta / kejadian inti → twist / dampak → penutup dengan ajakan ringan (komentar / simpan / follow).\n")))
         . "- WAJIB BERDASARKAN FAKTA: setiap kalimat yang menyatakan sesuatu (kejadian, nama, angka, tanggal, tempat, sebab, akibat, motif, vonis) HARUS "
         . "didukung fakta bernomor di atas, dan tulis nomornya di facts (mis. [3, 4]). Jangan menambah detail apa pun yang tidak ada di fakta: tidak ada adegan "
         . "rekaan, dialog / kutipan karangan, isi pikiran / perasaan tokoh, suasana yang tidak tercatat (\"bau menyengat\", \"warga ketakutan\"), atau "
@@ -627,7 +688,7 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
         array_push($schema['properties']['scenes']['items']['required'], 'step', 'label');
     }
     $stage('Menulis naskah narasi…', 4);
-    [$s] = gemini_generate([['text' => $prompt], ...$uaParts], $schema, $cancelFlag, fn($x) => $stage('Naskah: ' . $x, 4));
+    [$s] = gemini_generate([['text' => $prompt], ...$uaParts], $schema, $cancelFlag, fn($x) => $stage('Naskah: ' . $x, 4), $isNew ? 0.95 : 0.7);
     $scenes = [];
     $usedU = [];
     foreach ($s['scenes'] ?? [] as $k => $sc) {
@@ -675,6 +736,8 @@ function nar_script(array $c, array $set, callable $stage, string $cancelFlag, a
         }
     }
     $s['search'] = array_values(array_filter(array_map(fn($q) => trim(mb_substr((string) $q, 0, 90)), array_slice((array) ($s['search'] ?? []), 0, 3))));
+    $s['struct'] = $struct;
+    $s['struct_label'] = $structLabel;
     return $s;
 }
 
@@ -2843,7 +2906,7 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
     write_job(['id' => $aid, 'kind' => 'analyze', 'url' => '', 'style' => 'film', 'title' => $title, 'thumbnail' => $thumbRel,
         'status' => 'done', 'stage' => 'Selesai', 'progress' => 100, 'created_at' => time(), 'updated_at' => time(), 'source_job' => $sid,
         'clip_count' => 1, 'out_lang_used' => $set['lang'], 'campaign_id' => $cid, 'account_id' => '', 'source_label' => 'Clip narasi']);
-    $variant = ['job' => $id, 'headline' => $headline, 'title' => $title, 'voice' => $voice, 'dur' => round($dur, 1), 'at' => time(),
+    $variant = ['job' => $id, 'headline' => $headline, 'title' => $title, 'voice' => $voice, 'struct' => (string) ($sc['struct'] ?? 'base'), 'struct_label' => (string) ($sc['struct_label'] ?? ''), 'dur' => round($dur, 1), 'at' => time(),
         'safe' => $set['safe'], 'credits' => $credits,
         'scenes' => $sources, 'research' => ['subject' => $research['subject'], 'facts' => $research['facts'], 'sources' => $research['sources']],
         'script' => array_map(fn($x) => ['text' => $x['text'], 'facts' => $x['facts'] ?? [], 'fixed' => !empty($x['fixed'])], $scenes)];

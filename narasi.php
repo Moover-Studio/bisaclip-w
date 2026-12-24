@@ -983,7 +983,7 @@ function paintProg() {
     const nRisk = (b.scenes || []).filter(isRisk).length;
     const tab = S.tab === 'facts' && b.research?.facts?.length ? 'facts' : 'src';
     $('prog').innerHTML = progTop(c, b) + `
-      <div class="done-bar"><span class="st-ico">${ic('check')}</span><div class="tx"><b>Video siap diedit</b><small>Cek dan edit subtitle di Clip Studio, lalu render.</small></div>
+      <div class="done-bar"><span class="st-ico">${ic('check')}</span><div class="tx"><b>Video siap diedit</b><small>Cek dan edit subtitle di Clip Studio, lalu render.${b.struct ? ` · Struktur naskah: ${esc(b.struct)}` : ""}</small></div>
         <button class="btn" type="button" data-re="${c.id}">${ic('refresh')} Versi lain</button>
         ${b.project_id ? `<a class="btn primary" href="studio?id=${encodeURIComponent(b.project_id)}">${ic('scissors')} Buka di Clip Studio</a>` : '<span class="spin"></span>'}</div>
       <div class="stats"><div><b>${fmtDur(b.dur || 0)}</b><small>Durasi</small></div><div><b>${nScenes}</b><small>Potongan</small></div>
