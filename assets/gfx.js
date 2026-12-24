@@ -146,6 +146,13 @@ const GFX = {
     text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#202020', c2: '#FFFFFF', c3: '#19E3CD', cn: ['Kotak', 'Teks', 'Aksen & ikon'], hi: '#19E3CD',
     sb: { fs: 56, lh: 68, top: 115, gap: 76, sf: 20, bot: 36, pad: 56, w: 700, acc: 11, mark: [{ k: 'poly', pts: [[77.8,13.3],[75.0,16.1],[73.3,19.4],[73.3,21.2],[71.7,24.4],[70.8,32.9],[68.3,38.8],[65.4,41.7],[63.6,41.7],[62.9,42.5],[58.6,42.5],[58.3,43.8],[65.4,44.9],[69.2,48.6],[70.0,52.1],[70.8,52.8],[72.5,64.6],[75.0,70.4],[77.8,73.2],[82.1,73.2],[84.9,70.4],[86.5,67.1],[89.9,49.4],[92.8,44.9],[94.4,44.0],[97.9,44.0],[100.8,46.9],[103.3,57.9],[105.3,59.9],[107.9,59.9],[109.9,57.9],[109.9,56.1],[110.7,55.4],[110.7,53.6],[113.2,47.8],[115.3,45.7],[119.6,44.0],[119.9,42.8],[114.0,39.6],[114.0,38.6],[111.5,35.4],[109.9,28.6],[107.1,25.8],[106.1,25.8],[103.3,28.6],[100.8,39.6],[97.9,42.5],[94.4,42.5],[92.8,41.7],[89.9,37.1],[89.0,30.3],[88.2,29.6],[88.2,26.1],[87.4,25.4],[87.4,21.9],[84.9,16.1],[82.1,13.3]], fill: 'c3' }],
       lab: { x: 123, y: 51, f: 28, w1: 700, w2: 400, col: 'c2' } } },
+  // funclip.indo: pita biru selebar layar bergaris kuning (di bawah kotak, sampai bawah layar), kotak biru berbingkai kuning
+  // menjorok di atasnya, tag nama akun kuning di tengah atas, judul Montserrat putih rata tengah. c3 bingkai, tag & garis
+  bk_funclip: { cat: 'Kotak sumber', brand: '760790a8', name: 'Kotak pita', label: 'funclip.indo', labelName: 'Nama akun',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#2957CA', c2: '#FFFFFF', c3: '#F7D95E', cn: ['Kotak & pita', 'Teks', 'Bingkai & tag'], hi: '#F7D95E',
+    sb: { ff: 'mont', fs: 62, lh: 77, top: 75.1, gap: 52, pad: 60, r: 20, w: 700, ta: 'center', bd: 6, ox: 52.2, ir: 52.2, nosrc: 1, below: 360,
+      ctag: { up: 23.6, h: 54, f: 30, w: 800, px: 22, ty: 35.4, r: 6, font: '"ClipW Montserrat", "Clip Montserrat", sans-serif', tc: '#281503' },
+      mark: [{ k: 'box', under: 1, x: -75, y: 190, w: 1050, h: 1400, r: 0, fill: 'c1' }, { k: 'box', under: 1, x: -75, y: 190, w: 1050, h: 5, r: 0, fill: 'c3' }] } },
   // Hidup Bercerita: label akun bertingkat (kata pertama di atas, sisanya di bawah) di kotak hitam menempel di atas kotak ungu,
   // lipatan segitiga hitam di pojok kiri atas kotak, ekor balon di kanan bawah. Baris sumber = isian src. c3 latar label & lipatan
   bk_hidupbercerita: { cat: 'Kotak sumber', brand: '5674a74a', name: 'Kotak cerita', label: 'HIDUP BERCERITA', labelName: 'Label akun', src: 'Source:',
@@ -190,7 +197,8 @@ const BK_PLACE = {
   bk_bedabeat: { x: 0.5, y: 0.708, w: 0.976 },
   bk_genretika: { x: 0.5, y: 0.731, w: 0.976 },
   bk_kabarmusik: { x: 0.5, y: 0.731, w: 0.976 },
-  bk_nadaalternatif: { x: 0.5, y: 0.75, w: 1.04 }
+  bk_nadaalternatif: { x: 0.5, y: 0.75, w: 1.04 },
+  bk_funclip: { x: 0.5, y: 0.786, w: 1.04 }
 };
 for (const [key, t] of Object.entries(GFX)) {
   if (!t.brand) continue;
@@ -253,7 +261,7 @@ async function gfxCanvas(p, scale = 2) {
   const TF = gfxTitleFont(p), tw = p.tw && (!TF || TF.ws.includes(+p.tw)) ? p.tw : '';
   if (tw) await document.fonts.load(`${tw} 40px "${TF ? TF.wf : 'ClipW Montserrat'}"`).catch(() => {});
   if (TF) await document.fonts.load(`40px "${TF.fam}"`).catch(() => {});
-  if (GFX[p.type]?.sb) await Promise.all(['40px "Clip Bebas Neue"', '400 40px "ClipW Poppins"', '500 40px "ClipW Poppins"', '600 40px "ClipW Poppins"', '700 40px "ClipW Poppins"', '800 40px "ClipW Inter"'].map(f => document.fonts.load(f).catch(() => {})));
+  if (GFX[p.type]?.sb) await Promise.all(['40px "Clip Bebas Neue"', '400 40px "ClipW Poppins"', '500 40px "ClipW Poppins"', '600 40px "ClipW Poppins"', '700 40px "ClipW Poppins"', '800 40px "ClipW Inter"', '600 40px "ClipW Montserrat"', '700 40px "ClipW Montserrat"', '800 40px "ClipW Montserrat"'].map(f => document.fonts.load(f).catch(() => {})));
   if (String(p.type).startsWith('quote')) await Promise.all(['Clip Anton', 'Clip Roboto Slab', 'Clip Playfair Display']
     .map(f => document.fonts.load(`700 40px "${f}"`).catch(() => {})));
   const meas = document.createElement('canvas').getContext('2d');
@@ -395,10 +403,11 @@ async function gfxCanvas(p, scale = 2) {
   } else if (GFX[T]?.sb) {
     // Kotak sumber: judul rata kiri (bawaan Poppins 600), baris sumber Poppins 600 kecil di bawah judul
     // Bintang (S.star) menyembul di kiri atas kotak: kotak bergeser ox ke kanan & oy ke bawah (semua ops cabang ini digeser di akhir)
-    const S = GFX[T].sb, ox = S.star ? S.star.ox : S.ox || 0, acc = S.acc && p.c3 ? S.acc : 0, BW = W - acc - ox, op0 = ops.length;
+    const S = GFX[T].sb, ox = S.star ? S.star.ox : S.ox || 0, acc = S.acc && p.c3 ? S.acc : 0, BW = W - acc - ox - (S.ir || 0), op0 = ops.length;
+    // S.ir: kotak menjorok dari tepi kanan desain (dengan ox = jorok kiri), mis. kotak di atas pita selebar layar
     // Label akun bertingkat (S.tag) di atas kotak: kotak mulai di oy. Template dengan isian src: label = nama akun,
     // baris sumber = src; tanpa isian src, label = baris sumber
-    const src = GFX[T].src !== undefined ? String(p.src ?? GFX[T].src) : label;
+    const src = S.nosrc ? '' : GFX[T].src !== undefined ? String(p.src ?? GFX[T].src) : label;   // nosrc: tanpa baris sumber (label = tag nama akun)
     let oy = S.star ? S.star.oy : S.oy ? S.oy : S.ptag && label.trim() ? S.ptag.up : S.ctag && label.trim() ? S.ctag.up * k : 0;
     if (S.tag && label.trim()) {
       const tf = `800 ${S.tag.f * k}px "ClipW Inter", "Clip Inter", "Clip Montserrat", sans-serif`, rh = S.tag.h * k, px = S.tag.px * k;
@@ -409,16 +418,20 @@ async function gfxCanvas(p, scale = 2) {
         ops.push({ k: 'text', x: px, y: i * rh + rh * 0.79, t, font: tf, fill: p.c2 });
       });
     }
-    const hf = TF || tw ? titleFont('700', S.fs) : `${S.w || 600} ${S.fs * ts}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`;
+    const hf = TF || tw ? titleFont('700', S.fs) : S.ff === 'mont' ? `${S.w || 700} ${S.fs * ts}px "ClipW Montserrat", "Clip Montserrat", sans-serif`
+      : `${S.w || 600} ${S.fs * ts}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`;
     meas.font = hf;
-    const pad = S.pad, pr = S.pr ?? pad, lines = richLines(meas, String(p.text || ''), BW - pad - pr), lh = LH(S.lh), pl = place('left', pad, BW - pr);
+    const pad = S.pad, pr = S.pr ?? pad, lines = richLines(meas, String(p.text || ''), BW - pad - pr), lh = LH(S.lh), pl = place(S.ta || 'left', pad, BW - pr);
     const b0 = S.top + S.fs * ts * 0.74, last = b0 + (lines.length - 1) * lh;
     const sf = `${S.sw || 600} ${S.sf * k}px "ClipW Poppins", "Clip Poppins", "Clip Montserrat", sans-serif`, sy = last + S.gap + S.sf * k;
     const bh = src ? sy + S.bot : last + S.gap;
     const ib = ops.length;
     // Aksen siku (kanan + bawah) sebagai dua jalur, bukan satu kotak di belakang: tidak ada sisa warna aksen di tepi kiri/atas
     if (acc) ops.push({ k: 'box', x: BW - 1, y: oy, w: W - BW + 1, h: bh + acc, r: 0, fill: p.c3 }, { k: 'box', x: 0, y: oy + bh - 1, w: W, h: acc + 1, r: 0, fill: p.c3 });
-    ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c1, stops: S.stops && p.c1 === GFX[T].c1 ? S.stops : null,
+    // S.bd: bingkai setebal bd warna c3 (kotak c3 + kotak c1 menjorok bd)
+    const bd = S.bd || 0;
+    if (bd) ops.push({ k: 'box', x: 0, y: oy, w: BW, h: bh, r: S.r || 0, fill: p.c3 });
+    ops.push({ k: 'box', x: bd, y: oy + bd, w: BW - bd * 2, h: bh - bd * 2, r: bd ? Math.max(0, (S.r || 0) - bd) : S.r || 0, fill: p.c1, stops: S.stops && p.c1 === GFX[T].c1 ? S.stops : null,
       hstops: S.hstops && p.c1 === GFX[T].c1 ? S.hstops : null });
     // Tanda brand dari bentuk dasar (S.mark: circle / box / poly, relatif pojok kiri atas kotak), di bawah teks; fill = kunci warna ('c1'…) atau hex
     const colOf = v => /^c\d$/.test(v) ? p[v] : v;
@@ -461,7 +474,7 @@ async function gfxCanvas(p, scale = 2) {
     }
     if (S.ctag && label.trim()) {
       // Tag nama akun di tengah atas kotak (bagian atasnya menyembul up), teks huruf ramping warna tc
-      const C = S.ctag, tf = `${C.f * k}px ${C.font}`; meas.font = tf;
+      const C = S.ctag, tf = `${C.w ? C.w + ' ' : ''}${C.f * k}px ${C.font}`; meas.font = tf;
       const tw2 = meas.measureText(label.trim()).width + C.px * 2 * k;
       ops.push({ k: 'box', x: (BW - tw2) / 2, y: 0, w: tw2, h: C.h * k, r: C.r, fill: p.c3 });
       ops.push({ k: 'text', x: BW / 2, y: C.ty * k, t: label.trim(), font: tf, fill: C.tc, align: 'center' });
