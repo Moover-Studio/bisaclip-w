@@ -385,6 +385,17 @@ if (!valid_job_id($id)) {
     .head-actions .sp { display: none; }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   }
+  /* Dialog Kirim ke Unggahin */
+  .ugh-body { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+  .ugh-accs { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+  .ugh-accs b, .ugh-sent b, .ugh-l { font-size: 12px; font-weight: 700; color: var(--text-2); }
+  .ugh-acc { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+  .ugh-acc.off { opacity: .55; cursor: not-allowed; }
+  .ugh-acc img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+  .ugh-l { display: flex; flex-direction: column; gap: 6px; }
+  .ugh-l textarea { resize: vertical; font-size: 13px; line-height: 1.5; }
+  .ugh-sent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(34, 197, 94, .1); }
+  .ugh-sent b { width: 100%; }
 </style>
 </head>
 <body>
@@ -498,6 +509,7 @@ const framingName = l => (FRAMINGS.find(f => f[0] === l) || [, l])[1];
 
 let capLang = 'id', capBusy = false, autoEnTried = false;
 let drive = {};   // status Kirim ke Drive per job render
+let ugh = {};     // draft Unggahin per job render: [{post, account, name, edit, at}]
 let rpz = {};     // jadwal posting Repliz per job render: [{ id, account, status, at, error, pct }]
 let fitThumb = null;
 let D = null, project = null, jobs = {}, edited = {}, scores = {}, renders = {}, missing = {}, cleanInfo = null, histIid = null, polling = null, moreSeen = null;
@@ -527,6 +539,7 @@ async function load() {
   }
   missing = D.missing || {};
   drive = D.drive || {};
+  ugh = D.unggahin || {};
   rpz = D.repliz || {};
   clearTimeout(window.__rpzT);
   window.__rpzT = setTimeout(pollRpz, 15000);
@@ -935,6 +948,62 @@ function driveBtn(it, j) {
   return `<button class="btn sm ghost ico drv" ${at} data-a="drive" data-iid="${it.iid}" title="Kirim clip ini ke Google Drive (bisaclip/hari-N/)">${cloudIc('up')}</button>`;
 }
 // Selama ada clip di antrian Drive: perbarui tombol Drive tiap 4 detik tanpa memuat ulang kartu (video tidak terganggu)
+/* ---------- Kirim ke Unggahin (draft TikTok) ---------- */
+// Tombol per clip (hanya kalau API key Unggahin terpasang). Lewat API posting selalu jadi draft: pengaturan TikTok & jadwal
+// dipilih di Unggahin lewat tautan edit draft.
+const ughIc = `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5z"/></svg>`;
+function ughBtn(it, j) {
+  if (!D.unggahin_key) return '';
+  const s = ugh[j.id] || [];
+  return `<button class="btn sm ghost ico${s.length ? ' ok' : ''}" data-a="ugh" data-iid="${it.iid}" data-ugh="${j.id}" title="${s.length
+    ? `Sudah jadi draft di Unggahin (${esc(s.map(x => x.name).join(', '))}) · klik untuk buka draft atau kirim ulang` : 'Kirim clip ini ke Unggahin sebagai draft TikTok'}">${ughIc}</button>`;
+}
+let ughInfo = null;
+async function openUgh(it) {
+  const j = jobs[it.job_id];
+  const m = document.createElement('div');
+  m.className = 'np-modal';
+  const close = () => { m.classList.remove('show'); setTimeout(() => m.remove(), 200); };
+  const sent = () => (ugh[j.id] || []).filter(x => x.edit);
+  const draftList = () => sent().length ? `<div class="ugh-sent"><b>Draft di Unggahin</b>${sent().map(x => `<a class="btn sm" href="${esc(x.edit)}" target="_blank" rel="noopener">${ic('external')} ${esc(x.name || 'Buka draft')}</a>`).join('')}</div>` : '';
+  const capDef = [it.caption, (it.hashtags || []).map(h => '#' + String(h).replace(/^#/, '')).join(' ')].filter(Boolean).join('\n\n') || it.title || '';
+  m.innerHTML = `<form class="np-card ugh-card" role="dialog" aria-modal="true" aria-labelledby="ugh-t" autocomplete="off">
+    <div class="np-head"><div><h3 id="ugh-t">Kirim ke Unggahin</h3><p>Video diunggah dan dibuat <b>draft</b> TikTok. Pilih pengaturan TikTok &amp; jadwalnya di Unggahin lewat tombol draft.</p></div>
+      <button type="button" class="btn ghost ico" data-x aria-label="Tutup">${ic('x')}</button></div>
+    <div class="ugh-body"><div class="ugh-accs"><span class="spin"></span> Memuat akun Unggahin…</div>
+      <label class="ugh-l">Caption<textarea class="input" rows="5" maxlength="2200" spellcheck="false">${esc(capDef)}</textarea></label>
+      <div class="ugh-done">${draftList()}</div></div>
+    <div class="np-foot"><button type="button" class="btn ghost" data-x>Tutup</button><button type="submit" class="btn primary" disabled>${ughIc} ${sent().length ? 'Kirim ulang' : 'Buat draft'}</button></div>
+  </form>`;
+  document.body.appendChild(m);
+  requestAnimationFrame(() => m.classList.add('show'));
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-x]')) close(); });
+  const f = m.querySelector('form'), go = f.querySelector('[type=submit]'), box = f.querySelector('.ugh-accs');
+  try {
+    ughInfo ||= (await api('ugh_info')).info;
+    const accs = ughInfo.accounts;
+    box.innerHTML = accs.length ? `<b>Akun TikTok</b>${accs.map(a => `<label class="ugh-acc${a.reconnect || a.paused ? ' off' : ''}"><input type="checkbox" value="${esc(a.id)}" ${accs.length === 1 && !a.reconnect && !a.paused ? 'checked' : ''} ${a.reconnect || a.paused ? 'disabled' : ''}>
+        ${a.avatar ? `<img src="${esc(a.avatar)}" alt="" referrerpolicy="no-referrer">` : ''}<span>${esc(a.name)}${a.reconnect ? ' · perlu disambung ulang di Unggahin' : a.paused ? ' · dijeda' : ''}</span></label>`).join('')}`
+      : `Belum ada akun TikTok di workspace <b>${esc(ughInfo.workspace)}</b>. Hubungkan akun dulu di <a href="${esc(ughInfo.app)}" target="_blank" rel="noopener">Unggahin</a>.`;
+    const upd = () => { go.disabled = !f.querySelector('.ugh-accs input:checked'); };
+    box.addEventListener('change', upd); upd();
+  } catch (err) { box.textContent = err.message; }
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const ids = [...f.querySelectorAll('.ugh-accs input:checked')].map(x => x.value);
+    if (!ids.length) return;
+    go.disabled = true; go.innerHTML = '<span class="spin"></span> Mengunggah video…';
+    try {
+      const r = await api('ugh_send', { project: project.id, iid: it.iid, accounts: ids, caption: f.querySelector('textarea').value });
+      Object.assign(ugh, r.unggahin || {});
+      f.querySelector('.ugh-done').innerHTML = draftList();
+      document.querySelectorAll(`[data-ugh="${j.id}"]`).forEach(el => { el.outerHTML = ughBtn(it, j); });
+      toast('Draft dibuat di Unggahin · buka draft untuk memilih pengaturan TikTok & jadwal');
+      go.innerHTML = `${ughIc} Kirim ulang`;
+    } catch (err) { toast(err.message); go.innerHTML = `${ughIc} ${sent().length ? 'Kirim ulang' : 'Buat draft'}`; }
+    go.disabled = false;
+  });
+}
 /* ---------- Jadwal posting lewat Repliz ---------- */
 // Kotak jadwal di kartu clip: satu baris per akun tujuan (status, waktu tayang, batal / kirim ulang)
 function rpzBox(it, j) {
@@ -1058,7 +1127,7 @@ function cardHtml(it, i) {
           // Render "keduanya": dua file, dengan & tanpa musik
           ? `<a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file_music)}" download title="Download dengan musik · ${fmtSize(j.size_music)}">${ic('music')}</a>
               <a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Download tanpa musik · ${fmtSize(j.size)}">${ic('volume')}</a>`
-          : `<a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Download clip · ${fmtSize(j.size)}">${ic('download')}</a>`) + driveBtn(it, j) + '</span>' : ''}
+          : `<a class="btn sm ico ${it.uploaded ? 'ghost' : 'primary'}" href="downloads/${encodeURIComponent(j.file)}" download title="Download clip · ${fmtSize(j.size)}">${ic('download')}</a>`) + driveBtn(it, j) + ughBtn(it, j) + '</span>' : ''}
           <span class="ct-b"><button class="btn sm ghost" data-a="copy-title" data-iid="${it.iid}" aria-label="Salin judul" title="Salin judul${capLang === 'en' ? ' (English)' : ''}">${ic('copy')}<span class="lb">Judul</span></button>
           <button class="btn sm ghost" data-a="caption" data-iid="${it.iid}" aria-label="Salin caption" title="Salin caption + hashtag${capLang === 'en' ? ' (English)' : ''}">${ic('caption')}<span class="lb">Caption</span></button>
           <button class="btn sm ghost danger" data-a="del-clip" data-iid="${it.iid}" aria-label="Hapus clip" title="Hapus clip ini">${ic('trash')}<span class="lb">Hapus</span></button></span></div>
@@ -1094,6 +1163,7 @@ $('app').addEventListener('click', async e => {
       return load();
     }
     if (b.dataset.a === 'slim-open') return openSlim();
+    if (b.dataset.a === 'ugh') return openUgh(project.items.find(x => x.iid === b.dataset.iid));
     if (b.dataset.a === 'rpz' || b.dataset.a === 'rpz-all') return openRpzStudio(b.dataset.a === 'rpz' ? project.items.find(x => x.iid === b.dataset.iid) : null);
     if (b.dataset.a === 'rpz-cancel') {
       if (!await bcConfirm({ title: 'Batalkan jadwal ini?', text: 'Posting tidak akan tayang di akun itu. Clip tetap ada di BisaClip.', ok: 'Batalkan jadwal' })) return;

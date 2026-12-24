@@ -230,6 +230,13 @@ $tab = in_array($_GET['tab'] ?? '', ['compress', 'keys', 'export', 'drive'], tru
           <a href="https://www.magnific.com/user/organization/api-keys" target="_blank" rel="noopener">magnific.com → API Keys</a> (login dengan akun administrator).</div>
         <div class="kf"><input class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel API key Magnific"><button class="btn primary" data-save>Simpan</button><button class="btn" data-del hidden>Hapus</button></div>
       </div>
+      <div class="key" data-key="unggahin" id="ugk">
+        <div class="kh"><b>Unggahin</b><span class="pill" data-st>…</span></div>
+        <div class="kd">Opsional, kirim clip ke TikTok lewat <a href="https://unggahin.com" target="_blank" rel="noopener">unggahin.com</a>.
+          Buat key di Unggahin → <b>API &amp; MCP</b> (izin read &amp; write). Clip masuk sebagai <b>draft</b>: pengaturan TikTok &amp; jadwalnya dipilih di Unggahin.</div>
+        <div class="ugh-info kd" hidden></div>
+        <div class="kf"><input class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel API key Unggahin (ugh_…)"><button class="btn primary" data-save>Simpan</button><button class="btn" data-del hidden>Hapus</button></div>
+      </div>
       <div class="key" id="rzk">
         <div class="kh"><b>Repliz</b><span class="pill" data-st>…</span></div>
         <div class="kd">Opsional, untuk menjadwalkan clip ke TikTok, Instagram, YouTube &amp; Facebook lewat <a href="https://repliz.com" target="_blank" rel="noopener">repliz.com</a> (paket Premium / Gold).
@@ -407,6 +414,16 @@ async function loadKeys() {
     st.textContent = v ? 'Terpasang ' + v : def ? 'Memakai key bawaan' : 'Belum diisi';
     el.querySelector('[data-del]').hidden = !v;
   });
+  // Unggahin: workspace & akun TikTok yang terhubung
+  const ui = $('ugk').querySelector('.ugh-info');
+  ui.hidden = !d.unggahin;
+  if (d.unggahin) {
+    ui.textContent = 'Memuat akun Unggahin…';
+    api('ugh_info').then(r => {
+      const a = r.info.accounts;
+      ui.innerHTML = `Workspace <b>${esc(r.info.workspace)}</b> · ${a.length ? a.map(x => `${esc(x.name)}${x.reconnect ? ' (perlu disambung ulang)' : x.paused ? ' (dijeda)' : ''}`).join(', ') : 'belum ada akun TikTok terhubung'}`;
+    }).catch(err => { ui.textContent = err.message; });
+  }
   const yc = $('ytc'), ys = yc.querySelector('[data-st]');
   ys.className = 'pill ' + (d.youtube_cookies ? 'ok' : 'no');
   ys.textContent = d.youtube_cookies ? 'Terpasang · ' + d.youtube_cookies : 'Belum dipasang';
