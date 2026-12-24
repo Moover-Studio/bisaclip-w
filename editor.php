@@ -2535,10 +2535,7 @@ function gfxPanelHtml(m) {
     <h3><span>Grafik · ${esc(pre.name)}</span> <button class="back-link" data-p="back">← Kembali</button></h3>
     ${pre.brand && bkLogos(pre.brand).length ? `<div class="p-row"><label>Aktifkan logo</label><label class="switch" style="margin-left:auto"><input type="checkbox" data-bk-plogo="${esc(pre.brand)}" ${brandLogosOn(pre.brand) ? 'checked' : ''} aria-label="Aktifkan logo brand"></label></div>
       <div class="p-hint" style="margin:2px 0 14px">Logo ${esc(pre.cat)} tampil sepanjang clip. Klik logonya di layar untuk menggeser & menarik sudutnya.</div>` : ''}
-    <div class="p-field" style="margin-top:0"><div class="p-label"><label>Template</label></div>
-      ${[pre.cat, ...new Set(Object.values(GFX).filter(t => !t.hidden).map(t => t.cat))].filter((c, i, a) => a.indexOf(c) === i).map(cat => `<div class="gpk-cat">${esc(cat)}</div>
-      <div class="gfx-pick">${Object.entries(GFX).filter(([k, t]) => t.cat === cat && (!t.hidden || k === g.type)).map(([k, t]) => `<button type="button" class="gpk${k === g.type ? ' on' : ''}" data-gfx-type="${k}" title="${esc(t.name)}">
-        <span class="gpk-img" data-gthumb="${k}">${gfxThumbs[k] ? `<img src="${gfxThumbs[k]}" alt="">` : ''}</span><span class="gpk-nm">${esc(t.name)}</span></button>`).join('')}</div>`).join('')}</div>
+    <!-- Pilihan template tidak ditampilkan di panel ini: ganti template lewat menu Grafik / Brand kit di kiri -->
     ${pre.hidden ? '<div class="p-hint" style="margin:0 0 10px">Template ini sudah dihapus dari Brand kit, tapi masih bisa diedit di clip ini.</div>' : ''}
     ${pre.noLabel ? '' : `<div class="p-field"><div class="p-label"><label>${esc(pre.labelName || 'Label')}</label><span class="cnt">${(g.label || '').length}/40</span></div><input class="input p-input" data-gfx="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false"></div>
       <div class="p-row"><label>Ukuran ${esc((pre.labelName || 'label').toLowerCase())}</label><input type="range" min="60" max="200" step="5" data-gfx="ls" value="${g.ls ?? 100}"><span class="val">${g.ls ?? 100}%</span></div>`}
