@@ -2042,8 +2042,8 @@ function renderProps() {
     const a = { ...ANIM_NONE, ...(o.anim || {}) };
     const animSec = (ph, title) => `<div class="lbl">${title}</div><div class="anims">${ANIMS.map(([k, n]) => `<button class="${a[ph] === k ? 'on' : ''}" data-anim="${ph}" data-v="${k}">${n}</button>`).join('')}</div>
       ${a[ph] !== 'none' ? rng('d' + ph, (+a['d' + ph]).toFixed(2), 0.1, 1.5, 0.05, 's', 'ui-dur', 'Durasi animasi') : ''}`;
-    setHTML($('props'), `<div class="gpick">${Object.entries(GFX).filter(([k, t]) => t.cat === pre.cat && (!t.hidden || k === g.type || t.plain)).map(([k, t]) => `<button data-gtype="${k}" class="${k === g.type ? 'on' : ''}" title="${esc(t.name)}">${gthumb(k)}<span>${esc(t.name)}</span></button>`).join('')}</div>
-      ${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}${esc(pre.labelName || 'Label')}<span class="cnt">${(g.label || '').length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false">
+    // Pilihan template tidak ditampilkan lagi di sini: ganti template lewat menu Teks / Grafik di kiri
+    setHTML($('props'), `${pre.noLabel ? '' : `<div class="lbl">${hi('ui-label')}${esc(pre.labelName || 'Label')}<span class="cnt">${(g.label || '').length}/40</span></div><input class="fld" data-g="label" value="${esc(g.label || '')}" maxlength="40" spellcheck="false">
         ${rng('ls', g.ls ?? 100, 60, 200, 5, '%', 'ui-label', 'Ukuran ' + (pre.labelName || 'label').toLowerCase())}`}
       <div class="lbl">${hi('ui-text')}${pre.kit ? esc(pre.textName) : pre.plain ? 'Teks' : hook ? 'Teks hook' : 'Judul'}<span class="cnt">${g.text.length}/200</span></div><textarea class="fld" data-g="text" rows="3" maxlength="200" spellcheck="false">${esc(g.text)}</textarea>
       ${pre.src !== undefined ? `<div class="lbl">${hi('ui-text')}Sumber<span class="cnt">${(g.src ?? pre.src).length}/60</span></div><input class="fld" data-g="src" value="${esc(g.src ?? pre.src)}" maxlength="60" spellcheck="false">` : ''}
