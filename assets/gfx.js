@@ -96,8 +96,8 @@ const GFX = {
         { k: 'box', x: 28, y: -27, w: 19, h: 53, r: 0, fill: 'c1' }, { k: 'circle', x: 64, y: 26, r: 17, fill: 'c2' }],
       lab: { x: 101, y: 36, f: 28, w1: 700, w2: 700, col: 'c3' } } },
   // Daily Spill: kotak putih selebar desain; tanda "D" tiga bilah miring (dari desain) + nama akun dua baris (kata pertama tebal)
-  bk_dailyspill: { cat: 'Kotak sumber', brand: '84945b09', name: 'Kotak putih', label: 'Daily Spill', labelName: 'Nama akun', src: 'Source:',
-    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#FFFFFF', c2: '#343434', cn: ['Kotak', 'Teks'], hi: '#E3262E',
+  bk_dailyspill: { cat: 'Kotak sumber', brand: '84945b09', name: 'Kotak hijau', label: 'Daily Spill', labelName: 'Nama akun', src: 'Source:',
+    text: 'Tulis judul atau kalimat hook kamu di sini', c1: '#96FF00', c2: '#343434', cn: ['Kotak', 'Teks'], hi: '#E3262E',
     sb: { fs: 56, lh: 68, top: 125, gap: 65, sf: 20, bot: 25, pad: 28, mark: [{ k: 'poly', pts: [[44.7,33.5],[45.1,34.0],[85.7,33.9],[82.2,28.6],[76.9,24.3],[70.8,21.7],[62.8,20.8],[50.6,21.1]], fill: 'c2' }, { k: 'poly', pts: [[50.8,51.1],[51.1,52.2],[87.8,52.1],[89.0,47.8],[88.8,40.6],[87.6,38.6],[57.1,38.6]], fill: 'c2' }, { k: 'poly', pts: [[27.6,69.7],[70.1,69.7],[75.0,68.1],[79.2,65.6],[82.9,61.9],[85.7,57.4],[33.9,57.2]], fill: 'c2' }],
       lab: { x: 94, y: 40, f: 23, w1: 700, w2: 400, nl: 21, col: 'c2' } } },
   // popgroove: kotak selebar desain bergradasi tegak koral→peach→krem (S.stops, selama warna kotak bawaan), wordmark + tagline (S.sub)
