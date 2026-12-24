@@ -404,7 +404,7 @@ function nar_research(string $topic, string $lang, bool $fresh = false): array
             continue;
         }
         try {
-            [$code, $body] = gemini_http('POST', GEMINI_BASE . "/v1beta/models/$model:generateContent", ['Content-Type: application/json'], $payload, '', 120);
+            [$code, $body] = gemini_http('POST', GEMINI_BASE . "/v1beta/models/$model:generateContent", ['Content-Type: application/json'], $payload, '', 240);   // riset Google Search bisa lama
         } catch (Throwable $e) {
             continue;
         }
@@ -816,6 +816,27 @@ function nar_cc_check(array $ids): array
     return $out;
 }
 
+/**
+ * run() untuk pencarian / baca info YouTube yang boleh lambat: kalau waktu habis dicoba lagi dengan batas lebih panjang,
+ * dan kalau tetap habis hasilnya dianggap kosong (pencarian lain jalan terus) — job tidak gagal hanya karena YouTube lambat.
+ * Batas tetap ada supaya job tidak menggantung selamanya kalau koneksi benar-benar putus. Batal (Cancelled) tetap diteruskan.
+ */
+function nar_run_patient(string $cmd, string $cancelFlag, array $limits = [120, 300]): array
+{
+    foreach ($limits as $i => $sec) {
+        try {
+            return run($cmd, fn() => null, $cancelFlag, $sec);
+        } catch (Cancelled $e) {
+            throw $e;
+        } catch (RuntimeException $e) {
+            if (!str_starts_with($e->getMessage(), 'Waktu habis')) {
+                throw $e;
+            }
+        }
+    }
+    return [124, []];
+}
+
 /** $shorts = hanya YouTube Shorts (video vertikal asli, untuk hasil 9:16). */
 function nar_search(string $query, int $n, string $cancelFlag, bool $shorts = false): array
 {
@@ -828,8 +849,8 @@ function nar_search(string $query, int $n, string $cancelFlag, bool $shorts = fa
         $src = $shorts ? 'https://www.youtube.com/results?search_query=' . rawurlencode($query) . '&sp=EgIQCQ%253D%253D' : "ytsearch$n:$query";
     }
     $byUrl = $shorts || nar_safe();
-    [$code, $tail] = run(ytdlp_cmd() . ' --flat-playlist -J --no-warnings --socket-timeout 20' . ($byUrl ? " --playlist-end $n" : '') . ' -- ' . sh_arg($src),
-        fn() => null, $cancelFlag, 60);
+    [$code, $tail] = nar_run_patient(ytdlp_cmd() . ' --flat-playlist -J --no-warnings --socket-timeout 30' . ($byUrl ? " --playlist-end $n" : '') . ' -- ' . sh_arg($src),
+        $cancelFlag);
     $d = json_decode(implode("\n", $tail), true);
     if ($code !== 0 || !is_array($d)) {
         return [];
@@ -1877,8 +1898,8 @@ function nar_apply_decisions(array $dec, array &$st, string $tmpDir, string $can
                 }
                 $vid = $m[1];
                 if (!isset($st['cands'][$vid])) {
-                    [$code, $tail] = run(ytdlp_cmd() . ' -J --no-playlist --no-warnings --socket-timeout 20 -- ' . sh_arg("https://www.youtube.com/watch?v=$vid"),
-                        fn() => null, $cancelFlag, 90);
+                    [$code, $tail] = nar_run_patient(ytdlp_cmd() . ' -J --no-playlist --no-warnings --socket-timeout 30 -- ' . sh_arg("https://www.youtube.com/watch?v=$vid"),
+                        $cancelFlag);
                     $j = json_decode(implode("\n", $tail), true);
                     if ($code !== 0 || !is_array($j) || empty($j['duration'])) {
                         break;   // tidak bisa dibaca: potongan ini dicarikan otomatis
