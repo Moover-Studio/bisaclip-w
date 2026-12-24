@@ -130,3 +130,58 @@ function ugh_send(array $job, array $accIds, string $caption): array
     rename(UGH_POSTS_FILE . '.tmp', UGH_POSTS_FILE);
     return $out;
 }
+
+/** Zona waktu workspace Unggahin (jadwal reschedule memakai jam lokal workspace); disimpan sebentar supaya tidak tiap clip ditanya. */
+function ugh_tz(): string
+{
+    static $tz = null;
+    if ($tz === null) {
+        try {
+            $tz = (string) (ugh_get('/workspace', 20)['timezone'] ?? '') ?: APP_TZ;
+        } catch (Throwable $e) {
+            $tz = APP_TZ;
+        }
+    }
+    return $tz;
+}
+
+/** Slot yang sudah terisi jadwal Unggahin: { ts dibulatkan 10 menit: [id akun] } (format sama dengan repliz_taken). */
+function ugh_taken(): array
+{
+    $taken = [];
+    try {
+        foreach ((array) (ugh_get('/posts?status=SCHEDULED&limit=200', 20)['posts'] ?? []) as $p) {
+            $ts = strtotime((string) ($p['scheduledAt'] ?? ''));
+            if ($ts) {
+                $taken[(int) (round($ts / 600) * 600)][] = (string) ($p['account']['id'] ?? '');
+            }
+        }
+    } catch (Throwable $e) {
+    }
+    return $taken;
+}
+
+/**
+ * Jadwalkan draft ke waktu $at lewat POST /posts/{id}/reschedule {date, hour} (jam bulat, zona waktu workspace; key admin / owner).
+ * Hasil [berhasil, pesan]. Gagal (mis. pengaturan TikTok belum dipilih) → draft tetap ada, dijadwalkan manual lewat editUrl.
+ */
+function ugh_reschedule(string $postId, int $at): array
+{
+    $d = new DateTime('@' . $at);
+    $d->setTimezone(new DateTimeZone(ugh_tz()));
+    [$code, $r] = ugh_http('POST', '/posts/' . rawurlencode($postId) . '/reschedule', ['date' => $d->format('Y-m-d'), 'hour' => (int) $d->format('G')], 30);
+    return $code >= 200 && $code < 300 ? [true, ''] : [false, ugh_error_text($code, $r)];
+}
+
+/** Catat hasil jadwal pada draft yang sudah tercatat (job → post). */
+function ugh_mark(string $jobId, string $postId, array $patch): void
+{
+    $all = ugh_posts();
+    foreach ($all[$jobId] ?? [] as $i => $p) {
+        if ($p['post'] === $postId) {
+            $all[$jobId][$i] = $patch + $p;
+        }
+    }
+    file_put_contents(UGH_POSTS_FILE . '.tmp', json_encode($all, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    rename(UGH_POSTS_FILE . '.tmp', UGH_POSTS_FILE);
+}

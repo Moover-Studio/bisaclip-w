@@ -728,7 +728,7 @@ function render() {
   // Toolbar: jadwal → Drive → tambah clip di kiri; status room & Buka editor (aksi utama) di kanan
   // Folder Drive & koneksi akun ada di Pengaturan → Google Drive; di sini cukup kirim semua clip
   const driveMenu = done ? `<button class="btn" data-a="drive-all" title="Salin semua clip yang sudah dirender ke Google Drive (bisaclip/hari-N/)">${ic('upload')} Kirim ke Drive</button>` : '';
-  setHTML($('head-actions'), `${done ? `<button class="btn" data-a="rpz-all" title="Jadwalkan clip yang sudah dirender ke TikTok / Reels / Shorts lewat Repliz">${ic('calendar')} Jadwalkan post</button>` : ''}
+  setHTML($('head-actions'), `${done ? `<button class="btn" data-a="rpz-all" title="Jadwalkan clip yang sudah dirender ke TikTok / Reels / Shorts lewat Repliz atau Unggahin">${ic('calendar')} Jadwalkan post</button>` : ''}
     ${driveMenu}
     ${camp ? `<a class="btn ghost" href="campaign.php?id=${camp}" title="Kembali ke campaign untuk menyusun clip lain">${ic('film')} Campaign</a>` : `<button class="btn ghost" data-a="more-open" ${moreBusy || D.analysis?.status !== 'done' ? 'disabled' : ''}
       title="AI mencari momen baru di luar clip yang sudah ada">${ic('plus')} Tambah clip</button>`}
@@ -1065,6 +1065,7 @@ function openRpzStudio(it) {
     poster: x => `api.php?action=clip_thumb&id=${project.id}&iid=${x.iid}`,
     score: x => scores[x.iid], projectOf: () => project.id,
     onDone: r => { Object.assign(rpz, r.repliz || {}); paintRpz(); pollRpz(); },
+    onUgh: map => { Object.assign(ugh, map); document.querySelectorAll('[data-ugh]').forEach(el => { const x = project.items.find(i => i.job_id === el.dataset.ugh); if (x && jobs[x.job_id]) el.outerHTML = ughBtn(x, jobs[x.job_id]); }); },
   });
 }
 async function pollDrive() {

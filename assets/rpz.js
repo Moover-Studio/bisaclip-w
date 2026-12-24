@@ -1,4 +1,6 @@
-// Dialog "Jadwalkan post" ke Repliz (akun per platform, kalender slot jam upload, urutan, sampul per clip).
+// Dialog "Jadwalkan post" ke Repliz atau Unggahin (akun per platform, kalender slot jam upload, urutan, sampul per clip).
+// Unggahin (ctx.provider / pilihan terakhir 'ugh'): hanya TikTok; tiap clip diunggah jadi draft lalu dijadwalkan ke jam bulat
+// (POST reschedule). Kalau Unggahin menolak (mis. pengaturan TikTok belum dipilih), draft tetap ada & dijadwalkan dari Unggahin.
 // Dipakai Studio (satu room clip) dan Room akun (clip dari banyak room clip). Butuh assets/common.js + assets/rpz.css.
 // ctx: clips (mode banyak clip), sched(x) = jadwal yang ada, prefer = id akun "a,b", text(x) = judul / caption, src(x) = URL video,
 //      poster(x), score(x), projectOf(job) = id room clip, onDone(hasil api).
@@ -10,10 +12,13 @@ const rpzWhen = at => new Date(at * 1000).toLocaleString('id-ID', { weekday: 'sh
 async function openRpz(it, ctx) {
   // Dialog langsung muncul dengan tanda memuat (data akun & jadwal diambil dari Repliz, kadang lambat)
   document.getElementById('rz-modal')?.remove();
+  const prov = ctx.provider || (() => { try { return localStorage.getItem('rpz-prov'); } catch { return null; } })() || 'repliz';
+  const UGH = prov === 'ugh', PN = UGH ? 'Unggahin' : 'Repliz';
+  const reopen = p => { try { localStorage.setItem('rpz-prov', p); } catch {} return openRpz(it, { ...ctx, provider: p }); };
   const m = document.createElement('div');
   m.id = 'rz-modal';
   m.className = 'np-modal';
-  m.innerHTML = `<div class="np-card rz-card rz-loading${it ? '' : ' rz-wide'}"><div class="spin"></div><b>Memuat akun & jadwal dari Repliz…</b><button type="button" class="btn ghost sm" data-close>Batal</button></div>`;
+  m.innerHTML = `<div class="np-card rz-card rz-loading${it ? '' : ' rz-wide'}"><div class="spin"></div><b>Memuat akun & jadwal dari ${PN}…</b><button type="button" class="btn ghost sm" data-close>Batal</button></div>`;
   document.body.appendChild(m);
   m.hidden = false;
   requestAnimationFrame(() => m.classList.add('show'));
@@ -21,15 +26,18 @@ async function openRpz(it, ctx) {
   m.addEventListener('click', e => { if (m.querySelector('.rz-loading') && (e.target === m || e.target.closest('[data-close]'))) { cancelled = true; m.remove(); } });
   const fail = msg => { m.remove(); if (msg) toast(msg); };
   let info;
-  try { info = await api('repliz_info', null, '&n=8'); } catch (e) { return cancelled ? null : fail(e.message); }
+  try { info = await api(UGH ? 'ugh_sched_info' : 'repliz_info', null, '&n=8'); } catch (e) { return cancelled ? null : fail(e.message); }
   if (cancelled) return;
+  const other = UGH ? info.repliz_key : info.ugh_key;   // layanan lain juga terhubung → tampilkan pilihan Repliz / Unggahin
   if (!info.key) {
+    if (other && !ctx.provider) { m.remove(); return reopen(UGH ? 'repliz' : 'ugh'); }
     fail();
-    if (await bcDialog({ title: 'Hubungkan Repliz dulu', text: 'Isi Access Key & Secret Key Repliz di Pengaturan → API key (Repliz → Settings → Public API).', ok: 'Buka Pengaturan' })) location.href = 'settings.php?tab=keys';
+    if (await bcDialog({ title: `Hubungkan ${PN} dulu`, text: UGH ? 'Isi API key Unggahin di Pengaturan → API key (Unggahin → API & MCP).'
+      : 'Isi Access Key & Secret Key Repliz di Pengaturan → API key (Repliz → Settings → Public API).', ok: 'Buka Pengaturan' })) location.href = 'settings.php?tab=keys';
     return;
   }
   if (info.error) return fail(info.error);
-  if (!info.accounts.length) return fail('Belum ada akun TikTok / Instagram / YouTube / Facebook yang terhubung di Repliz.');
+  if (!info.accounts.length) return fail(UGH ? 'Belum ada akun TikTok aktif di Unggahin.' : 'Belum ada akun TikTok / Instagram / YouTube / Facebook yang terhubung di Repliz.');
   const all = !it;
   const clips = all ? ctx.clips : [it];
   if (all && !clips.length) return fail('Semua clip yang sudah dirender sudah dijadwalkan.');
@@ -77,6 +85,7 @@ async function openRpz(it, ctx) {
 
   m.innerHTML = `<form class="np-card rz-card${all ? ' rz-wide' : ''}" role="dialog" aria-modal="true" autocomplete="off">
     <div class="rz-head"><div><h3>${all ? 'Jadwalkan post' : esc(cap.title || 'Jadwalkan posting')}</h3>
+      ${other ? `<div class="seg rz-prov" role="group" aria-label="Jadwalkan lewat"><button type="button" data-prov="repliz" class="${UGH ? '' : 'on'}">Repliz</button><button type="button" data-prov="ugh" class="${UGH ? 'on' : ''}">Unggahin</button></div>` : ''}
       ${(info.rkeys || []).length > 1 ? `<label class="rz-kswitch" title="Akun Repliz yang dimuat (default). Bisa juga diatur di Pengaturan → API key.">Repliz
         <select data-rkey>${[...info.rkeys.map(k => [k.id, k.label]), ['', 'Semua akun Repliz']].map(([v, l]) => `<option value="${esc(v)}"${v === info.rdefault ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
 </div>
@@ -88,16 +97,18 @@ async function openRpz(it, ctx) {
           <div class="rz-cal" data-days></div>
           <div class="rz-slots" data-slots></div>
         </div>
+        ${UGH ? `<div class="rz-blk rz-ughnote">Lewat <b>Unggahin</b> (workspace ${esc(info.workspace || '')}): video diunggah jadi draft TikTok lalu dijadwalkan ke <b>jam bulat</b> (mis. 19.30 → 19.00).
+          ${info.can_schedule ? 'Kalau Unggahin minta pengaturan TikTok dipilih dulu, draft tetap tersimpan dan bisa dijadwalkan dari Unggahin.' : 'Key Unggahin ini bukan admin, jadi clip hanya masuk sebagai draft: jadwalkan dari Unggahin.'}</div>` : ''}
         ${all ? `<div class="rz-blk"><div class="rz-lbl">Jarak antar clip</div><select class="input sm" data-mode><option value="slot">1 clip per slot jam upload</option>
           ${[2, 3, 4, 6, 12, 24].map(h => `<option value="${h}">Setiap ${h} jam</option>`).join('')}</select></div>` : ''}
       </aside>
       <div class="rz-main">
         ${all ? `<div class="rz-main-h"><div><b>Ringkasan</b><small data-count></small></div><label class="rz-sel"><input type="checkbox" data-all checked> Pilih semua</label></div>
           <div class="rz-list" data-sum></div>`
-        : `<div class="rz-one"><div class="rz-cover" data-cover>${coverHtml(it)}
-          </div><div class="rz-fields"><label for="rz-desc">Caption <em>TikTok · Reels</em></label>
+        : `<div class="rz-one${UGH ? ' rz-nocv' : ''}">${UGH ? '' : `<div class="rz-cover" data-cover>${coverHtml(it)}
+          </div>`}<div class="rz-fields"><label for="rz-desc">Caption <em>${UGH ? 'TikTok' : 'TikTok · Reels'}</em></label>
             <textarea class="input" id="rz-desc" rows="9" maxlength="2200">${esc((it.own ? [cap.caption || cap.title] : [cap.title, cap.caption, (cap.hashtags || []).join(' ')]).filter(Boolean).join('\n\n'))}</textarea>
-            <div class="rz-yt"><label for="rz-yt">Judul YouTube Shorts</label><input class="input" id="rz-yt" maxlength="100" value="${esc(cap.title || '')}"></div></div></div>`}
+            <div class="rz-yt"${UGH ? ' hidden' : ''}><label for="rz-yt">Judul YouTube Shorts</label><input class="input" id="rz-yt" maxlength="100" value="${esc(cap.title || '')}"></div></div></div>`}
       </div>
     </div>
     <div class="rz-foot"><span class="rz-foot-note" data-note></span><button type="button" class="btn ghost" data-close>Batal</button>
@@ -224,7 +235,7 @@ async function openRpz(it, ctx) {
       $m('[data-sum]').innerHTML = clips.map(x => {
         const c = T(x);
         return `<div class="rz-item" data-row="${x.job_id}"><span class="rz-drag" title="Seret untuk mengubah urutan upload" aria-label="Seret untuk mengubah urutan">⋮⋮</span>
-          <label class="rz-ck"><input type="checkbox" data-job="${x.job_id}" checked></label><span class="rz-no" data-no></span><div class="rz-pvw">${pv(x)}<button type="button" class="rz-cvb" data-cvb="${x.job_id}" title="Atur sampul (default: frame detik 1,5)">${ic('image')}Sampul</button></div>
+          <label class="rz-ck"><input type="checkbox" data-job="${x.job_id}" checked></label><span class="rz-no" data-no></span><div class="rz-pvw">${pv(x)}${UGH ? '' : `<button type="button" class="rz-cvb" data-cvb="${x.job_id}" title="Atur sampul (default: frame detik 1,5)">${ic('image')}Sampul</button>`}</div>
           <div class="rz-it"><b>${esc(c.title || 'Clip')}</b><p>${esc(c.caption || '')}</p><small>${vsPill(ctx.score(x))}${fmtDur(x.end - x.start)}</small></div>
           <div class="rz-it-when" data-w></div></div>`;
       }).join('');
@@ -327,7 +338,8 @@ async function openRpz(it, ctx) {
   }, true);
   $m('[data-sum]')?.addEventListener('scroll', closeTp);
   addEventListener('resize', closeTp);
-  const repaint = () => { paintAccounts(); paintPicker(); paintSum(); const y = $m('.rz-yt'); if (y) y.hidden = !info.accounts.some(a => a.type === 'youtube' && sel().includes(a.id)); };
+  const repaint = () => { paintAccounts(); paintPicker(); paintSum(); const y = $m('.rz-yt'); if (y) y.hidden = UGH || !info.accounts.some(a => a.type === 'youtube' && sel().includes(a.id)); };
+  m.addEventListener('click', e => { const b = e.target.closest('[data-prov]'); if (b && b.dataset.prov !== prov) { e.stopPropagation(); closeTp?.(); reopen(b.dataset.prov); } }, true);
   repaint();
 
   const close = () => { closeTp(); m.querySelectorAll('video').forEach(v => v.pause()); m.classList.remove('show'); setTimeout(() => m.remove(), 200); };
@@ -489,8 +501,8 @@ async function openRpz(it, ctx) {
     setMode(cv.mode === 'image' && !cv.img ? 'frame' : cv.mode);
     return () => cv.mode === 'auto' ? 'auto' : cv.ready && (cv.mode !== 'image' || cv.img) ? can.toDataURL('image/jpeg', 0.9) : null;
   }
-  const oneCover = it ? newCover() : null;
-  const oneOut = it ? mountCover($m('[data-cover]'), oneCover) : null;
+  const oneCover = it && !UGH ? newCover() : null;
+  const oneOut = oneCover ? mountCover($m('[data-cover]'), oneCover) : null;
 
   /* Jadwalkan banyak clip: tombol "Sampul" per baris → panel editor di atas dialog; hasil disimpan di st.covers[job] */
   const openCover = x => {
@@ -537,6 +549,7 @@ async function openRpz(it, ctx) {
     if (dup && !await bcConfirm({ title: 'Ada clip di jam yang sama', text: `${dup} clip dijadwalkan di jam yang sama dengan clip lain. Tetap lanjut?`, ok: 'Tetap jadwalkan', danger: false })) return;
     const go = $m('#rz-go');
     go.disabled = true; go.innerHTML = '<span class="spin"></span> Menjadwalkan…';
+    if (UGH) return ughSubmit(go, accounts, times);
     try {
       // Akun yang dipakai diingat sebagai pilihan awal dialog berikutnya (pengaturan otomatis lain tidak berubah)
       if (accounts.slice().sort().join() !== info.settings.targets.slice().sort().join())
@@ -552,4 +565,31 @@ async function openRpz(it, ctx) {
       toast(it ? `Dijadwalkan ke ${accounts.length} akun · ${rpzWhen(ts[0])}` : `${r.plan.length} clip dijadwalkan ke ${accounts.length} akun · ${rpzWhen(Math.min(...ts))} – ${rpzWhen(Math.max(...ts))}`);
     } catch (err) { toast(err.message); go.disabled = false; go.innerHTML = `${ic('calendar')} Jadwalkan`; }
   });
+
+  /* Unggahin: satu clip per permintaan (unggah video bisa lama), progres di tombol; lalu ringkasan hasil per clip & akun */
+  async function ughSubmit(go, accounts, times) {
+    try { localStorage.setItem('rpz-prov', 'ugh'); } catch {}
+    const order = (all ? ordered().map(x => x.job_id) : [it.job_id]).filter(j => times[j]);
+    const res = [];
+    $m('form').classList.add('rz-busy');
+    for (const [i, j] of order.entries()) {
+      go.innerHTML = `<span class="spin"></span> Mengunggah ${order.length > 1 ? `${i + 1}/${order.length}` : 'video'}…`;
+      const x = clips.find(c => c.job_id === j);
+      let at = Math.floor(times[j] / 3600) * 3600;   // Unggahin menjadwalkan per jam bulat
+      if (at <= now() + 60) at += 3600;
+      try {
+        const r = await api('ugh_schedule_one', { project: ctx.projectOf(j), job: j, accounts, at, ...(it ? { caption: $m('#rz-desc').value.trim() } : {}) });
+        res.push({ x, posts: r.posts });
+        ctx.onUgh?.(r.unggahin || {});
+      } catch (err) { res.push({ x, error: err.message }); }
+    }
+    const ok = res.flatMap(r => r.posts || []), sch = ok.filter(p => p.scheduled).length;
+    $m('.rz-cols').innerHTML = `<div class="rz-res"><div class="rz-res-h"><b>Hasil kirim ke Unggahin</b><span>${ok.length} draft dibuat · ${sch} terjadwal${res.some(r => r.error) ? ` · ${res.filter(r => r.error).length} clip gagal` : ''}</span></div>
+      ${res.map(r => `<div class="rz-res-row"><div class="rz-res-t"><b>${esc(T(r.x).title || 'Clip')}</b>
+        ${r.error ? `<span class="rz-warn">${esc(r.error)}</span>` : r.posts.map(p => `<span class="${p.scheduled ? 'ok' : ''}">${esc(p.name)} · ${p.scheduled ? `Terjadwal ${rpzWhen(p.want)}` : 'Draft: pilih pengaturan TikTok & jadwal di Unggahin'}${!p.scheduled && p.note ? ` <small>(${esc(p.note)})</small>` : ''}</span>`).join('')}</div>
+        <div class="rz-res-a">${(r.posts || []).filter(p => p.edit).map(p => `<a class="btn sm" href="${esc(p.edit)}" target="_blank" rel="noopener">${ic('external')} Buka${r.posts.length > 1 ? ' ' + esc(p.name) : ''}</a>`).join('')}</div></div>`).join('')}</div>`;
+    $m('.rz-foot').innerHTML = `<span class="rz-foot-note"></span><button type="button" class="btn primary" data-close>Selesai</button>`;
+    $m('form').classList.remove('rz-busy');
+    toast(sch === ok.length && ok.length ? `${sch} clip dijadwalkan lewat Unggahin` : `${ok.length} draft dibuat di Unggahin${sch ? ` · ${sch} terjadwal` : ''}`);
+  }
 }

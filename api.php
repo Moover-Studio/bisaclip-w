@@ -1969,7 +1969,59 @@ switch ($action) {
             $out['calendar'] = repliz_calendar(14);
             $out['taken'] = (object) repliz_taken(true);
         }
+        $out['ugh_key'] = ugh_key() !== '';   // dialog Jadwalkan: pilihan "lewat Unggahin"
         respond($out);
+
+    case 'ugh_sched_info':
+        // Dialog Jadwalkan lewat Unggahin: bentuk data sama dengan repliz_info (akun TikTok, kalender slot jam upload, slot terisi)
+        $out = ['key' => ugh_key() !== '', 'repliz_key' => (bool) repliz_key(), 'settings' => ['targets' => []], 'accounts' => [], 'error' => null, 'rkeys' => []];
+        if ($out['key']) {
+            try {
+                $inf = ugh_info();
+                $out['workspace'] = $inf['workspace'];
+                $out['can_schedule'] = in_array($inf['role'], ['OWNER', 'ADMIN'], true);
+                $out['accounts'] = array_values(array_map(fn($a) => ['id' => $a['id'], 'type' => 'tiktok', 'name' => $a['name'], 'username' => '',
+                    'picture' => $a['avatar'], 'reconnect' => $a['reconnect']], array_filter($inf['accounts'], fn($a) => !$a['paused'])));
+            } catch (Throwable $e) {
+                $out['error'] = $e->getMessage();
+            }
+            $out['calendar'] = repliz_calendar(14);
+            $out['taken'] = (object) ugh_taken();
+        }
+        respond($out);
+
+    case 'ugh_schedule_one':
+        // Satu clip lewat Unggahin: unggah + draft per akun, lalu dijadwalkan ke jam "at" (jam bulat) kalau Unggahin mengizinkan.
+        // Yang tidak bisa dijadwalkan lewat API tetap jadi draft (pengaturan TikTok & jadwal dipilih lewat editUrl).
+        $in = input();
+        $project = valid_job_id((string) ($in['project'] ?? '')) ? read_project((string) $in['project']) : null;
+        $item = null;
+        foreach ((array) ($project['items'] ?? []) as $x) {
+            if (($x['job_id'] ?? '') === (string) ($in['job'] ?? '')) {
+                $item = $x;
+            }
+        }
+        $job = $item ? read_job((string) $item['job_id']) : null;
+        $accs = array_values(array_unique(array_filter(array_map('strval', (array) ($in['accounts'] ?? [])), fn($a) => preg_match('/^[\w-]{1,64}$/', $a))));
+        $at = (int) ($in['at'] ?? 0);
+        if (!$job) {
+            respond(['error' => 'Clip tidak ditemukan.'], 404);
+        }
+        if (!$accs || count($accs) > 10) {
+            respond(['error' => 'Pilih 1–10 akun TikTok tujuan.'], 400);
+        }
+        $cap = isset($in['caption']) ? trim((string) $in['caption']) : repliz_caption($item)['caption'];
+        try {
+            $posts = ugh_send($job, $accs, $cap);
+            foreach ($posts as $i => $p) {
+                [$ok, $msg] = $at > time() ? ugh_reschedule($p['post'], $at) : [false, ''];
+                $posts[$i] += ['want' => $at, 'scheduled' => $ok, 'note' => $msg];
+                ugh_mark($job['id'], $p['post'], ['want' => $at, 'scheduled' => $ok, 'note' => $msg]);
+            }
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+        respond(['posts' => $posts, 'unggahin' => [$job['id'] => ugh_posts()[$job['id']] ?? []]]);
 
     case 'repliz_settings':
         respond(['settings' => repliz_settings((array) (input()['settings'] ?? []))]);
