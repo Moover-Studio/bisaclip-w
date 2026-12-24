@@ -1050,7 +1050,7 @@ async function pollRpz() {
   window.__rpzT = setTimeout(pollRpz, uploading ? 3000 : 30000);
 }
 // Dialog Jadwalkan: satu clip (it), atau semua clip yang belum dijadwalkan (it = null) dengan ringkasan + pratinjau untuk dicek dulu.
-// Akun: maksimal 1 per platform (anti spam). Pilihan akun terakhir diingat sebagai bawaan dialog berikutnya.
+// Akun: maksimal 1 per platform per jadwal; clip yang sudah terjadwal boleh dijadwalkan lagi ke akun lain. Pilihan akun terakhir diingat sebagai bawaan dialog berikutnya.
 // Jadwal: hari (14 hari) → slot jam upload hari itu (slot terisi di akun terpilih ditandai) atau jam lain.
 let rpzPrefer = null;   // akun tujuan yang dipilih otomatis saat dibuka dari room akun
 // Dialog Jadwalkan ada di assets/rpz.js (dipakai juga Room akun); ini sumber data dari room clip ini
@@ -1058,7 +1058,9 @@ function openRpzStudio(it) {
   const prefer = rpzPrefer;
   rpzPrefer = null;
   return openRpz(it, {
-    clips: project.items.filter(x => jobs[x.job_id]?.status === 'done' && !missing[x.iid] && !(rpz[x.job_id] || []).some(t => t.status !== 'error')),
+    // Semua clip yang sudah dirender; yang sudah dijadwalkan tidak dicentang (bisa dicentang untuk dijadwalkan lagi ke akun lain)
+    clips: project.items.filter(x => jobs[x.job_id]?.status === 'done' && !missing[x.iid]),
+    preOff: x => (rpz[x.job_id] || []).some(t => t.status !== 'error'),
     sched: x => rpz[x.job_id], prefer,
     text: x => capLang === 'en' && x.en ? x.en : x,
     src: x => { const j = jobs[x.job_id]; return `downloads/${encodeURIComponent(j.file_music || j.file)}#t=1.5`; },

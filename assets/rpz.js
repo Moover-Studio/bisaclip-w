@@ -40,10 +40,12 @@ async function openRpz(it, ctx) {
   if (!info.accounts.length) return fail(UGH ? 'Belum ada akun TikTok aktif di Unggahin.' : 'Belum ada akun TikTok / Instagram / YouTube / Facebook yang terhubung di Repliz.');
   const all = !it;
   const clips = all ? ctx.clips : [it];
-  if (all && !clips.length) return fail('Semua clip yang sudah dirender sudah dijadwalkan.');
-  // Platform yang sudah dipakai clip ini (jadwal aktif / tayang) → dikunci
+  if (all && !clips.length) return fail('Belum ada clip yang selesai dirender.');
+  // Clip yang sudah dijadwalkan ke akun lain tetap bisa dijadwalkan lagi ke akun lain di platform mana pun (tidak dikunci)
   const usedBy = {};
-  if (it) for (const t of ctx.sched(it) || []) if (t.status !== 'error') usedBy[t.account.type] ??= t.account;
+  // Clip yang sudah punya jadwal / sudah tayang: ditandai di daftar (bisa dicentang untuk dijadwalkan lagi ke akun lain)
+  const schedTag = x => { const n = (ctx.sched(x) || []).filter(t => t.status !== 'error').length;
+    return n ? `<span class="rz-was" title="${esc((ctx.sched(x) || []).filter(t => t.status !== 'error').map(t => t.account.name).join(', '))}">Sudah dijadwalkan · ${n} akun</span>` : ''; };
   // Akun terpilih awal: pilihan terakhir (maks. 1 per platform), selain platform terkunci
   const accById = id => info.accounts.find(a => a.id === id);
   const targets = [];
@@ -76,7 +78,7 @@ async function openRpz(it, ctx) {
     <label class="rz-cv-row" data-cv-yrow><span>Posisi <em style="font-style:normal">▲ naik · turun ▼</em></span><input type="range" data-cv-y min="-1" max="1" step="0.005" value="0"></label>
     <div class="rz-cv-hint">Geser gambar naik / turun (drag) atau pakai slider Posisi. Area di antara garis putus-putus = yang terlihat di grid profil.</div>
     <video data-cv-v src="${src(x).replace(/#.*/, '')}" preload="auto" muted playsinline hidden></video>`;
-  const st = { date: null, at: null, custom: false, overrides: {}, off: new Set(), mode: 'slot', gap: 3, order: clips.map(x => x.job_id), covers: {}, manual: new Set() };
+  const st = { date: null, at: null, custom: false, overrides: {}, off: new Set(all && ctx.preOff ? clips.filter(ctx.preOff).map(x => x.job_id) : []), mode: 'slot', gap: 3, order: clips.map(x => x.job_id), covers: {}, manual: new Set() };
   // Waktu clip yang diatur manual (Jam lain…) tetap dipertahankan saat waktu mulai / akun / urutan berubah
   const resetOv = () => { st.overrides = Object.fromEntries(Object.entries(st.overrides).filter(([j]) => st.manual.has(j))); };
   const dtLocal = at => { const d = new Date(at * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
@@ -236,7 +238,7 @@ async function openRpz(it, ctx) {
         const c = T(x);
         return `<div class="rz-item" data-row="${x.job_id}"><span class="rz-drag" title="Seret untuk mengubah urutan upload" aria-label="Seret untuk mengubah urutan">⋮⋮</span>
           <label class="rz-ck"><input type="checkbox" data-job="${x.job_id}" checked></label><span class="rz-no" data-no></span><div class="rz-pvw">${pv(x)}${UGH ? '' : `<button type="button" class="rz-cvb" data-cvb="${x.job_id}" title="Atur sampul (default: frame detik 1,5)">${ic('image')}Sampul</button>`}</div>
-          <div class="rz-it"><b>${esc(c.title || 'Clip')}</b><p>${esc(c.caption || '')}</p><small>${vsPill(ctx.score(x))}${fmtDur(x.end - x.start)}</small></div>
+          <div class="rz-it"><b>${esc(c.title || 'Clip')}</b><p>${esc(c.caption || '')}</p><small>${vsPill(ctx.score(x))}${fmtDur(x.end - x.start)}${schedTag(x)}</small></div>
           <div class="rz-it-when" data-w></div></div>`;
       }).join('');
     }

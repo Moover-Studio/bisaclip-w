@@ -734,6 +734,8 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .ly-x:hover { background: var(--surface-2); color: var(--text); }
   .ly-x .i { width: 15px; height: 15px; }
   .tl-tools .tl-tool { width: 26px; height: 26px; border-radius: 6px; }
+  .tl-tools .tl-tool.tl-anti { width: auto; gap: 5px; padding: 0 9px 0 7px; font-size: 12px; font-weight: 600; color: var(--text-2); display: inline-flex; align-items: center; }
+  .tl-tools .tl-tool.tl-anti svg { width: 14px; height: 14px; }
   .tl-tool.on { background: var(--accent-soft); color: var(--accent-fg); border-color: transparent; }
   /* Rentang putar di penggaris waktu */
   /* Rentang putar: pita tipis & lembut; hanya handle ujungnya yang bisa ditarik (klik di pita = pindah playhead) */
@@ -2999,6 +3001,7 @@ function buildUI() {
       <div class="tl-tools">
         <button class="tl-tool" id="tool-cut" title="Potong item terpilih di posisi playhead (⌘/Ctrl + Shift + D)" disabled>${ic('scissors')}</button>
         <button class="tl-tool" id="tool-range" title="Reset rentang putar ke seluruh durasi" disabled>${ic('range')}</button>
+        <button class="tl-tool tl-anti" id="tool-antispam" title="Anti spam: majukan awal clip & perpanjang akhirnya beberapa detik (acak, pas di jeda kalimat), supaya tidak sama persis dengan upload lain">${ic('sparkles')}<span>Anti spam</span></button>
         <span class="sep"></span>
         <button class="tl-tool" id="tool-undo" title="Urungkan (⌘/Ctrl + Z)" disabled>${ic('undo')}</button>
         <button class="tl-tool" id="tool-redo" title="Ulangi (⌘/Ctrl + Shift + Z)" disabled>${ic('redo')}</button>
@@ -3105,6 +3108,7 @@ function buildUI() {
   $('tool-cut').onclick = cutAtPlayhead;
   $('tool-range').onclick = resetRange;
   $('tool-undo').onclick = undo;
+  $('tool-antispam').onclick = antiSpam;
   $('tool-redo').onclick = redo;
   paintHistory();
   paintRangeBtn();
@@ -8643,6 +8647,43 @@ function applyTolerance(v) {
     const r = splitSummary();
     toast(`Split muncul ${v.toFixed(2)} dtk lebih awal · ${r.n} bagian split`);
   }, 350);
+}
+
+/*
+ * Anti spam: clip dimulai 1–3,5 dtk lebih awal & selesai 1–3,5 dtk lebih lambat (acak tiap klik), di dalam cadangan video editor (E.pad).
+ * Titik baru dipilih di awal / akhir kata, utamanya sesudah / sebelum jeda (awal kalimat), supaya tidak memotong omongan.
+ * Item yang sepanjang clip (grafik, teks, efek, musik) ikut diperpanjang; item lain tetap di tempatnya.
+ */
+function antiSpam() {
+  if (!E) return;
+  pause();
+  const [t0, t1] = E.trim, lo = E.pad?.[0] ?? E.base[0], hi = (E.pad?.[1] ?? E.base[1]) - 0.05;
+  const words = (E.lines || []).flatMap(l => l.words || []).sort((a, b) => a.s - b.s);
+  const rnd = (a, b) => a + Math.random() * (b - a), any = a => a[Math.floor(Math.random() * a.length)];
+  // Awal: awal kata 1–3,5 dtk sebelum t0 (utamakan yang didahului jeda ≥ 0,3 dtk)
+  const starts = words.map((w, i) => ({ t: w.s, gap: i ? w.s - words[i - 1].e : 9 })).filter(c => c.t >= Math.max(lo, t0 - 3.5) && c.t <= t0 - 1);
+  const ends = words.map((w, i) => ({ t: w.e, gap: i < words.length - 1 ? words[i + 1].s - w.e : 9 })).filter(c => c.t <= Math.min(hi, t1 + 3.5) && c.t >= t1 + 1);
+  const pick = (cs, fb) => { const g = cs.filter(c => c.gap >= 0.3); return g.length ? any(g).t : cs.length ? any(cs).t : fb; };
+  let ns = pick(starts, t0 - rnd(1.2, 2.5)), ne = pick(ends, t1 + rnd(1.2, 2.5));
+  // Mulai sedikit sebelum kata & selesai sedikit sesudahnya (tidak terpotong); tetap di dalam cadangan video
+  ns = round3(Math.max(lo, Math.min(t0, ns - 0.08)));
+  ne = round3(Math.min(hi, Math.max(t1, ne + 0.12)));
+  if (ns >= t0 - 0.05 && ne <= t1 + 0.05) return toast('Clip sudah di batas video: tidak bisa diperpanjang lagi.');
+  const near = (a, b) => Math.abs(a - b) <= 0.3;
+  // Item yang menempel di awal / akhir clip ikut bergeser (item dengan titik mulai file — musik & footage — hanya ujung akhirnya)
+  for (const list of [E.media, E.texts, E.effects, E.music]) for (const m of list || []) {
+    if (typeof m?.s !== 'number' || typeof m?.e !== 'number') continue;
+    if (near(m.s, t0) && !m.off && !m.vin && !m.video) m.s = ns;
+    if (near(m.e, t1)) m.e = round3(m.dur > 0 ? Math.min(ne, m.s + m.dur - (m.off || 0)) : m.vdur > 0 ? Math.min(ne, m.s + m.vdur - (m.vin || 0)) : ne);
+  }
+  E.trim = [ns, ne];
+  E.base = [Math.min(E.base[0], ns), Math.max(E.base[1], ne)];
+  changed();
+  renderTimeline();
+  renderProps();
+  seek(ns);
+  const f = v => v.toFixed(1).replace('.', ',');
+  toast(`Anti spam: mulai ${f(t0 - ns)} dtk lebih awal · selesai ${f(ne - t1)} dtk lebih lambat (durasi ${fmtTs(ne - ns)})`);
 }
 
 function applyTime(key, v) {

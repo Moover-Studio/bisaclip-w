@@ -660,15 +660,9 @@ function repliz_enqueue(array $job, array $item, array $accounts, int $at, ?arra
     }
     $cap = repliz_caption($item);
     $n = 0;
-    // Anti spam: satu clip hanya ke satu akun per platform. Platform yang sudah punya jadwal aktif / sudah tayang untuk clip ini
-    // (render mana pun dari clip yang sama) dilewati; akun kedua di platform yang sama juga dilewati.
-    $busy = repliz_clip_platforms((string) ($job['project_id'] ?? ''), (string) ($item['iid'] ?? ''));
-    $skipped = [];
+    // Satu akun per platform dalam satu kali jadwal. Clip yang sudah dijadwalkan / tayang di akun lain boleh dijadwalkan lagi
+    // ke akun lain di platform yang sama (permintaan tim 2026-12-24)
     foreach (repliz_one_per_platform($accounts) as $a) {
-        if (isset($busy[$a['type']]) && $busy[$a['type']] !== $a['id']) {
-            $skipped[] = $a['type'];
-            continue;
-        }
         $id = substr(sha1($job['id'] . '|' . $a['id'] . '|' . $at), 0, 16);
         // Jadwal lama clip ini ke akun yang sama yang belum dikirim: ganti dengan yang baru
         foreach (repliz_tickets() as $old) {
@@ -688,9 +682,6 @@ function repliz_enqueue(array $job, array $item, array $accounts, int $at, ?arra
             'status' => 'queued', 'queued_at' => time(),
         ]);
         $n++;
-    }
-    if (!$n && $skipped) {
-        throw new RuntimeException('Clip ini sudah dijadwalkan / tayang di ' . implode(', ', array_unique($skipped)) . '. Satu clip hanya untuk satu akun per platform.');
     }
     repliz_spawn_sender();
     return $n;
