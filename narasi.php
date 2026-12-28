@@ -1118,6 +1118,7 @@ function sbForm(r) {
       ${has('value') ? `${has('values') ? '' : `<label><span>Angka penuh</span><input class="input" type="number" step="any" data-f="value" value="${d.value ?? ''}" placeholder="mis. 10000000"></label>`}${inp('prefix', 'Awalan', 5, 'Rp')}${inp('suffix', 'Satuan', 16, 'tahun, %')}` : ''}
       ${has('pick') ? `<label><span>Disorot</span><select class="input" data-f="pick">${opts(d.scene === 'boleh' ? [['0', 'Dilarang'], ['1', 'Boleh']] : [['-1', 'Tidak ada'], ...d.items.map((x, i) => [String(i), `${i + 1}. ${x.label}`])], String(d.pick))}</select></label>` : ''}</div>
     ${mx ? `<div class="sb-l"><b>Isi</b>${d.items.map((x, i) => `<div class="sb-i" data-it="${i}"><input class="input" data-k="label" maxlength="60" value="${esc(x.label)}" placeholder="Teks">
+        ${d.scene === 'chat' ? `<select class="input" data-k="sisi" aria-label="Pengirim">${opts([['kiri', 'Lawan bicara (kiri)'], ['kanan', 'Pemilik HP (kanan)']], x.sisi || (i % 2 ? 'kanan' : 'kiri'))}</select>` : ''}
         ${['pasal', 'chat', 'grafik', 'berkas', 'timbang', 'objek'].includes(d.scene) ? '' : `<input class="input" data-k="note" maxlength="44" value="${esc(x.note || '')}" placeholder="Keterangan">`}
         ${has('values') ? `<input class="input" type="number" step="any" data-k="value" value="${x.value ?? ''}" placeholder="Angka">` : ['pasal', 'chat'].includes(d.scene) ? '' : `<select class="input" data-k="icon">${iconOpts(x.icon)}</select>`}
         <button type="button" class="btn ghost icon-btn" data-sb="del-item" data-i="${i}" aria-label="Hapus isi"${d.items.length <= mn ? ' disabled' : ''}>${ic('x')}</button></div>`).join('')}
@@ -1173,7 +1174,7 @@ if (ANIM) {
     const k = +x.closest('.sb').dataset.k, a = x.dataset.sb, r = lastBuild(cur()).review.find(r => r.k === k);
     if (a === 'edit') { S.rvOpen = k; S.sbDraft = structuredClone(r.shot); }
     else if (a === 'close') S.rvOpen = -1;
-    else if (a === 'add-item') S.sbDraft.items.push({ label: '', note: '', icon: '' });
+    else if (a === 'add-item') S.sbDraft.items.push({ label: '', note: '', icon: '', ...(S.sbDraft.scene === 'chat' ? { sisi: S.sbDraft.items.length % 2 ? 'kanan' : 'kiri' } : {}) });
     else if (a === 'del-item') S.sbDraft.items.splice(+x.dataset.i, 1);
     else if (a === 'save') return sbSend(k, { shot: S.sbDraft });
     paintProg();

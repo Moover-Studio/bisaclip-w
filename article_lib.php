@@ -709,7 +709,41 @@ function art_vo_tail(string $script, array $words): int
     return $again || count(array_unique(array_intersect($rest, $markers))) >= 2 ? $end : 0;
 }
 
-/** Batas waktu tiap scene dari kata Whisper (pembagian proporsional jumlah kata naskah). */
+/**
+ * Pasangan kata naskah → kata Whisper (urutan sama terpanjang, salah dengar kecil tetap dianggap sama): [indeks naskah => indeks kata].
+ * Diperlukan karena Whisper meringkas angka ("lima puluh tiga puluh" → "50-30"), jadi jumlah katanya tidak sebanding dengan naskah.
+ */
+function art_align(array $script, array $heard): array
+{
+    $norm = fn($t) => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower((string) $t));
+    $a = array_map($norm, $script);
+    $b = array_map($norm, $heard);
+    [$n, $m] = [count($a), count($b)];
+    $same = function (string $x, string $y): bool {
+        return $x !== '' && ($x === $y || (strlen($x) >= 5 && strlen($y) >= 5 && levenshtein(substr($x, 0, 60), substr($y, 0, 60)) <= intdiv(max(strlen($x), strlen($y)), 4)));
+    };
+    $L = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
+    $eq = [];
+    for ($i = $n - 1; $i >= 0; $i--) {
+        for ($j = $m - 1; $j >= 0; $j--) {
+            $eq[$i][$j] = $same($a[$i], $b[$j]);
+            $L[$i][$j] = $eq[$i][$j] ? $L[$i + 1][$j + 1] + 1 : max($L[$i + 1][$j], $L[$i][$j + 1]);
+        }
+    }
+    $out = [];
+    for ($i = $j = 0; $i < $n && $j < $m;) {
+        if ($eq[$i][$j] && $L[$i][$j] === $L[$i + 1][$j + 1] + 1) {
+            $out[$i++] = $j++;
+        } elseif ($L[$i + 1][$j] >= $L[$i][$j + 1]) {
+            $i++;
+        } else {
+            $j++;
+        }
+    }
+    return $out;
+}
+
+/** Batas waktu tiap scene: saat kata pertamanya terdengar. Kata itu tidak dikenali → diperkirakan dari kata terdekat yang cocok. */
 function art_scene_times(array $scenes, array $words, float $dur): array
 {
     $count = fn($t) => count(preg_split('/\s+/u', trim($t), -1, PREG_SPLIT_NO_EMPTY));
@@ -718,10 +752,25 @@ function art_scene_times(array $scenes, array $words, float $dur): array
     $M = count($words);
     $bounds = [0.0];
     $acc = 0;
+    $map = $M >= 2 ? art_align(preg_split('/\s+/u', trim(implode(' ', array_map(fn($s) => trim($s['text']) !== '' ? trim($s['text']) : '-', $scenes)))), array_column($words, 2)) : [];
+    $map = count($map) >= $total * 0.5 ? $map : [];   // transkrip terlalu berbeda dari naskah: pembagian proporsional
     foreach (array_slice($n, 0, -1) as $k) {
         $acc += $k;
         if ($M >= 2) {
-            $i = max(1, min($M - 1, (int) round($acc / $total * $M)));
+            $i = $map[$acc] ?? null;
+            if ($i === null) {
+                [$p, $q, $pi, $qi] = [0, $total, 0, $M];
+                foreach ($map as $si => $wi) {
+                    if ($si < $acc) {
+                        [$p, $pi] = [$si, $wi];
+                    } elseif ($si > $acc) {
+                        [$q, $qi] = [$si, $wi];
+                        break;
+                    }
+                }
+                $i = (int) round($pi + ($acc - $p) / max(1, $q - $p) * ($qi - $pi));
+            }
+            $i = max(1, min($M - 1, $i));
             $bounds[] = round(($words[$i - 1][1] + $words[$i][0]) / 2, 3);
         } else {
             $bounds[] = round($dur * $acc / $total, 3);

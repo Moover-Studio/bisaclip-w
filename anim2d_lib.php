@@ -24,7 +24,7 @@ const ANIM2D_SCENES = [
     'objek' => ['Objek utama', 'satu benda besar (icon) dengan 0-4 benda / keterangan di sekitarnya (items)', ['title', 'caption', 'icon', 'items']],
     'judul' => ['Judul besar', 'teks besar menghentak, title maks. 6 kata, icon. Untuk hook, kejutan, kesimpulan', ['title', 'caption', 'icon']],
     'tanya' => ['Pertanyaan', 'tokoh bertanya ke penonton. title = pertanyaannya (maks. 9 kata)', ['title', 'who1']],
-    'chat' => ['Chat di ponsel', 'percakapan pesan: items 2-3 (label = isi pesan maks. 7 kata), title = nama grup / orang', ['title', 'items']],
+    'chat' => ['Chat di ponsel', 'percakapan pesan: items 2-3 (label = isi pesan maks. 7 kata, sisi = siapa yang menulis: kiri = lawan bicara, kanan = pemilik ponsel), title = nama lawan bicara / grup', ['title', 'items']],
     'berita' => ['Koran / viral', 'halaman koran: title = judul berita, icon = fotonya. Untuk kejadian yang ramai diberitakan', ['title', 'caption', 'icon']],
     'uang' => ['Uang berpindah', 'uang / barang berpindah dari who[0] ke who[1]: value, prefix, icon (uang, tas, dokumen)', ['title', 'icon', 'value', 'who2', 'latar']],
     'akibat' => ['Sebab → akibat', 'items tepat 2: [0] sebab, [1] akibat, dengan icon', ['title', 'items']],
@@ -42,7 +42,8 @@ const ANIM2D_SCENES = [
 const ANIM2D_ICONS = ['drum', 'speaker', 'rumah', 'gedung', 'uang', 'koin', 'emas', 'palu', 'timbangan', 'gembok', 'borgol', 'perisai', 'dokumen', 'ponsel', 'chat', 'mobil', 'motor', 'jalan',
     'palang', 'jam', 'kalender', 'peringatan', 'tanya', 'hati', 'rumah_sakit', 'bank', 'toko', 'pabrik', 'makanan', 'buku', 'mik', 'kamera', 'dunia', 'pohon', 'air', 'api', 'lampu',
     'naik', 'turun', 'jabat', 'kepalan', 'orang', 'keluarga', 'tidur', 'kunci', 'target', 'piala', 'virus', 'obat', 'pesawat', 'kapal', 'tas', 'laptop', 'matahari', 'bulan',
-    'suara_pemilu', 'silang', 'centang', 'minyak', 'sekolah'];
+    'suara_pemilu', 'silang', 'centang', 'minyak', 'sekolah',
+    'karung_uang', 'dompet', 'kartu_atm', 'koper', 'surat', 'paket', 'keranjang', 'helm', 'topeng', 'grafik', 'otak', 'roket', 'wifi', 'kaca_pembesar', 'celengan', 'ktp'];
 const ANIM2D_MOODS = ['biasa', 'senang', 'marah', 'kaget', 'sedih', 'lelah'];
 const ANIM2D_LATAR = ['', 'malam', 'kota', 'jalan', 'kantor', 'sidang', 'rumah', 'pasar', 'kelas', 'rs', 'sawah', 'gang', 'kafe', 'gudang'];
 /** Aksi tokoh (koleksi A di anim/src/flat/act.tsx) & gerak kamera (camOf di cam.tsx). Kosong = otomatis sesuai suasana */
@@ -64,7 +65,7 @@ function anim2d_shot_schema(): array
     $icon = ['type' => 'STRING', 'enum' => [...ANIM2D_ICONS, 'kosong']];
     return ['type' => 'OBJECT', 'properties' => [
         'i' => ['type' => 'INTEGER'], 'scene' => ['type' => 'STRING', 'enum' => array_keys(ANIM2D_SCENES)], 'title' => $s, 'caption' => $s, 'icon' => $icon,
-        'items' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['label' => $s, 'note' => $s, 'icon' => $icon, 'value' => ['type' => 'NUMBER']], 'required' => ['label', 'note', 'icon']]],
+        'items' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['label' => $s, 'note' => $s, 'icon' => $icon, 'value' => ['type' => 'NUMBER'], 'sisi' => ['type' => 'STRING', 'enum' => ['kiri', 'kanan']]], 'required' => ['label', 'note', 'icon']]],
         'who' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['i' => ['type' => 'INTEGER'], 'mood' => ['type' => 'STRING', 'enum' => ANIM2D_MOODS], 'ucap' => $s, 'aksi' => ['type' => 'STRING', 'enum' => [...array_slice(ANIM2D_AKSI, 1), 'otomatis']], 'pegang' => $icon], 'required' => ['i', 'mood', 'ucap', 'aksi', 'pegang']]],
         'value' => ['type' => 'NUMBER'], 'prefix' => $s, 'suffix' => $s, 'pick' => ['type' => 'INTEGER'],
         'latar' => ['type' => 'STRING', 'enum' => [...array_slice(ANIM2D_LATAR, 1), 'polos']], 'kamera' => ['type' => 'STRING', 'enum' => [...array_slice(ANIM2D_KAMERA, 1), 'otomatis']],
@@ -80,14 +81,14 @@ function anim2d_rules(array $set): string
         $sc .= "- $k: $desc\n";
     }
     return "Jenis adegan (scene):\n$sc"
-        . "Isian:\n- title & label maks. 4 kata, caption maks. 5 kata, note maks. 4 kata (24 huruf), Bahasa " . ($set['lang'] === 'en' ? 'Inggris' : 'Indonesia') . ". caption = info TAMBAHAN, jangan mengulang title. Kosongkan kalau tidak perlu.\n"
-        . "- icon: pilih yang benar-benar menggambarkan bendanya; \"kosong\" kalau tidak ada yang cocok.\n"
+        . "Isian:\n- title & label maks. 4 kata, caption maks. 5 kata, note maks. 4 kata (24 huruf), Bahasa " . ($set['lang'] === 'en' ? 'Inggris' : 'Indonesia') . ". caption = info TAMBAHAN, jangan mengulang title. Kosongkan kalau tidak perlu. Semua teks harus frasa yang wajar diucapkan orang dan utuh maknanya (SALAH: \"tidak efektif gagal\", BENAR: \"sering gagal\").\n"
+        . "- icon: pilih yang benar-benar menggambarkan bendanya; \"kosong\" kalau tidak ada yang cocok. tas = tas belanja, karung_uang = uang banyak / dibawa kabur, topeng = penipu / penyamaran, kaca_pembesar = memeriksa / menyelidiki, celengan = menabung, grafik = laba / data, otak = pikiran.\n"
         . "- who: i = nomor tokoh dari daftar cast, mood sesuai perasaannya di kalimat itu. aksi = yang benar-benar DILAKUKAN tokoh di kalimat itu: jelaskan (tangan terbuka), pegang (memegang benda), tunjuk, telepon (sedang bicara di telepon), angkat_telepon (melihat HP lalu mengangkatnya), tutup_telepon (mengakhiri panggilan), cek_hp (membuka / mengetik di HP), ketik (laptop, hanya scene meja), baca (membaca dokumen), duduk (di sofa, hanya scene tokoh), hitung (jari menghitung), pikir, tolak (tangan menahan sambil menggeleng), geleng, angguk (setuju), bahu (angkat bahu, tidak tahu), mohon (tangan memohon), tutup_muka (menyesal / putus asa), takut, sorak (menang), lambai (menyapa), hormat, lipat (bersedekap), pinggang (berkacak pinggang), borgol, atau otomatis kalau cukup mengikuti mood. pegang = icon benda di tangannya kalau aksinya pegang, selain itu kosong. Jangan mengulang aksi yang sama di dua adegan berurutan.\n"
         . "- kamera: masuk (mendekat, tegang), mundur (menjauh, sedih / kesimpulan), geser, naik, miring (gelisah), goyang (marah, kacau), kejut (tersentak kaget), atau otomatis.\n"
         . "- value: angka penuh (10 juta = 10000000), prefix mata uang (Rp / US$), suffix satuan (tahun, bulan, hari, %, orang; WAJIB kalau bukan uang). 0 kalau adegan tidak memakai angka. HANYA angka yang ada di kalimat / fakta. Jangan mengarang angka, nama, pasal, atau tahun.\n"
         . "- pick: indeks yang disorot mulai 0, atau -1.\n"
         . "- latar (untuk adegan bertokoh): malam, kota, jalan, kantor, sidang, rumah, pasar, kelas, rs (rumah sakit), sawah (desa), gang (kampung), kafe, gudang, polos. Pilih tempat kejadiannya dan ganti-ganti, jangan memakai latar yang sama terus.\n"
-        . "- kata: 1-4 kata TUNGGAL yang disalin persis dari kalimatnya, berurutan; elemen ke-1, ke-2, dst. (benda utama / item / balon kata) muncul tepat saat kata itu diucapkan. Isi sebanyak elemen di adegan itu.\n";
+        . "- kata: 1-4 kata TUNGGAL yang disalin persis dari kalimatnya, berurutan; elemen ke-1, ke-2, dst. (benda utama / item / balon kata) muncul tepat saat kata itu diucapkan. Kalau ada items, jumlah kata HARUS sama dengan jumlah items dan urutannya sama.\n- Banyaknya items disesuaikan lama kalimat: di bawah 2,5 detik maksimal 2, di bawah 3 detik maksimal 3.\n";
 }
 
 /** Storyboard dari naskah → props Remotion "Flat" (lihat FlatProps di anim/src/flat/Flat.tsx). */
@@ -150,34 +151,97 @@ function anim2d_norm(string $w): string
     return preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($w));
 }
 
-/** Detik tiap kata pemicu di dalam rentang adegan; null = tidak ketemu (template memakai jarak otomatis). */
-function anim2d_cues(array $kata, array $words, float $a, float $b): array
+/** Kata pertama sebuah angka saat diucapkan: "30" → tiga, "24" → dua (transkrip bisa menulis angka atau huruf) */
+function anim2d_say(string $n): string
+{
+    $w = ['nol', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+    $v = ctype_digit($n) && strlen($n) < 4 ? (int) $n : -1;
+    return $v < 0 ? '' : ($w[$v] ?? ($v < 20 ? $w[$v - 10] : ($v < 100 ? $w[intdiv($v, 10)] : ($v < 200 ? 'seratus' : $w[intdiv($v, 100)]))));
+}
+
+/**
+ * Detik munculnya tiap elemen adegan, selalu urut. Dicari dari kata pemicunya; tidak ketemu → dari angka / kata di isi elemen itu ($items);
+ * tetap tidak ketemu → dibagi rata di antara elemen yang ketemu.
+ */
+function anim2d_cues(array $kata, array $words, float $a, float $b, array $items = []): array
 {
     $in = array_values(array_filter($words, fn($w) => $w[0] >= $a - 0.15 && $w[0] < $b - 0.2));
+    $said = array_map(fn($w) => anim2d_norm((string) $w[2]), $in);
+    $n = min(5, count($items) ?: count($kata));
+    // Kata pemicu lebih banyak / lebih sedikit dari isinya: tidak bisa dipasangkan satu-satu, cocokkan dari isi elemennya
+    $pair = !$items || count($kata) === count($items);
     $out = [];
     $from = 0;
-    foreach (array_slice($kata, 0, 5) as $k) {
-        $n = anim2d_norm((string) (preg_split('/\s+/u', trim((string) $k))[0] ?? ''));
+    for ($i = 0; $i < $n; $i++) {
+        $try = $pair ? [anim2d_norm((string) (preg_split('/\s+/u', trim((string) ($kata[$i] ?? '')))[0] ?? ''))] : [];
+        if (isset($items[$i])) {
+            $v = isset($items[$i]['value']) ? rtrim(rtrim(number_format((float) $items[$i]['value'], 2, '.', ''), '0'), '.') : '';
+            array_push($try, anim2d_norm($v), ...array_filter(array_map('anim2d_norm', preg_split('/\s+/u', $items[$i]['label'] . ' ' . ($items[$i]['note'] ?? ''))), fn($w) => mb_strlen($w) >= 4));
+        }
         $hit = null;
-        for ($j = $from; $n !== '' && $j < count($in); $j++) {
-            if (anim2d_norm((string) $in[$j][2]) === $n) {
-                $hit = round(max($a + 0.12, $in[$j][0] - 0.04), 3);
-                $from = $j + 1;
-                break;
+        foreach (array_filter($try, fn($w) => $w !== '') as $w) {
+            $say = anim2d_say($w);
+            for ($j = $from; $j < count($in); $j++) {
+                if ($said[$j] === $w || ($say !== '' && $said[$j] === $say) || (mb_strlen($w) >= 5 && mb_strlen($said[$j]) >= 5 && (str_starts_with($said[$j], $w) || str_starts_with($w, $said[$j])))) {
+                    $hit = $in[$j][0] - 0.04;
+                    $from = $j + 1;
+                    break 2;
+                }
             }
         }
         $out[] = $hit;
     }
-    while ($out && end($out) === null) {
-        array_pop($out);
+    if (!$out) {
+        return [];
     }
-    // Adegan tidak boleh kosong terlalu lama di awal, dan elemen terakhir harus sempat terlihat sebelum ganti adegan
-    foreach ($out as $j => $x) {
-        if ($x !== null) {
-            $out[$j] = round(max($a + 0.12, min($x, $j === 0 ? $a + 1.3 : INF, $b - 0.9)), 3);
+    // Yang tidak ketemu diletakkan di antara tetangganya
+    $end = max($a + 0.3, $b - 0.9);
+    for ($i = 0; $i < $n; $i++) {
+        if ($out[$i] !== null) {
+            continue;
+        }
+        for ($z = $i; $z < $n && $out[$z] === null; $z++);
+        $lo = $i ? $out[$i - 1] : null;
+        $hi = $z < $n ? $out[$z] : min($end, ($lo ?? $a + 0.3) + 0.6 * ($z - $i + ($lo === null ? 0 : 1)));
+        $lo ??= min($a + 0.3, $hi);
+        for ($q = $i; $q < $z; $q++) {
+            $out[$q] = $z < $n || $i ? $lo + ($hi - $lo) * ($q - $i + ($i ? 1 : 0)) / max(1, $z - $i + ($z < $n && $i ? 1 : 0)) : $lo + 0.6 * ($q - $i);
         }
     }
-    return $out;
+    // Adegan tidak boleh kosong terlalu lama di awal, elemen terakhir harus sempat terlihat, dan jarak antar elemen tetap terasa
+    $gap = min(0.35, max(0.12, ($end - $a - 0.12) / max(1, $n)));
+    $out[0] = min($out[0], $a + 1.1);
+    for ($i = $n - 1; $i >= 0; $i--) {
+        $out[$i] = min($out[$i], $end - ($n - 1 - $i) * $gap);
+    }
+    foreach ($out as $i => $x) {
+        $out[$i] = max($i ? $out[$i - 1] + min(0.12, $gap) : $a + 0.12, $x);
+    }
+    return array_map(fn($x) => round($x, 3), $out);
+}
+
+/** Detik muncul untuk satu shot yang sudah dibersihkan */
+function anim2d_shot_cues(array $shot, $kata, array $words, float $a, float $b): array
+{
+    return anim2d_cues(is_array($kata) ? $kata : [], $words, $a, $b, $shot['scene'] === 'berkas' ? [] : $shot['items']);
+}
+
+/** Lama minimal supaya isi adegan sempat dibaca */
+function anim2d_need(array $sh): float
+{
+    return $sh['items'] ? 0.9 + 0.55 * count($sh['items']) : 1.6;
+}
+
+/** Adegan pendek: keterangan kecil dibuang, isi utamanya tetap */
+function anim2d_fit(array $sh, float $len): array
+{
+    if ($sh['items'] && $len < anim2d_need($sh) + 0.5) {
+        $sh['items'] = array_map(fn($x) => ['note' => ''] + $x, $sh['items']);
+    }
+    if ($len < 2.2 && in_array($sh['scene'], ['tokoh', 'konferensi', 'wajah', 'telepon', 'jalan', 'kendara'], true)) {
+        $sh['caption'] = '';
+    }
+    return $sh;
 }
 
 /** Satuan sebuah angka dari kalimatnya ("paling lama 18 bulan" → bulan) kalau AI tidak mengisinya */
@@ -201,7 +265,8 @@ function anim2d_shot_clean(array $s, string $text, int $nCast): array
     $items = [];
     foreach (array_slice(is_array($s['items'] ?? null) ? $s['items'] : [], 0, 5) as $it) {
         if (is_array($it) && ($l = $str($it['label'] ?? '', $scene === 'chat' ? 60 : 34)) !== '') {
-            $items[] = ['label' => $l, 'note' => $str($it['note'] ?? '', 44), 'icon' => $icon($it['icon'] ?? '')] + (is_numeric($it['value'] ?? null) ? ['value' => (float) $it['value']] : []);
+            $items[] = ['label' => $l, 'note' => $str($it['note'] ?? '', 44), 'icon' => $icon($it['icon'] ?? '')] + (is_numeric($it['value'] ?? null) ? ['value' => (float) $it['value']] : [])
+                + ($scene === 'chat' ? ['sisi' => in_array($it['sisi'] ?? '', ['kiri', 'kanan'], true) ? $it['sisi'] : (count($items) % 2 ? 'kanan' : 'kiri')] : []);
         }
     }
     $who = [];
@@ -312,12 +377,26 @@ function anim2d_props(array $r, array $sc, array $times, array $words, float $to
         $g = array_slice($by[$k] ?? [['scene' => 'judul', 'title' => $scene['callout'] ?? '']], 0, $b - $a >= 4.6 ? 2 : 1);
         $cut = [$a, $b];
         if (count($g) === 2) {
-            $m = anim2d_cues([(string) ($g[1]['mulai'] ?? '')], $words, $a, $b)[0] ?? ($a + $b) / 2;
-            $cut = [$a, max($a + 1.8, min($b - 1.8, $m)), $b];
+            $two = array_map(fn($s) => anim2d_shot_clean($s, $scene['text'], count($cast)), $g);
+            $n0 = max(2.0, anim2d_need($two[0]));
+            $n1 = max(2.0, anim2d_need($two[1]));
+            if ($n0 + $n1 > $b - $a) {   // isinya tidak sempat dibaca kalau dibagi dua: pakai satu adegan yang isinya paling banyak
+                $g = [$g[count($two[1]['items']) > count($two[0]['items']) ? 1 : 0]];
+            } else {
+                $w = anim2d_norm((string) (preg_split('/\s+/u', trim((string) ($g[1]['mulai'] ?? '')))[0] ?? ''));
+                $m = ($a + $b) / 2;
+                foreach ($words as $x) {
+                    if ($w !== '' && $x[0] > $a + 0.6 && $x[0] < $b - 0.6 && anim2d_norm((string) $x[2]) === $w) {
+                        $m = $x[0] - 0.04;
+                        break;
+                    }
+                }
+                $cut = [$a, max($a + $n0, min($b - $n1, $m)), $b];
+            }
         }
         foreach ($g as $j => $s) {
-            $shots[] = ['s' => round($cut[$j], 3), 'e' => round($cut[$j + 1], 3), 'k' => $k] + anim2d_shot_clean($s, $scene['text'], count($cast))
-                + ['c' => anim2d_cues(is_array($s['kata'] ?? null) ? $s['kata'] : [], $words, $cut[$j], $cut[$j + 1])];
+            $sh = anim2d_fit(anim2d_shot_clean($s, $scene['text'], count($cast)), $cut[$j + 1] - $cut[$j]);
+            $shots[] = ['s' => round($cut[$j], 3), 'e' => round($cut[$j + 1], 3), 'k' => $k] + $sh + ['c' => anim2d_shot_cues($sh, $s['kata'] ?? [], $words, $cut[$j], $cut[$j + 1])];
         }
     }
     $names = array_values((array) ($sc['steps'] ?? []));
@@ -406,7 +485,7 @@ function anim2d_qc(array &$props, array $scenes, array $words, array $set, array
     }
     $n = ['type' => 'INTEGER'];
     $find = gemini_look([['text' => "Kamu pemeriksa mutu video animasi 2D. Tiap gambar = satu adegan (keadaan akhirnya) untuk satu kalimat voice over.\nTokoh (cast): $cast\n"
-        . "Cari adegan yang JANGGAL bagi penonton: aksi tokoh bertentangan dengan kalimatnya, tokoh yang salah, benda / ikon tidak berhubungan, tempat salah, teks salah atau menutupi wajah, atau dua adegan berurutan nyaris sama."
+        . "Cari adegan yang JANGGAL bagi penonton: aksi tokoh bertentangan dengan kalimatnya, tokoh yang salah, benda / ikon tidak berhubungan, tempat salah, teks salah, tidak wajar, atau menutupi wajah, pengirim chat tertukar (kanan = pemilik ponsel), atau dua adegan berurutan nyaris sama."
         . " Adegan yang sudah masuk akal jangan dilaporkan. Bukan masalah: selera gambar, warna, gaya, kalimat yang terpotong (satu kalimat boleh dibagi dua adegan), atau gambar yang hanya kurang lengkap. Laporkan maksimal $max adegan yang paling janggal, atau daftar kosong kalau semuanya baik. masalah = maks. 12 kata."], ...array_merge(...$part)],
         ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['adegan' => $n, 'masalah' => ['type' => 'STRING']], 'required' => ['adegan', 'masalah']]], $cancelFlag, 45);
     if ($find === null) {
@@ -437,8 +516,8 @@ function anim2d_qc(array &$props, array $scenes, array $words, array $set, array
         }
         $old = $props['shots'][$k];
         $text = (string) ($scenes[$old['k']]['text'] ?? '');
-        $kata = is_array($x['ganti']['kata'] ?? null) ? $x['ganti']['kata'] : [];
-        $new = ['s' => $old['s'], 'e' => $old['e'], 'k' => $old['k']] + anim2d_shot_clean($x['ganti'], $text, count($props['cast'])) + ['c' => anim2d_cues($kata, $words, $old['s'], $old['e'])];
+        $sh = anim2d_fit(anim2d_shot_clean($x['ganti'], $text, count($props['cast'])), $old['e'] - $old['s']);
+        $new = ['s' => $old['s'], 'e' => $old['e'], 'k' => $old['k']] + $sh + ['c' => anim2d_shot_cues($sh, $x['ganti']['kata'] ?? [], $words, $old['s'], $old['e'])];
         // Perbaikan tidak boleh membawa masalah baru: angka yang tidak ada di naskah / riset, atau turun jadi teks saja
         if ((anim2d_warn($new, $text, $facts) !== '' && anim2d_warn($old, $text, $facts) === '') || ($new['scene'] === 'judul' && $old['scene'] !== 'judul')) {
             continue;
@@ -550,7 +629,6 @@ function anim2d_shot_update(string $id, string $cid, int $k, ?array $shot, strin
             throw new RuntimeException('Adegan tidak ditemukan.');
         }
         $text = (string) $st['scenes'][$old['k']]['text'];
-        $c = $old['c'];
         if ($shot === null) {
             $cast = implode(', ', array_map(fn($p, $i) => "$i = {$p['nama']}", $st['props']['cast'], array_keys($st['props']['cast'])));
             $shot = gemini_quick("Kamu sutradara motion graphic 2D. Perbaiki SATU adegan sesuai permintaan.\nKalimat voice over: \"$text\"\nTokoh (cast): $cast\n" . nar_facts_text($st['research'])
@@ -559,9 +637,11 @@ function anim2d_shot_update(string $id, string $cid, int $k, ?array $shot, strin
             if (!$shot) {
                 throw new RuntimeException('AI sedang sibuk atau kuota habis. Coba lagi sebentar, atau ubah adegannya sendiri.');
             }
-            $c = anim2d_cues(is_array($shot['kata'] ?? null) ? $shot['kata'] : [], $st['words'], $old['s'], $old['e']);
         }
-        $new = ['s' => $old['s'], 'e' => $old['e'], 'k' => $old['k']] + anim2d_shot_clean($shot, $text, count($st['props']['cast'])) + ['c' => $c];
+        $sh = anim2d_shot_clean($shot, $text, count($st['props']['cast']));
+        // Isi & jumlah elemen sama: waktu munculnya dipertahankan. Selain itu dihitung ulang dari kalimatnya
+        $keep = !isset($shot['kata']) && $sh['scene'] === $old['scene'] && count($sh['items']) === count($old['items']);
+        $new = ['s' => $old['s'], 'e' => $old['e'], 'k' => $old['k']] + $sh + ['c' => $keep ? $old['c'] : anim2d_shot_cues($sh, $shot['kata'] ?? [], $st['words'], $old['s'], $old['e'])];
         $st['props']['shots'][$k] = $new;
         anim2d_stills($st['props'], $cid, $id, $k);
         clearstatcache();

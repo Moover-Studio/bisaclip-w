@@ -43,7 +43,8 @@ export const T: React.FC<{ x: number; y: number; s: string; size: number; max?: 
     const z = Math.min(size, (size * max) / Math.max(1, textW(fit ?? s, size, w)));
     return <text x={x} y={LK.n === "kertas" ? y + z * 0.05 : y} fontFamily={ff} fontWeight={fw} fontSize={z} fill={fill} textAnchor={anchor} dominantBaseline="central" opacity={o}>{s}</text>;
   };
-export const G: React.FC<{ x?: number; y?: number; s?: number; r?: number; o?: number; children: React.ReactNode }> = ({ x = 0, y = 0, s = 1, r = 0, o = 1, children }) =>
+/** z = jarak ke kamera (dibaca depth() di scenes.tsx), kosong = sejajar tokoh */
+export const G: React.FC<{ x?: number; y?: number; s?: number; r?: number; o?: number; z?: number; children: React.ReactNode }> = ({ x = 0, y = 0, s = 1, r = 0, o = 1, children }) =>
   <g transform={`translate(${x} ${y}) rotate(${r}) scale(${Math.max(0, s)})`} opacity={o}>{children}</g>;
 /** Label dengan latar, lebar mengikuti teks */
 export const Tag: React.FC<{ x: number; y: number; s: string; size?: number; bg?: string; fill?: string; k?: number; r?: number }> = ({ x, y, s, size = 46, bg = C.ink, fill = C.white, k = 1, r = 0 }) => {
