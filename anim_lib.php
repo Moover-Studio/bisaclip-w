@@ -3,6 +3,8 @@
 // Alur: naskah & suara dari pipeline narasi (narasi_lib.php) → AI menyusun storyboard dari katalog adegan → props JSON →
 // Remotion merender → digabung dengan voice over → didaftarkan sebagai room (subtitle, musik, jadwal lewat editor biasa).
 
+require_once __DIR__ . '/anim2d_lib.php';   // gaya 2D (default); file ini: mesin render + gaya diorama 3D
+
 const ANIM_DIR = APP_DIR . '/anim';
 const ANIM_SCENES = ['world', 'object', 'number', 'timeline', 'bars', 'list', 'map', 'compare', 'title'];
 const ANIM_FOCUS = ['wide', 'surface', 'under', 'close', 'top'];
@@ -267,16 +269,80 @@ function anim_props(array $r, array $sc, array $times, float $total, array $set)
     ];
 }
 
-/** Render props → MP4 tanpa suara lewat Remotion. $onPct(0–100). */
 /**
- * Titik masuk Remotion: anim/bundle (sudah di-bundle saat build aplikasi desktop, folder aplikasi hanya-baca, tanpa cache webpack)
- * atau kode sumber src/index.ts (versi XAMPP / pengembangan).
+ * Titik masuk Remotion (folder bundle). Aplikasi desktop: anim/bundle bawaan (kode sumber tidak ikut, folder hanya-baca).
+ * XAMPP / pengembangan: storage/anim_bundle, dibuat ulang otomatis setiap kode di anim/src berubah.
  */
 function anim_entry(): string
 {
-    return is_file(ANIM_DIR . '/bundle/index.html') ? sh_arg(ANIM_DIR . '/bundle') : 'src/index.ts';
+    if (!is_file(ANIM_DIR . '/src/index.ts')) {
+        return ANIM_DIR . '/bundle';
+    }
+    $all = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(ANIM_DIR . '/src', FilesystemIterator::SKIP_DOTS)) as $f) {
+        $all[] = $f->getPathname() . ':' . $f->getSize() . ':' . $f->getMTime();
+    }
+    sort($all);
+    $sig = md5(implode("\n", $all) . @filemtime(ANIM_DIR . '/package-lock.json'));
+    $dir = STORAGE_DIR . "/anim_bundle/$sig";
+    if (is_file("$dir/index.html")) {
+        return $dir;
+    }
+    @mkdir(STORAGE_DIR . '/anim_bundle', 0777, true);
+    @chmod(STORAGE_DIR . '/anim_bundle', 0777);
+    $lock = fopen(STORAGE_DIR . '/anim_bundle/lock', 'c');
+    @chmod(STORAGE_DIR . '/anim_bundle/lock', 0666);
+    flock($lock, LOCK_EX);
+    try {
+        clearstatcache();
+        if (!is_file("$dir/index.html")) {
+            $new = "$dir.new";
+            rrmdir($new);
+            sh_exec(anim_node_cmd() . ' bundle src/index.ts --out-dir ' . sh_arg($new) . ' --log=error 2>&1', $tail, $code);
+            if ($code !== 0 || !is_file("$new/index.html")) {
+                throw new RuntimeException('Mesin animasi gagal disiapkan: ' . mb_substr(implode(' ', array_slice((array) $tail, -4)), 0, 300));
+            }
+            foreach (glob(STORAGE_DIR . '/anim_bundle/*', GLOB_ONLYDIR) ?: [] as $old) {
+                if ($old !== $new && filemtime($old) < time() - 7200) {   // versi lama bisa masih dipakai render yang berjalan
+                    rrmdir($old);
+                }
+            }
+            rename($new, $dir);
+        }
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+    return $dir;
 }
 
+/** Jumlah tab Chrome saat render: separuh inti CPU */
+function anim_conc(): int
+{
+    $cpu = (int) (IS_WIN ? getenv('NUMBER_OF_PROCESSORS') : trim((string) sh_out(IS_MAC ? '/usr/sbin/sysctl -n hw.ncpu' : 'nproc')));
+    return max(1, min(8, intdiv($cpu ?: 4, 2)));
+}
+
+/** Awalan perintah Remotion CLI (dijalankan dari folder anim) */
+function anim_node_cmd(): string
+{
+    // Mac Apple Silicon: PHP XAMPP berjalan sebagai Intel (Rosetta), jadi Node dipaksa ARM supaya cocok dengan esbuild / Chrome terpasang
+    $arch = IS_MAC && trim((string) sh_out('/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null')) === '1' ? '/usr/bin/arch -arm64 ' : '';
+    // Folder sementara milik aplikasi: proses Apache bisa mewarisi TMPDIR user lain (tidak bisa ditulis) → Chrome gagal dibuka
+    $tmp = TMP_DIR . '/remotion';
+    @mkdir($tmp, 0777, true);
+    @chmod($tmp, 0777);
+    $env = 'TMPDIR=' . sh_arg($tmp . '/') . ' TMP=' . sh_arg($tmp) . ' TEMP=' . sh_arg($tmp) . ' ';   // Mac/Linux: TMPDIR · Windows (Node): TMP / TEMP
+    return 'cd ' . sh_arg(ANIM_DIR) . ' && ' . $env . $arch . sh_arg(anim_node()) . ' ' . sh_arg(ANIM_DIR . '/node_modules/@remotion/cli/remotion-cli.js');
+}
+
+function anim_cli(string $verb): string
+{
+    $entry = anim_entry();
+    return anim_node_cmd() . " $verb " . sh_arg($entry);
+}
+
+/** Render props → MP4 tanpa suara lewat Remotion. $onPct(0–100). */
 function anim_render(array $props, string $out, string $tmpDir, string $cancelFlag, callable $onPct): void
 {
     $ready = anim_ready();
@@ -285,17 +351,9 @@ function anim_render(array $props, string $out, string $tmpDir, string $cancelFl
     }
     $pj = "$tmpDir/anim_props.json";
     file_put_contents($pj, json_encode($props, JSON_UNESCAPED_UNICODE));
-    $cpu = (int) (IS_WIN ? getenv('NUMBER_OF_PROCESSORS') : trim((string) sh_out(IS_MAC ? '/usr/sbin/sysctl -n hw.ncpu' : 'nproc')));
-    $conc = max(1, min(8, intdiv($cpu ?: 4, 2)));   // separuh inti CPU: Chrome + WebGL per tab cukup berat
-    // Mac Apple Silicon: PHP XAMPP berjalan sebagai Intel (Rosetta), jadi Node dipaksa ARM supaya cocok dengan esbuild / Chrome terpasang
-    $arch = IS_MAC && trim((string) sh_out('/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null')) === '1' ? '/usr/bin/arch -arm64 ' : '';
-    // Folder sementara milik aplikasi: proses Apache bisa mewarisi TMPDIR user lain (tidak bisa ditulis) → Chrome gagal dibuka
-    $tmp = TMP_DIR . '/remotion';
-    @mkdir($tmp, 0777, true);
-    @chmod($tmp, 0777);
-    $env = 'TMPDIR=' . sh_arg($tmp . '/') . ' TMP=' . sh_arg($tmp) . ' TEMP=' . sh_arg($tmp) . ' ';   // Mac/Linux: TMPDIR · Windows (Node): TMP / TEMP
-    $cmd = 'cd ' . sh_arg(ANIM_DIR) . ' && ' . $env . $arch . sh_arg(anim_node()) . ' ' . sh_arg(ANIM_DIR . '/node_modules/@remotion/cli/remotion-cli.js')
-        . ' render ' . anim_entry() . ' Anim ' . sh_arg($out) . ' --props=' . sh_arg($pj) . " --concurrency=$conc --gl=angle --codec=h264 --crf=20 --muted --log=info";
+    $flat = ($props['style'] ?? '') === '2d';
+    $cmd = anim_cli('render') . ($flat ? ' Flat ' : ' Anim ') . sh_arg($out) . ' --props=' . sh_arg($pj) . ' --concurrency=' . anim_conc()
+        . ($flat ? '' : ' --gl=angle') . ' --codec=h264 --crf=' . ($flat ? 18 : 20) . ' --muted --log=info';
     // run() di Mac/Linux menjalankan "exec <cmd>": "exec cd …" gagal tanpa pesan, jadi perintah dibungkus shell sendiri
     if (!IS_WIN) {
         $cmd = '/bin/sh -c ' . sh_arg($cmd);
@@ -317,7 +375,7 @@ function anim_render(array $props, string $out, string $tmpDir, string $cancelFl
 
 /**
  * Build Clip animasi (dipanggil run_narasi_build setelah naskah & voice over jadi): storyboard → render → gabung suara → room.
- * $st = compact('set', 'sc', 'scenes', 'research', 'voice', 'script', 'total', 'times', 'vo').
+ * $st = compact('set', 'sc', 'scenes', 'research', 'voice', 'script', 'total', 'times', 'words', 'vo'); fase render: + 'props' (hasil cek storyboard).
  */
 function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, array $st): void
 {
@@ -325,7 +383,22 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
     $cid = $job['campaign_id'];
     $c = read_campaign($cid);
     $stage = fn(string $s, int $p) => update_job($id, ['status' => 'converting', 'stage' => $s, 'progress' => $p]);
-    $props = anim_storyboard($c, $sc, $times, $total, $set, $stage, $cancelFlag, $research);
+    if (($job['phase'] ?? '') === 'render') {
+        $props = $st['props'];   // storyboard yang sudah dicek user
+    } elseif ($set['anim_style'] === '2d') {
+        $props = anim2d_storyboard($c, $sc, $times, $words, $total, $set, $stage, $cancelFlag, $research);
+        if ($set['review']) {
+            $stage('Membuat pratinjau adegan…', 23);
+            anim2d_stills($props, $cid, $id);
+            if (file_exists($cancelFlag)) {
+                throw new Cancelled();
+            }
+            anim2d_review_save($id, $cid, $st + ['props' => $props]);
+            return;
+        }
+    } else {
+        $props = anim_storyboard($c, $sc, $times, $total, $set, $stage, $cancelFlag, $research);
+    }
     file_put_contents("$tmpDir/storyboard.json", json_encode($props, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     file_put_contents("$tmpDir/storyboard_raw.json", json_encode($GLOBALS['ANIM_RAW_STORYBOARD'] ?? null, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     if (file_exists($cancelFlag)) {
@@ -354,7 +427,9 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
 
     // Item editor: SFX "pop" saat objek / angka muncul (bisa dihapus), musik latar
     $sfx = [];
-    if ($set['sfx']) {
+    if ($set['sfx'] && ($props['style'] ?? '') === '2d') {
+        $sfx = anim2d_sfx($props);
+    } elseif ($set['sfx']) {
         foreach ($props['shots'] as $k => $sh) {
             if ($k > 0 && $sh['scene'] !== 'world') {
                 $sfx[] = ['file' => 'pop.wav', 'at' => round($sh['s'], 3), 'vol' => 35];

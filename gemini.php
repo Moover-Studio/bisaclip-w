@@ -91,7 +91,15 @@ function gemini_http(string $method, string $url, array $headers, ?string $body,
         curl_setopt($ch, CURLOPT_NOPROGRESS, false);
         curl_setopt($ch, CURLOPT_XFERINFOFUNCTION, fn() => file_exists($cancelFlag) ? 1 : 0);
     }
-    $res = curl_exec($ch);
+    // Koneksi putus sesaat (DNS, sambungan, SSL): dicoba lagi 2x supaya proses panjang tidak gagal semuanya
+    for ($try = 0; ; $try++) {
+        $respHeaders = [];
+        $res = curl_exec($ch);
+        if ($res !== false || $try >= 2 || !in_array(curl_errno($ch), [6, 7, 35, 52, 55, 56], true) || ($cancelFlag !== '' && file_exists($cancelFlag))) {
+            break;
+        }
+        sleep(3 + $try * 5);
+    }
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
     curl_close($ch);

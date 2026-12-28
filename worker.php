@@ -380,7 +380,8 @@ if (in_array($job['kind'] ?? '', ['campaign_file', 'campaign_build', 'campaign_p
         if ($job['kind'] === 'narasi_build' && ($job['phase'] ?? '') === 'render' && nar_review_get($id)) {
             // Gagal saat merakit: hasil cek footage masih ada → kembali ke layar Cek footage supaya bisa dicoba lagi
             // (tanpa mengulang riset, naskah, suara & pencarian footage dari awal)
-            update_job($id, ['status' => 'review', 'phase' => '', 'stage' => 'Menunggu kamu mengecek footage', 'progress' => 90, 'render_error' => $e->getMessage()]);
+            $anim = isset(nar_review_get($id)[0]['shot']);   // Clip animasi: kembali ke cek storyboard
+            update_job($id, ['status' => 'review', 'phase' => '', 'stage' => 'Menunggu kamu mengecek ' . ($anim ? 'storyboard' : 'footage'), 'progress' => $anim ? 25 : 90, 'render_error' => $e->getMessage()]);
         } else {
             update_job($id, ['status' => 'error', 'stage' => 'Gagal', 'error' => $e->getMessage()]);
         }

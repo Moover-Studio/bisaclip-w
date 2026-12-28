@@ -22,7 +22,7 @@ const NAR_MIN_SCORE = 5;                // skor kecocokan minimal (1–10) supay
 function nar_defaults(): array
 {
     return ['dur' => 150, 'ratio' => '1:1', 'lang' => 'id', 'voice' => 'auto', 'fit' => 'crop', 'music' => '', 'music_vol' => 15, 'sfx' => true, 'note' => '',
-        'review' => true, 'style' => NAR_STYLE_DEFAULT, 'safe' => false, 'outro' => true, 'visual' => 'footage', 'anim_accent' => '#FFC531', 'anim_brand' => ''];
+        'review' => true, 'style' => NAR_STYLE_DEFAULT, 'safe' => false, 'outro' => true, 'visual' => 'footage', 'anim_style' => '2d', 'anim_accent' => '#FFC531', 'anim_brand' => ''];
 }
 
 function nar_settings_clean($in, array $cur = []): array
@@ -49,6 +49,7 @@ function nar_settings_clean($in, array $cur = []): array
         'outro' => !empty($v('outro')),   // outro credit ala akhir film: sumber riset & footage
         // Clip animasi: visual = animasi (Remotion, anim_lib.php) dengan warna aksen & teks merek sendiri, bukan footage
         'visual' => $v('visual') === 'anim' ? 'anim' : 'footage',
+        'anim_style' => $v('anim_style') === '3d' ? '3d' : '2d',   // 2d = motion graphic (anim2d_lib.php), 3d = diorama
         'anim_accent' => in_array(strtoupper((string) $v('anim_accent')), ['#FFC531', '#FF7A45', '#3DDC97', '#4DA3FF', '#FF5C8A'], true) ? strtoupper((string) $v('anim_accent')) : '#FFC531',
         'anim_brand' => mb_substr(trim((string) $v('anim_brand')), 0, 14),
     ];
@@ -1870,14 +1871,20 @@ function nar_review_payload(array $st, string $cid, string $id, string $tmpDir):
     return $out;
 }
 
-/** Simpan hasil tahap 1 (voice over, potongan, data) lalu tunggu dicek user. */
-function nar_review_save(string $id, string $cid, string $tmpDir, array $st): void
+/** Hapus data tahap 1 yang tidak pernah dilanjutkan seminggu */
+function nar_work_clean(): void
 {
     foreach (glob(STORAGE_DIR . '/narasi_work/*', GLOB_ONLYDIR) ?: [] as $old) {
         if (filemtime($old) < time() - 7 * 86400) {
-            rrmdir($old);   // tidak pernah dilanjutkan seminggu
+            rrmdir($old);
         }
     }
+}
+
+/** Simpan hasil tahap 1 (voice over, potongan, data) lalu tunggu dicek user. */
+function nar_review_save(string $id, string $cid, string $tmpDir, array $st): void
+{
+    nar_work_clean();
     $dir = nar_work_dir($id);
     rrmdir($dir);
     @mkdir($dir, 0777, true);
@@ -2069,6 +2076,11 @@ function run_narasi_build(string $id, array $job, string $tmpDir, string $cancel
     };
 
     // Tahap 2 (setelah user mengecek footage): lanjut merakit dari hasil tahap 1 yang disimpan
+    if (($job['phase'] ?? '') === 'render' && $set['visual'] === 'anim') {
+        require_once __DIR__ . '/anim_lib.php';
+        anim_build($id, $job, $tmpDir, $cancelFlag, anim2d_state($id));
+        return;
+    }
     if (($job['phase'] ?? '') === 'render') {
         nar_build_render($id, $job, $tmpDir, $cancelFlag, nar_review_restore($id, $tmpDir));
         return;
@@ -2111,7 +2123,7 @@ function run_narasi_build(string $id, array $job, string $tmpDir, string $cancel
     if ($set['visual'] === 'anim') {
         // Clip animasi: visual dirender dari storyboard (tanpa cari footage / cek footage)
         require_once __DIR__ . '/anim_lib.php';
-        anim_build($id, $job, $tmpDir, $cancelFlag, compact('set', 'sc', 'scenes', 'research', 'voice', 'script', 'total', 'times', 'vo'));
+        anim_build($id, $job, $tmpDir, $cancelFlag, compact('set', 'sc', 'scenes', 'research', 'voice', 'script', 'total', 'times', 'words', 'vo'));
         return;
     }
     $need = array_map(fn($t) => round($t[1] - $t[0], 3), $times);

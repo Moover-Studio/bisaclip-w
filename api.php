@@ -4916,13 +4916,13 @@ switch ($action) {
             }
             $set = nar_settings_clean($in['settings'] ?? []);
             if ($set['visual'] === 'anim') {
-                // Clip animasi: 9:16, tanpa cek footage / outro sumber; mesin render (Node + Remotion) harus terpasang
+                // Clip animasi: 9:16, tanpa outro sumber, cek storyboard hanya di gaya 2D; mesin render (Node + Remotion) harus terpasang
                 require_once __DIR__ . '/anim_lib.php';
                 $ready = anim_ready();
                 if (!$ready['ok']) {
                     respond(['error' => $ready['error']], 400);
                 }
-                $set = ['ratio' => 'full', 'review' => false, 'outro' => false] + $set;
+                $set = ['ratio' => 'full', 'review' => $set['review'] && $set['anim_style'] === '2d', 'outro' => false] + $set;
             }
             $brand = nar_brand_clean($in['brand'] ?? null);
             // Input user disimpan apa adanya supaya bisa dicek ulang di halaman hasil: teks topik yang diketik, hook yang dipilih
@@ -5077,6 +5077,7 @@ switch ($action) {
         if (!$j || ($j['kind'] ?? '') !== 'narasi_build' || ($j['status'] ?? '') !== 'review') {
             respond(['error' => 'Video ini tidak sedang menunggu dicek.'], 400);
         }
+        $sb = isset(nar_review_get($jid)[0]['shot']);   // storyboard Clip animasi
         $dec = [];
         foreach ((array) ($in['decisions'] ?? []) as $k => $d) {
             if (is_array($d) && in_array($d['act'] ?? '', ['keep', 'auto', 'alt', 'url', 'asset'], true)) {
@@ -5084,9 +5085,27 @@ switch ($action) {
                     'url' => mb_substr((string) ($d['url'] ?? ''), 0, 300), 't' => (float) ($d['t'] ?? 0), 'aid' => mb_substr((string) ($d['aid'] ?? ''), 0, 20)];
             }
         }
-        update_job($jid, ['status' => 'queued', 'phase' => 'render', 'decisions' => $dec, 'stage' => 'Menunggu…', 'progress' => 90, 'render_error' => '', 'error' => '']);
+        update_job($jid, ['status' => 'queued', 'phase' => 'render', 'decisions' => $dec, 'stage' => 'Menunggu…', 'progress' => $sb ? 25 : 90, 'render_error' => '', 'error' => '']);
         spawn_worker($jid);
         respond(['ok' => true]);
+
+    case 'anim_shot':
+        // Cek storyboard Clip animasi: simpan perubahan satu adegan (shot) atau minta AI merevisinya (note), lalu perbarui pratinjaunya
+        require_once __DIR__ . '/narasi_lib.php';
+        require_once __DIR__ . '/anim_lib.php';
+        require_once __DIR__ . '/gemini.php';
+        $in = input();
+        $jid = (string) ($in['job'] ?? '');
+        $j = valid_job_id($jid) ? read_job($jid) : null;
+        if (!$j || ($j['kind'] ?? '') !== 'narasi_build' || ($j['status'] ?? '') !== 'review' || !isset(nar_review_get($jid)[0]['shot'])) {
+            respond(['error' => 'Storyboard ini tidak sedang menunggu dicek.'], 400);
+        }
+        set_time_limit(240);
+        try {
+            respond(['row' => anim2d_shot_update($jid, $j['campaign_id'], (int) ($in['k'] ?? -1), is_array($in['shot'] ?? null) ? $in['shot'] : null, mb_substr(trim((string) ($in['note'] ?? '')), 0, 300))]);
+        } catch (Throwable $e) {
+            respond(['error' => $e->getMessage()], 502);
+        }
 
     case 'narasi_delete':
         require_once __DIR__ . '/narasi_lib.php';

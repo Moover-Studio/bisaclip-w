@@ -1,0 +1,541 @@
+{
+ "fps": 30,
+ "width": 1080,
+ "height": 1920,
+ "duration": 76.8,
+ "lang": "id",
+ "accent": "#FFC531",
+ "brand": "",
+ "note": "",
+ "cast": [
+  {
+   "rambut": "messy",
+   "baju": "kuning"
+  },
+  {
+   "rambut": "bun",
+   "baju": "ungu",
+   "kulit": "gelap"
+  },
+  {
+   "rambut": "hijab",
+   "baju": "tosca"
+  }
+ ],
+ "shots": [
+  {
+   "s": 0,
+   "e": 3.2,
+   "scene": "tokoh",
+   "title": "Pemain drum",
+   "caption": "Latihan tiap malam",
+   "icon": "drum",
+   "items": [],
+   "who": [
+    {
+     "i": 0,
+     "mood": "senang",
+     "ucap": ""
+    }
+   ],
+   "pick": -1,
+   "latar": "rumah",
+   "c": []
+  },
+  {
+   "s": 3.2,
+   "e": 6.4,
+   "scene": "dialog",
+   "title": "Adu mulut",
+   "caption": "",
+   "icon": "",
+   "items": [],
+   "who": [
+    {
+     "i": 0,
+     "mood": "kaget",
+     "ucap": "Cuma latihan kok!"
+    },
+    {
+     "i": 1,
+     "mood": "marah",
+     "ucap": "Berisik, ini sudah jam 11 malam!"
+    }
+   ],
+   "pick": -1,
+   "latar": "malam",
+   "c": []
+  },
+  {
+   "s": 6.4,
+   "e": 9.600000000000001,
+   "scene": "massa",
+   "title": "Warga marah",
+   "caption": "",
+   "icon": "kepalan",
+   "items": [],
+   "who": [
+    {
+     "i": 1,
+     "mood": "marah",
+     "ucap": ""
+    }
+   ],
+   "pick": -1,
+   "latar": "jalan",
+   "c": []
+  },
+  {
+   "s": 9.6,
+   "e": 12.8,
+   "scene": "lokasi",
+   "title": "Cengkareng, Jakarta Barat",
+   "caption": "Februari 2026",
+   "icon": "",
+   "items": [],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 12.8,
+   "e": 16.0,
+   "scene": "jam",
+   "title": "23.00",
+   "caption": "Jam istirahat warga",
+   "icon": "tidur",
+   "items": [],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 16.0,
+   "e": 19.2,
+   "scene": "waktu",
+   "title": "Kronologi kasus",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "Februari 2026",
+     "note": "Teguran warga",
+     "icon": "chat"
+    },
+    {
+     "label": "Maret 2026",
+     "note": "Saling lapor polisi",
+     "icon": "dokumen"
+    },
+    {
+     "label": "April 2026",
+     "note": "Naik penyidikan",
+     "icon": "palu"
+    }
+   ],
+   "who": [],
+   "pick": 2,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 19.2,
+   "e": 22.4,
+   "scene": "berkas",
+   "title": "Berkas perkara",
+   "caption": "Pasal 170",
+   "icon": "",
+   "items": [
+    {
+     "label": "Drum",
+     "note": "",
+     "icon": "drum"
+    },
+    {
+     "label": "Pengeroyokan",
+     "note": "",
+     "icon": "kepalan"
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 22.4,
+   "e": 25.599999999999998,
+   "scene": "pasal",
+   "title": "Pasal 265",
+   "caption": "Ingar-bingar malam hari",
+   "icon": "speaker",
+   "items": [
+    {
+     "label": "KUHP baru",
+     "note": "",
+     "icon": ""
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 25.6,
+   "e": 28.8,
+   "scene": "denda",
+   "title": "Denda maksimal",
+   "caption": "",
+   "icon": "",
+   "items": [],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": [],
+   "value": 10000000,
+   "prefix": "Rp"
+  },
+  {
+   "s": 28.8,
+   "e": 32.0,
+   "scene": "penjara",
+   "title": "Ancaman penjara",
+   "caption": "",
+   "icon": "",
+   "items": [],
+   "who": [
+    {
+     "i": 0,
+     "mood": "sedih",
+     "ucap": ""
+    }
+   ],
+   "pick": -1,
+   "latar": "",
+   "c": [],
+   "value": 5,
+   "suffix": "tahun"
+  },
+  {
+   "s": 32.0,
+   "e": 35.2,
+   "scene": "boleh",
+   "title": "Main drum tengah malam",
+   "caption": "Ganggu istirahat warga",
+   "icon": "drum",
+   "items": [],
+   "who": [],
+   "pick": 0,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 35.2,
+   "e": 38.400000000000006,
+   "scene": "timbang",
+   "title": "Hobi atau hak warga?",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "Hobi",
+     "note": "",
+     "icon": "drum"
+    },
+    {
+     "label": "Istirahat",
+     "note": "",
+     "icon": "tidur"
+    }
+   ],
+   "who": [],
+   "pick": 1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 38.4,
+   "e": 41.6,
+   "scene": "daftar",
+   "title": "3 jerat hukum",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "Bising malam",
+     "note": "Pasal 265",
+     "icon": "speaker"
+    },
+    {
+     "label": "Tutup jalan",
+     "note": "Tanpa izin",
+     "icon": "palang"
+    },
+    {
+     "label": "Ganti rugi",
+     "note": "Lewat perdata",
+     "icon": "timbangan"
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 41.6,
+   "e": 44.800000000000004,
+   "scene": "angka",
+   "title": "Biaya stadion",
+   "caption": "Dari uang negara",
+   "icon": "gedung",
+   "items": [],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": [],
+   "value": 1500000000,
+   "prefix": "Rp"
+  },
+  {
+   "s": 44.8,
+   "e": 48.0,
+   "scene": "grafik",
+   "title": "Jumlah laporan",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "2023",
+     "note": "",
+     "icon": "",
+     "value": 120
+    },
+    {
+     "label": "2024",
+     "note": "",
+     "icon": "",
+     "value": 210
+    },
+    {
+     "label": "2025",
+     "note": "",
+     "icon": "",
+     "value": 480
+    }
+   ],
+   "who": [],
+   "pick": 2,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 48.0,
+   "e": 51.2,
+   "scene": "banding",
+   "title": "",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "Pidana",
+     "note": "Penjara atau denda",
+     "icon": "borgol"
+    },
+    {
+     "label": "Perdata",
+     "note": "Bayar ganti rugi",
+     "icon": "uang"
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 51.2,
+   "e": 54.400000000000006,
+   "scene": "proses",
+   "title": "Naik tahap",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "Laporan",
+     "note": "Warga ke polisi",
+     "icon": "dokumen"
+    },
+    {
+     "label": "Penyelidikan",
+     "note": "Cari bukti",
+     "icon": "target"
+    },
+    {
+     "label": "Penyidikan",
+     "note": "Tetapkan tersangka",
+     "icon": "borgol"
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 54.4,
+   "e": 57.6,
+   "scene": "objek",
+   "title": "Yang disita polisi",
+   "caption": "",
+   "icon": "perisai",
+   "items": [
+    {
+     "label": "Rekaman",
+     "note": "",
+     "icon": "kamera"
+    },
+    {
+     "label": "Drum",
+     "note": "",
+     "icon": "drum"
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 57.6,
+   "e": 60.800000000000004,
+   "scene": "judul",
+   "title": "Tetangga bisa dipenjara?",
+   "caption": "Ini aturannya",
+   "icon": "rumah",
+   "items": [],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 60.8,
+   "e": 64.0,
+   "scene": "tanya",
+   "title": "Kalau tetanggamu begini, kamu lapor atau diam?",
+   "caption": "",
+   "icon": "",
+   "items": [],
+   "who": [
+    {
+     "i": 2,
+     "mood": "biasa",
+     "ucap": ""
+    }
+   ],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 64.0,
+   "e": 67.2,
+   "scene": "chat",
+   "title": "Grup RT 05",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "Tolong drumnya dikecilkan",
+     "note": "",
+     "icon": ""
+    },
+    {
+     "label": "Sebentar lagi selesai",
+     "note": "",
+     "icon": ""
+    },
+    {
+     "label": "Sudah jam 11 malam!",
+     "note": "",
+     "icon": ""
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 67.2,
+   "e": 70.4,
+   "scene": "berita",
+   "title": "Latihan drum berujung pengeroyokan",
+   "caption": "Viral di media sosial",
+   "icon": "drum",
+   "items": [],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  },
+  {
+   "s": 70.4,
+   "e": 73.60000000000001,
+   "scene": "uang",
+   "title": "Ganti rugi",
+   "caption": "",
+   "icon": "uang",
+   "items": [],
+   "who": [
+    {
+     "i": 0,
+     "mood": "sedih",
+     "ucap": ""
+    },
+    {
+     "i": 1,
+     "mood": "senang",
+     "ucap": ""
+    }
+   ],
+   "pick": -1,
+   "latar": "kantor",
+   "c": [],
+   "value": 2500000,
+   "prefix": "Rp"
+  },
+  {
+   "s": 73.6,
+   "e": 76.8,
+   "scene": "akibat",
+   "title": "",
+   "caption": "",
+   "icon": "",
+   "items": [
+    {
+     "label": "Bising tiap malam",
+     "note": "",
+     "icon": "speaker"
+    },
+    {
+     "label": "Dilaporkan ke polisi",
+     "note": "",
+     "icon": "perisai"
+    }
+   ],
+   "who": [],
+   "pick": -1,
+   "latar": "",
+   "c": []
+  }
+ ],
+ "steps": {
+  "names": [],
+  "ranges": []
+ }
+}

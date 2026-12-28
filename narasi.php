@@ -8,6 +8,10 @@ require_once __DIR__ . '/narasi_styles.php';
 require_local();
 $styles = nar_styles_public();
 $anim = !empty($_GET['anim']);   // Clip animasi: alur sama dengan narasi, visual dirender sebagai animasi (anim_lib.php)
+if ($anim) {
+    require_once __DIR__ . '/anim2d_lib.php';
+    $anim2d = ['scenes' => array_map(fn($x) => ['n' => $x[0], 'f' => $x[2]], ANIM2D_SCENES), 'items' => ANIM2D_ITEMS, 'icons' => ANIM2D_ICONS, 'moods' => ANIM2D_MOODS, 'latar' => ANIM2D_LATAR];
+}
 $h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
 ensure_dirs();
 ?>
@@ -353,6 +357,25 @@ ensure_dirs();
   .rv-go { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
   .rv-go .tx { flex: 1; min-width: 200px; font-size: 12.5px; color: var(--text-2); }
   .rv-go .btn { height: 40px; }
+  .sb-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 14px; }
+  .sb { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 14px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); align-items: start; }
+  .sb.warn { border-color: rgba(255, 179, 64, .45); }
+  .sb.open { grid-column: 1 / -1; grid-template-columns: 200px minmax(0, 1fr); border-color: rgba(61, 139, 255, .55); }
+  .sb-th { position: relative; aspect-ratio: 9 / 16; border-radius: 10px; background: #111 center / cover no-repeat; display: grid; place-items: center; }
+  .sb-th em { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 6px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
+  .sb-b { display: grid; gap: 8px; min-width: 0; }
+  .sb-b > small { font-size: 11.5px; color: var(--muted); }
+  .sb-b q { font-size: 13px; line-height: 1.45; quotes: "“" "”"; }
+  .sb-w { margin: 0; font-size: 12px; line-height: 1.4; color: #ffc266; }
+  .sb-a { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sb-ai { display: grid; gap: 6px; justify-items: start; margin: 0; }
+  .sb .input { width: 100%; height: 34px; font-size: 12.5px; }
+  .sb-ed, .sb-l { display: grid; gap: 10px; }
+  .sb-l b { font-size: 12px; } .sb-l .btn { justify-self: start; }
+  .sb-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .sb-g label { display: grid; gap: 4px; font-size: 11.5px; color: var(--muted); }
+  .sb-i { display: flex; gap: 6px; } .sb-i .icon-btn { flex: none; width: 34px; height: 34px; }
+  @media (max-width: 640px) { .sb-list { grid-template-columns: 1fr; } .sb.open { grid-template-columns: 1fr; } .sb.open .sb-th { width: 150px; } .sb-i { flex-wrap: wrap; } }
   @media (max-width: 640px) { .rv { grid-template-columns: 1fr; } .rv .th { width: 100%; } }
 
   /* Riwayat */
@@ -412,7 +435,7 @@ ensure_dirs();
       <?php if ($anim): ?>
       <div class="eyebrow">Clip animasi</div>
       <h1>Video animasi penjelasan</h1>
-      <p>Topik diriset di Google, naskah ditulis dari fakta, lalu tiap kalimat digambarkan dengan animasi 3D &amp; infografis.</p>
+      <p>Topik diriset di Google, naskah ditulis dari fakta, lalu tiap kalimat digambarkan dengan animasi. Kamu cek storyboard-nya sebelum dirender.</p>
       <?php else: ?>
       <div class="eyebrow">Clip narasi</div>
       <h1>Video narasi berbasis fakta</h1>
@@ -478,10 +501,13 @@ ensure_dirs();
       <div>
         <?php if ($anim): ?>
         <div class="grp"><h3><?= icon('sparkles') ?> Tampilan animasi</h3>
+          <div class="opt"><label>Gaya</label><div class="shapes" id="o-astyle">
+            <button type="button" data-v="2d">2D motion graphic</button><button type="button" data-v="3d">3D diorama</button></div></div>
           <div class="opt"><label>Warna aksen</label><div class="sw" id="o-accent"><?php foreach (['#FFC531', '#FF7A45', '#3DDC97', '#4DA3FF', '#FF5C8A'] as $col): ?>
             <button type="button" data-v="<?= $col ?>" style="--c:<?= $col ?>" aria-label="Warna <?= $col ?>"></button><?php endforeach ?></div></div>
           <div class="opt"><label for="o-brand">Teks merek</label><input class="input" id="o-brand" maxlength="14" placeholder="Mis. nama akun (opsional)" style="height:38px;font-size:13px"></div>
-          <p class="anim-note">Dunia diorama 3D, objek, peta, garis waktu, angka & grafik dipilih AI per kalimat. Penanda langkah otomatis di pojok kiri atas. Video selalu 9:16.</p>
+          <label class="switch-row" id="o-sb-row"><input type="checkbox" id="o-sb"> Cek storyboard sebelum dirender</label>
+          <p class="anim-note" id="o-astyle-note"></p>
         </div>
         <?php endif ?>
         <div class="grp"<?= $anim ? ' hidden' : '' ?>><h3><?= icon('sparkles') ?> Style video</h3>
@@ -545,8 +571,9 @@ const hex16 = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.to
 S.draft = hex16();   // bahan yang diunggah sebelum video dibuat (dipindah ke video saat "Buat video")
 const ANIM = <?= $anim ? 'true' : 'false' ?>;   // halaman Clip animasi
 const SET_KEY = ANIM ? 'nar-set-anim' : 'nar-set2';
+const A2 = <?= json_encode($anim ? $anim2d : null, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;   // koleksi adegan 2D untuk cek storyboard
 try { Object.assign(S.set, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch {}
-if (ANIM) Object.assign(S.set, { visual: 'anim', ratio: 'full', review: false, outro: false, anim_accent: S.set.anim_accent || '#FFC531', anim_brand: S.set.anim_brand || '' });
+if (ANIM) Object.assign(S.set, { visual: 'anim', ratio: 'full', anim_style: S.set.anim_style || '2d', anim_review: S.set.anim_review !== false, outro: false, anim_accent: S.set.anim_accent || '#FFC531', anim_brand: S.set.anim_brand || '' });
 else S.set.visual = 'footage';
 const saveSet = () => { try { localStorage.setItem(SET_KEY, JSON.stringify({ ...S.set, note: '' })); } catch {} };
 // Mode Brand oriented: isian produk diingat di browser (mode selalu mulai dari "Topik video bebas")
@@ -696,6 +723,14 @@ function paintSet() {
   $('o-fit-row').hidden = S.set.ratio !== '1:1';   // 9:16 selalu penuh layar (potongan mengikuti subjek)
   $('o-voice').value = S.set.voice; $('o-music').value = S.set.music; $('o-sfx').checked = !!S.set.sfx; $('o-review').checked = !!S.set.review;
   $('o-outro').checked = S.set.outro !== false;
+  if (ANIM) {
+    const d2 = S.set.anim_style === '2d';
+    S.set.review = d2 && S.set.anim_review;
+    $('o-astyle').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.set.anim_style));
+    $('o-sb').checked = S.set.anim_review; $('o-sb-row').hidden = !d2;
+    $('o-astyle-note').textContent = d2 ? 'Karakter, ikon, peta, grafik, dan adegan hukum dipilih AI per kalimat, muncul pas dengan ucapan. Video selalu 9:16.'
+      : 'Dunia diorama 3D untuk topik bangunan, alam, dan infrastruktur. Langsung dirender tanpa cek storyboard. Video selalu 9:16.';
+  }
   if (ANIM) { $('o-accent').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.set.anim_accent)); $('o-brand').value = S.set.anim_brand || ''; }
   if (S.step === 3) paintSum();
 }
@@ -704,10 +739,10 @@ function paintSum() {
   $('sum').innerHTML = `<h4>Ringkasan</h4><dl>
     ${S.brandUsed ? `<dt>Mode</dt><dd><b>${SELL_NAME[S.brandUsed.sell]}</b> · ${esc(S.brandUsed.product || S.brandUsed.brand)}</dd>` : ''}
     <dt>${S.brandUsed ? 'Sudut' : 'Topik'}</dt><dd>${esc(S.topic)}</dd><dt>Judul</dt><dd><b>${esc(chosenTitle())}</b></dd>
-    ${ANIM ? `<dt>Visual</dt><dd>Animasi 3D &amp; infografis · 9:16</dd>` : `<dt>Style</dt><dd>${esc(STYLES[S.set.style] || '')}</dd>`}<dt>Durasi</dt><dd>${DUR[S.set.dur]}</dd>${ANIM ? '' : `<dt>Bentuk</dt><dd>${S.set.ratio === '1:1' ? '1:1 persegi' : '9:16 penuh'}</dd>`}
+    ${ANIM ? `<dt>Visual</dt><dd>${S.set.anim_style === '2d' ? 'Animasi 2D' : 'Diorama 3D'} · 9:16</dd>` : `<dt>Style</dt><dd>${esc(STYLES[S.set.style] || '')}</dd>`}<dt>Durasi</dt><dd>${DUR[S.set.dur]}</dd>${ANIM ? '' : `<dt>Bentuk</dt><dd>${S.set.ratio === '1:1' ? '1:1 persegi' : '9:16 penuh'}</dd>`}
     <dt>Suara</dt><dd>${esc(voice)} · ${S.set.lang === 'en' ? 'English' : 'Indonesia'}</dd><dt>Musik</dt><dd>${esc(music)}</dd>${ANIM ? '' : `<dt>Outro</dt><dd>${S.set.outro !== false ? 'Credit sumber di akhir video' : 'Tanpa outro'}</dd>`}
     ${S.assets.length ? `<dt>Bahan</dt><dd>${S.assets.length} file sendiri</dd>` : ''}</dl>
-    <div class="est">Perkiraan <b>± ${estMin(S.set.dur)} menit</b>${S.set.review && !ANIM ? ' + cek footage' : ''}. Halaman boleh ditutup.</div>`;
+    <div class="est">Perkiraan <b>± ${estMin(S.set.dur)} menit</b>${S.set.review && !ANIM ? ' + cek footage' : ANIM && S.set.review ? ' + cek storyboard' : ''}. Halaman boleh ditutup.</div>`;
 }
 for (const [id, k] of Object.entries(groups)) $(id).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set[k] = k === 'dur' ? +b.dataset.v : b.dataset.v; saveSet(); paintSet(); };
 $('o-voice').onchange = e => { S.set.voice = e.target.value; saveSet(); paintSet(); };
@@ -716,6 +751,8 @@ $('o-sfx').onchange = e => { S.set.sfx = e.target.checked; saveSet(); };
 $('o-review').onchange = e => { S.set.review = e.target.checked; saveSet(); };
 $('o-outro').onchange = e => { S.set.outro = e.target.checked; saveSet(); paintSet(); };
 if (ANIM) {
+  $('o-astyle').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set.anim_style = b.dataset.v; paintSet(); saveSet(); };
+  $('o-sb').onchange = e => { S.set.anim_review = e.target.checked; paintSet(); saveSet(); };
   $('o-accent').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set.anim_accent = b.dataset.v; saveSet(); paintSet(); };
   $('o-brand').oninput = e => { S.set.anim_brand = e.target.value.slice(0, 14); saveSet(); };
 }
@@ -962,6 +999,82 @@ $('prog').addEventListener('click', async e => {
     await load();
   } catch (err) { toast(err.message); busyBtn(go, false); }
 });
+/* ---------- Cek storyboard (Clip animasi 2D) ---------- */
+// Tiap adegan: pratinjau gambar + kalimatnya. Bisa diubah sendiri (isian mengikuti jenis adegan) atau direvisi AI lewat kalimat biasa.
+const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
+const iconOpts = v => opts([['', 'Tanpa ikon'], ...A2.icons.map(i => [i, i.replace(/_/g, ' ')])], v || '');
+function sbForm(r) {
+  const d = S.sbDraft, has = f => A2.scenes[d.scene].f.includes(f), inp = (k, l, max, ph = '') => `<label><span>${l}</span><input class="input" data-f="${k}" maxlength="${max}" value="${esc(d[k] ?? '')}" placeholder="${ph}"></label>`;
+  const nWho = has('who2') ? 2 : has('who1') ? 1 : 0, [mn, mx] = A2.items[d.scene] || [0, 0];
+  const cast = A2.moods.map(m => [m, m]);
+  return `<div class="sb-ed">
+    <div class="sb-g"><label><span>Jenis adegan</span><select class="input" data-f="scene">${opts(Object.entries(A2.scenes).map(([k, x]) => [k, x.n]), d.scene)}</select></label>
+      ${has('icon') ? `<label><span>Ikon</span><select class="input" data-f="icon">${iconOpts(d.icon)}</select></label>` : ''}
+      ${has('latar') ? `<label><span>Latar</span><select class="input" data-f="latar">${opts(A2.latar.map(l => [l, l || 'polos']), d.latar)}</select></label>` : ''}
+      ${has('title') ? inp('title', 'Judul', 60) : ''}${has('caption') ? inp('caption', 'Keterangan', 48) : ''}
+      ${has('value') ? `${has('values') ? '' : `<label><span>Angka penuh</span><input class="input" type="number" step="any" data-f="value" value="${d.value ?? ''}" placeholder="mis. 10000000"></label>`}${inp('prefix', 'Awalan', 5, 'Rp')}${inp('suffix', 'Satuan', 16, 'tahun, %')}` : ''}
+      ${has('pick') ? `<label><span>Disorot</span><select class="input" data-f="pick">${opts(d.scene === 'boleh' ? [['0', 'Dilarang'], ['1', 'Boleh']] : [['-1', 'Tidak ada'], ...d.items.map((x, i) => [String(i), `${i + 1}. ${x.label}`])], String(d.pick))}</select></label>` : ''}</div>
+    ${mx ? `<div class="sb-l"><b>Isi</b>${d.items.map((x, i) => `<div class="sb-i" data-it="${i}"><input class="input" data-k="label" maxlength="60" value="${esc(x.label)}" placeholder="Teks">
+        ${['pasal', 'chat', 'grafik', 'berkas', 'timbang', 'objek'].includes(d.scene) ? '' : `<input class="input" data-k="note" maxlength="44" value="${esc(x.note || '')}" placeholder="Keterangan">`}
+        ${has('values') ? `<input class="input" type="number" step="any" data-k="value" value="${x.value ?? ''}" placeholder="Angka">` : ['pasal', 'chat'].includes(d.scene) ? '' : `<select class="input" data-k="icon">${iconOpts(x.icon)}</select>`}
+        <button type="button" class="btn ghost icon-btn" data-sb="del-item" data-i="${i}" aria-label="Hapus isi"${d.items.length <= mn ? ' disabled' : ''}>${ic('x')}</button></div>`).join('')}
+      ${d.items.length < mx ? `<button type="button" class="btn sm" data-sb="add-item">+ Tambah isi</button>` : ''}</div>` : ''}
+    ${nWho ? `<div class="sb-l"><b>Tokoh</b>${Array.from({ length: nWho }, (_, i) => { const w = d.who[i] || { i, mood: 'biasa', ucap: '' }; return `<div class="sb-i" data-who="${i}"><select class="input" data-k="i">${opts([0, 1, 2, 3].map(n => [String(n), `Tokoh ${n + 1}`]), String(w.i))}</select><select class="input" data-k="mood">${opts(cast, w.mood)}</select>
+        ${has('ucap') ? `<input class="input" data-k="ucap" maxlength="60" value="${esc(w.ucap || '')}" placeholder="Ucapan di balon kata">` : ''}</div>`; }).join('')}</div>` : ''}
+    <div class="sb-a"><button type="button" class="btn primary sm" data-sb="save">${ic('check')} Simpan &amp; lihat</button><button type="button" class="btn sm ghost" data-sb="close">Batal</button></div></div>`;
+}
+function sbHtml(c, b) {
+  const warn = b.review.filter(r => r.warn).length;
+  return `<div class="rv-h"><div><b>Cek storyboard sebelum render</b><p>Gambar di bawah adalah tampilan akhir tiap adegan. Ubah yang kurang pas, lalu render videonya.</p></div>
+      <span class="cnt">${b.review.length} adegan${warn ? ` · <b style="color:#ffc266">${warn} perlu dicek</b>` : ''}</span></div>
+    ${b.render_error ? `<div class="rv-err">${ic('x')}<div><b>Render sebelumnya gagal, storyboard-nya masih tersimpan.</b><small>${esc(b.render_error)}</small></div></div>` : ''}
+    <div class="sb-list">${b.review.map(r => { const open = S.rvOpen === r.k, busy = S.sbBusy === r.k; return `<div class="sb${open ? ' open' : ''}${r.warn ? ' warn' : ''}" data-k="${r.k}">
+      <div class="sb-th" style="background-image:url('${esc(r.thumb)}')"><em>${r.k + 1}</em>${busy ? '<span class="spin"></span>' : ''}</div>
+      <div class="sb-b"><small>${esc(A2.scenes[r.shot.scene]?.n || r.shot.scene)} · ${(r.b - r.a).toFixed(1).replace('.', ',')} dtk</small><q>${esc(r.text)}</q>${r.warn ? `<p class="sb-w">⚠ ${esc(r.warn)}</p>` : ''}
+      ${open ? sbForm(r) : `<div class="sb-a"><button type="button" class="btn sm" data-sb="edit"${S.sbBusy >= 0 ? ' disabled' : ''}>${ic('pencil')} Ubah</button></div>
+        <form class="sb-ai"><input class="input" maxlength="300" placeholder="Minta AI, mis. ganti jadi dua orang berdebat" aria-label="Permintaan revisi untuk AI"${S.sbBusy >= 0 ? ' disabled' : ''}><button class="btn sm"${S.sbBusy >= 0 ? ' disabled' : ''}>${ic('sparkles')} Revisi</button></form>`}</div></div>`; }).join('')}</div>
+    <div class="rv-go"><div class="tx">Render berjalan di laptop, tanpa biaya AI tambahan.</div><button class="btn primary" type="button" id="rv-go"${S.sbBusy >= 0 ? ' disabled' : ''}>${ic('film')} Render video</button></div>`;
+}
+async function sbSend(k, body) {
+  const c = cur(), b = lastBuild(c);
+  S.sbBusy = k; paintProg();
+  try {
+    const { row } = await api('anim_shot', { job: b.job, k, ...body });
+    // Polling bisa mengganti S.items selama menunggu: tulis ke data terbaru
+    for (const x of S.items) for (const y of x.builds) if (y.job === b.job && y.review) y.review[k] = row;
+    S.rvOpen = -1; toast('Adegan diperbarui');
+  } catch (err) { toast(err.message); }
+  S.sbBusy = -1; paintProg();
+}
+if (ANIM) {
+  S.sbBusy = -1;
+  const read = el => {   // isian → draft
+    const d = S.sbDraft, v = el.value, it = el.closest('[data-it]'), wh = el.closest('[data-who]');
+    if (it) d.items[+it.dataset.it][el.dataset.k] = el.dataset.k === 'value' ? (v === '' ? undefined : +v) : v;
+    else if (wh) { const i = +wh.dataset.who; d.who[i] ??= { i, mood: 'biasa', ucap: '' }; d.who[i][el.dataset.k] = el.dataset.k === 'i' ? +v : v; }
+    else if (el.dataset.f) d[el.dataset.f] = el.dataset.f === 'pick' ? +v : el.dataset.f === 'value' ? (v === '' ? undefined : +v) : v;
+  };
+  $('prog').addEventListener('input', e => { if (e.target.closest('.sb-ed')) read(e.target); });
+  $('prog').addEventListener('change', e => {
+    if (e.target.dataset.f !== 'scene') return;
+    const d = S.sbDraft, [mn, mx] = A2.items[d.scene] || [0, 0];   // jenis baru: jumlah isi disesuaikan
+    while (d.items.length < mn) d.items.push({ label: '', note: '', icon: '' });
+    if (mx) d.items = d.items.slice(0, mx);
+    if (d.scene === 'boleh' && d.pick < 0) d.pick = 0;
+    paintProg();
+  });
+  $('prog').addEventListener('submit', e => { const f = e.target.closest('.sb-ai'); if (!f) return; e.preventDefault(); sbSend(+f.closest('.sb').dataset.k, { note: f.querySelector('input').value }); });
+  $('prog').addEventListener('click', e => {
+    const x = e.target.closest('[data-sb]'); if (!x) return;
+    const k = +x.closest('.sb').dataset.k, a = x.dataset.sb, r = lastBuild(cur()).review.find(r => r.k === k);
+    if (a === 'edit') { S.rvOpen = k; S.sbDraft = structuredClone(r.shot); }
+    else if (a === 'close') S.rvOpen = -1;
+    else if (a === 'add-item') S.sbDraft.items.push({ label: '', note: '', icon: '' });
+    else if (a === 'del-item') S.sbDraft.items.splice(+x.dataset.i, 1);
+    else if (a === 'save') return sbSend(k, { shot: S.sbDraft });
+    paintProg();
+  });
+}
 const cur = () => S.items.find(c => c.id === S.sel);
 // Versi terbaru; kalau versi terbaru gagal / dibatalkan tapi ada versi yang berhasil, tampilkan yang berhasil
 const lastBuild = c => { const b = c?.builds[0]; return b && ['error', 'cancelled'].includes(b.status) ? c.builds.find(x => x.status === 'done') || b : b; };
@@ -975,19 +1088,20 @@ function paintProg() {
   const at = done ? PHASES.length : Math.max(0, PHASES.findIndex(([a, z]) => pct >= a && pct < z));
   if (b.status === 'review' && b.review) {
     if (S.rvJob !== b.job) { S.rvJob = b.job; S.dec = {}; S.rvOpen = -1; }
-    $('prog').innerHTML = progTop(c, b) + inpHtml(c, b) + rvHtml(c, b);
+    $('prog').innerHTML = progTop(c, b) + inpHtml(c, b) + (b.review[0]?.shot ? sbHtml(c, b) : rvHtml(c, b));
     return;
   }
   const nScenes = b.scenes?.length || 0, nSrc = new Set((b.scenes || []).map(s => s.vid)).size;
   if (done) {
     const nRisk = (b.scenes || []).filter(isRisk).length;
     const tab = S.tab === 'facts' && b.research?.facts?.length ? 'facts' : 'src';
+    if (ANIM) S.tab = 'facts';
     $('prog').innerHTML = progTop(c, b) + `
       <div class="done-bar"><span class="st-ico">${ic('check')}</span><div class="tx"><b>Video siap diedit</b><small>Cek dan edit subtitle di Clip Studio, lalu render.${b.struct ? ` · Struktur naskah: ${esc(b.struct)}` : ""}</small></div>
         <button class="btn" type="button" data-re="${c.id}">${ic('refresh')} Versi lain</button>
         ${b.project_id ? `<a class="btn primary" href="studio?id=${encodeURIComponent(b.project_id)}">${ic('scissors')} Buka di Clip Studio</a>` : '<span class="spin"></span>'}</div>
-      <div class="stats"><div><b>${fmtDur(b.dur || 0)}</b><small>Durasi</small></div><div><b>${nScenes}</b><small>Potongan</small></div>
-        <div><b>${nSrc}</b><small>Sumber footage</small></div><div><b>${b.research?.facts?.length || 0}</b><small>Fakta dipakai</small></div></div>
+      <div class="stats"><div><b>${fmtDur(b.dur || 0)}</b><small>Durasi</small></div>${ANIM ? `<div><b>${b.script?.length || 0}</b><small>Kalimat</small></div>` : `<div><b>${nScenes}</b><small>Potongan</small></div>
+        <div><b>${nSrc}</b><small>Sumber footage</small></div>`}<div><b>${b.research?.facts?.length || 0}</b><small>Fakta dipakai</small></div></div>
       ${!b.safe && nRisk ? `<div class="risk-bar">⚠<div><b>${nRisk} dari ${(b.scenes || []).length} potongan memakai footage YouTube milik orang lain.</b>
         <small>Video ini berpotensi kena klaim hak cipta (Content ID) saat diunggah: pendapatan bisa diambil pemegang hak atau video diblokir di sebagian negara.</small></div></div>` : ''}
       ${b.safe || b.credits ? `<div class="cred"><div class="cred-h">${b.safe ? `<span class="tag safe">${ic('lock')} Aman hak cipta</span>` : ''}<span>Kredit sumber</span><span class="grow"></span>
@@ -995,7 +1109,7 @@ function paintProg() {
         <p>${b.credits ? esc(b.credits) : 'Semua footage dari bahan sendiri, tidak perlu kredit.'}</p>
         ${b.credits ? '<p style="color:var(--muted);font-size:11.5px;margin-top:6px">Sudah otomatis ada di caption clip. Jangan dihapus saat posting: lisensi Creative Commons mewajibkan kredit.</p>' : ''}</div>` : ''}
       ${inpHtml(c, b)}
-      <div class="tabs" role="tablist"><button type="button" role="tab" class="${tab === 'src' ? 'on' : ''}" data-tab="src">Sumber footage<em>${nScenes}</em></button>
+      <div class="tabs" role="tablist">${ANIM ? '' : `<button type="button" role="tab" class="${tab === 'src' ? 'on' : ''}" data-tab="src">Sumber footage<em>${nScenes}</em></button>`}
         ${b.research?.facts?.length ? `<button type="button" role="tab" class="${tab === 'facts' ? 'on' : ''}" data-tab="facts">Fakta & sumber<em>${b.research.facts.length}</em></button>` : ''}</div>
       <div class="tabp">${tab === 'facts' ? factsHtml(b.research) : `<ol class="fl">${(b.scenes || []).map((s, i) => {
         const kind = s.user ? 'Bahan sendiri' : s.photo || /^ph_/.test(s.vid) ? 'Foto' : /^mg_/.test(s.vid) ? 'Magnific' : 'YouTube';
@@ -1053,7 +1167,7 @@ function paintList() {
   $('list').innerHTML = list.length ? list.map(c => {
     const b = lastBuild(c) || {}, run = RUN.includes(b.status), done = b.status === 'done', err = ['error', 'cancelled'].includes(b.status);
     const badge = run ? `<span class="badge run">${b.status === 'queued' ? 'Antri' : Math.round(b.progress || 0) + '%'}</span>` : done ? '<span class="badge ok">Siap</span>'
-      : b.status === 'review' ? '<span class="badge rev">Cek footage</span>' : err ? '<span class="badge err">Gagal</span>' : '';
+      : b.status === 'review' ? `<span class="badge rev">Cek ${ANIM ? 'storyboard' : 'footage'}</span>` : err ? '<span class="badge err">Gagal</span>' : '';
     return `<div class="hc has-del${S.sel === c.id && S.step === 4 ? ' sel' : ''}" data-c="${c.id}" role="button" tabindex="0"><div class="th" style="${b.thumb ? `background-image:url('${esc(b.thumb)}')` : ''}">${b.thumb ? '' : ic('film')}${badge}
         ${run ? `<span class="mini"><i style="width:${Math.max(3, b.progress || 0)}%"></i></span>` : ''}</div>
       ${run ? '' : cardDelBtn(c.id, 'Hapus video narasi')}
