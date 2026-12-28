@@ -50,7 +50,7 @@ function nar_settings_clean($in, array $cur = []): array
         // Clip animasi: visual = animasi (Remotion, anim_lib.php) dengan warna aksen & teks merek sendiri, bukan footage
         'visual' => $v('visual') === 'anim' ? 'anim' : 'footage',
         'anim_style' => isset(NAR_ANIM_STYLES[$v('anim_style')]) ? $v('anim_style') : '2d',   // semua selain 3d memakai storyboard 2D (anim2d_lib.php)
-        'anim_accent' => in_array(strtoupper((string) $v('anim_accent')), ['#FFC531', '#FF7A45', '#3DDC97', '#4DA3FF', '#FF5C8A'], true) ? strtoupper((string) $v('anim_accent')) : '#FFC531',
+        'anim_accent' => '#FFC531',   // warna aksen tetap (pilihannya dihapus dari Pengaturan)
         'anim_brand' => mb_substr(trim((string) $v('anim_brand')), 0, 14),
     ];
 }

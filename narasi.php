@@ -156,9 +156,6 @@ ensure_dirs();
   .shape.on { border-color: #5B9BFF; background: var(--accent-soft); color: var(--accent-fg); }
   .shape small { font-weight: 500; font-size: 10.5px; color: var(--muted); }
   /* Style video: kartu dengan video contoh (diputar otomatis tanpa suara) */
-  .sw { display: flex; gap: 10px; }
-  .sw button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 2px rgba(0,0,0,.25); }
-  .sw button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--c); }
   .anim-note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
   .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 12px; }
   .sty { display: grid; grid-template-rows: auto 1fr; padding: 0; border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
@@ -509,8 +506,6 @@ ensure_dirs();
         <div class="grp"><h3><?= icon('sparkles') ?> Tampilan animasi</h3>
           <div class="astyles" id="o-astyle" role="group" aria-label="Gaya animasi"><?php foreach (NAR_ANIM_STYLES as $k => [$n]): ?>
             <button type="button" data-v="<?= $k ?>"><img src="assets/anim-style/<?= $k ?>.jpg" alt="" loading="lazy" width="180" height="320"><span><?= htmlspecialchars($n) ?></span></button><?php endforeach ?></div>
-          <div class="opt"><label>Warna aksen</label><div class="sw" id="o-accent"><?php foreach (['#FFC531', '#FF7A45', '#3DDC97', '#4DA3FF', '#FF5C8A'] as $col): ?>
-            <button type="button" data-v="<?= $col ?>" style="--c:<?= $col ?>" aria-label="Warna <?= $col ?>"></button><?php endforeach ?></div></div>
           <div class="opt"><label for="o-brand">Teks merek</label><input class="input" id="o-brand" maxlength="14" placeholder="Mis. nama akun (opsional)" style="height:38px;font-size:13px"></div>
           <label class="switch-row" id="o-sb-row"><input type="checkbox" id="o-sb"> Cek storyboard sebelum dirender</label>
           <p class="anim-note" id="o-astyle-note"></p>
@@ -580,7 +575,7 @@ const SET_KEY = ANIM ? 'nar-set-anim' : 'nar-set2';
 const A2 = <?= json_encode($anim ? $anim2d : null, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;   // koleksi adegan 2D untuk cek storyboard
 try { Object.assign(S.set, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch {}
 const ASTYLES = <?= json_encode(NAR_ANIM_STYLES, JSON_UNESCAPED_UNICODE) ?>;
-if (ANIM) Object.assign(S.set, { visual: 'anim', ratio: 'full', anim_style: ASTYLES[S.set.anim_style] ? S.set.anim_style : '2d', anim_review: S.set.anim_review !== false, outro: false, anim_accent: S.set.anim_accent || '#FFC531', anim_brand: S.set.anim_brand || '' });
+if (ANIM) Object.assign(S.set, { visual: 'anim', ratio: 'full', anim_style: ASTYLES[S.set.anim_style] ? S.set.anim_style : '2d', anim_review: S.set.anim_review !== false, outro: false, anim_brand: S.set.anim_brand || '' });
 else S.set.visual = 'footage';
 const saveSet = () => { try { localStorage.setItem(SET_KEY, JSON.stringify({ ...S.set, note: '' })); } catch {} };
 // Mode Brand oriented: isian produk diingat di browser (mode selalu mulai dari "Topik video bebas")
@@ -737,7 +732,7 @@ function paintSet() {
     $('o-sb').checked = S.set.anim_review; $('o-sb-row').hidden = !d2;
     $('o-astyle-note').textContent = ASTYLES[S.set.anim_style][1] + ' Video selalu 9:16.';
   }
-  if (ANIM) { $('o-accent').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.set.anim_accent)); $('o-brand').value = S.set.anim_brand || ''; }
+  if (ANIM) $('o-brand').value = S.set.anim_brand || '';
   if (S.step === 3) paintSum();
 }
 function paintSum() {
@@ -759,7 +754,6 @@ $('o-outro').onchange = e => { S.set.outro = e.target.checked; saveSet(); paintS
 if (ANIM) {
   $('o-astyle').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set.anim_style = b.dataset.v; paintSet(); saveSet(); };
   $('o-sb').onchange = e => { S.set.anim_review = e.target.checked; paintSet(); saveSet(); };
-  $('o-accent').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set.anim_accent = b.dataset.v; saveSet(); paintSet(); };
   $('o-brand').oninput = e => { S.set.anim_brand = e.target.value.slice(0, 14); saveSet(); };
 }
 
