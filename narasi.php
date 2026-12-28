@@ -501,8 +501,8 @@ ensure_dirs();
       <div>
         <?php if ($anim): ?>
         <div class="grp"><h3><?= icon('sparkles') ?> Tampilan animasi</h3>
-          <div class="opt"><label>Gaya</label><div class="shapes" id="o-astyle">
-            <button type="button" data-v="2d">2D motion graphic</button><button type="button" data-v="3d">3D diorama</button></div></div>
+          <div class="opt"><label>Gaya</label><div class="pills" id="o-astyle">
+            <button type="button" class="pill" data-v="2d">2D motion graphic</button><button type="button" class="pill" data-v="3d">3D diorama</button></div></div>
           <div class="opt"><label>Warna aksen</label><div class="sw" id="o-accent"><?php foreach (['#FFC531', '#FF7A45', '#3DDC97', '#4DA3FF', '#FF5C8A'] as $col): ?>
             <button type="button" data-v="<?= $col ?>" style="--c:<?= $col ?>" aria-label="Warna <?= $col ?>"></button><?php endforeach ?></div></div>
           <div class="opt"><label for="o-brand">Teks merek</label><input class="input" id="o-brand" maxlength="14" placeholder="Mis. nama akun (opsional)" style="height:38px;font-size:13px"></div>
