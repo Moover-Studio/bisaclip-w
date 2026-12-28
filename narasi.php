@@ -370,6 +370,7 @@ ensure_dirs();
   .sb-b { display: grid; gap: 8px; min-width: 0; }
   .sb-b > small { font-size: 11.5px; color: var(--muted); }
   .sb-b q { font-size: 13px; line-height: 1.45; quotes: "“" "”"; }
+  .sb-q { margin: 0; font-size: 12px; line-height: 1.4; color: #8fd3a8; } .sb-q svg { width: 13px; height: 13px; vertical-align: -2px; }
   .sb-w { margin: 0; font-size: 12px; line-height: 1.4; color: #ffc266; }
   .sb-a { display: flex; gap: 6px; flex-wrap: wrap; }
   .sb-ai { display: grid; gap: 6px; justify-items: start; margin: 0; }
@@ -1100,7 +1101,9 @@ $('prog').addEventListener('click', async e => {
 // Tiap adegan: pratinjau gambar + kalimatnya. Bisa diubah sendiri (isian mengikuti jenis adegan) atau direvisi AI lewat kalimat biasa.
 const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const CAM2 = { '': 'otomatis', masuk: 'mendekat', mundur: 'menjauh', geser: 'geser samping', naik: 'naik', miring: 'miring', goyang: 'goyang (tegang)', kejut: 'kejut (dolly zoom)' };
-const AKSI2 = { '': 'aksi otomatis', pegang: 'memegang benda', telepon: 'menelepon', tunjuk: 'menunjuk', lipat: 'bersedekap', pikir: 'berpikir', lambai: 'melambai', pinggang: 'berkacak pinggang', takut: 'ketakutan', borgol: 'diborgol' };
+const AKSI2 = { '': 'aksi otomatis', jelaskan: 'menjelaskan', pegang: 'memegang benda', tunjuk: 'menunjuk', telepon: 'menelepon', angkat_telepon: 'mengangkat telepon', tutup_telepon: 'menutup telepon', cek_hp: 'membuka HP', ketik: 'mengetik di laptop', baca: 'membaca dokumen', duduk: 'duduk di sofa', hitung: 'menghitung jari', pikir: 'berpikir', tolak: 'menolak', geleng: 'menggeleng', angguk: 'mengangguk', bahu: 'angkat bahu', mohon: 'memohon', tutup_muka: 'menutup muka', takut: 'ketakutan', sorak: 'bersorak', lambai: 'melambai', hormat: 'hormat', lipat: 'bersedekap', pinggang: 'berkacak pinggang', borgol: 'diborgol' };
+// Aksi yang butuh perabot hanya ditawarkan di adegan yang menggambarnya (NEED di scenes.tsx)
+const AKSI_AT = { duduk: ['tokoh'], ketik: ['meja'] };
 const iconOpts = v => opts([['', 'Tanpa ikon'], ...A2.icons.map(i => [i, i.replace(/_/g, ' ')])], v || '');
 function sbForm(r) {
   const d = S.sbDraft, has = f => A2.scenes[d.scene].f.includes(f), inp = (k, l, max, ph = '') => `<label><span>${l}</span><input class="input" data-f="${k}" maxlength="${max}" value="${esc(d[k] ?? '')}" placeholder="${ph}"></label>`;
@@ -1119,18 +1122,18 @@ function sbForm(r) {
         ${has('values') ? `<input class="input" type="number" step="any" data-k="value" value="${x.value ?? ''}" placeholder="Angka">` : ['pasal', 'chat'].includes(d.scene) ? '' : `<select class="input" data-k="icon">${iconOpts(x.icon)}</select>`}
         <button type="button" class="btn ghost icon-btn" data-sb="del-item" data-i="${i}" aria-label="Hapus isi"${d.items.length <= mn ? ' disabled' : ''}>${ic('x')}</button></div>`).join('')}
       ${d.items.length < mx ? `<button type="button" class="btn sm" data-sb="add-item">+ Tambah isi</button>` : ''}</div>` : ''}
-    ${nWho ? `<div class="sb-l"><b>Tokoh</b>${Array.from({ length: nWho }, (_, i) => { const w = d.who[i] || { i, mood: 'biasa', ucap: '' }; return `<div class="sb-i" data-who="${i}"><select class="input" data-k="i">${opts([0, 1, 2, 3].map(n => [String(n), `Tokoh ${n + 1}`]), String(w.i))}</select><select class="input" data-k="mood" aria-label="Suasana">${opts(cast, w.mood)}</select><select class="input" data-k="aksi" aria-label="Aksi">${opts(A2.aksi.map(a => [a, AKSI2[a]]), w.aksi || '')}</select>${(w.aksi || '') === 'pegang' ? `<select class="input" data-k="pegang" aria-label="Benda yang dipegang">${iconOpts(w.pegang)}</select>` : ''}
+    ${nWho ? `<div class="sb-l"><b>Tokoh</b>${Array.from({ length: nWho }, (_, i) => { const w = d.who[i] || { i, mood: 'biasa', ucap: '' }; return `<div class="sb-i" data-who="${i}"><select class="input" data-k="i">${opts([0, 1, 2, 3].map(n => [String(n), `Tokoh ${n + 1}`]), String(w.i))}</select><select class="input" data-k="mood" aria-label="Suasana">${opts(cast, w.mood)}</select><select class="input" data-k="aksi" aria-label="Aksi">${opts(A2.aksi.filter(a => !AKSI_AT[a] || AKSI_AT[a].includes(d.scene) || a === w.aksi).map(a => [a, AKSI2[a] || a]), w.aksi || '')}</select>${(w.aksi || '') === 'pegang' ? `<select class="input" data-k="pegang" aria-label="Benda yang dipegang">${iconOpts(w.pegang)}</select>` : ''}
         ${has('ucap') ? `<input class="input" data-k="ucap" maxlength="60" value="${esc(w.ucap || '')}" placeholder="Ucapan di balon kata">` : ''}</div>`; }).join('')}</div>` : ''}
     <div class="sb-a"><button type="button" class="btn primary sm" data-sb="save">${ic('check')} Simpan &amp; lihat</button><button type="button" class="btn sm ghost" data-sb="close">Batal</button></div></div>`;
 }
 function sbHtml(c, b) {
   const warn = b.review.filter(r => r.warn).length;
-  return `<div class="rv-h"><div><b>Cek storyboard sebelum render</b><p>Gambar di bawah adalah tampilan akhir tiap adegan. Ubah yang kurang pas, lalu render videonya.</p></div>
+  return `<div class="rv-h"><div><b>Cek storyboard sebelum render</b><p>Gambar di bawah adalah tampilan akhir tiap adegan. Ubah yang kurang pas, lalu render videonya.</p>${{ ok: `<p class="sb-q">${ic('check')} AI sudah memeriksa gambarnya, tidak ada yang janggal.</p>`, fix: `<p class="sb-q">${ic('sparkles')} AI sudah memeriksa gambarnya dan memperbaiki yang janggal.</p>`, skip: `<p class="sb-w">AI sedang sibuk, gambar belum diperiksa. Cek sendiri tiap adegan.</p>` }[b.review[0]?.qc] || ''}</div>
       <span class="cnt">${b.review.length} adegan${warn ? ` · <b style="color:#ffc266">${warn} perlu dicek</b>` : ''}</span></div>
     ${b.render_error ? `<div class="rv-err">${ic('x')}<div><b>Render sebelumnya gagal, storyboard-nya masih tersimpan.</b><small>${esc(b.render_error)}</small></div></div>` : ''}
     <div class="sb-list">${b.review.map(r => { const open = S.rvOpen === r.k, busy = S.sbBusy === r.k; return `<div class="sb${open ? ' open' : ''}${r.warn ? ' warn' : ''}" data-k="${r.k}">
       <div class="sb-th" style="background-image:url('${esc(r.thumb)}')"><em>${r.k + 1}</em>${busy ? '<span class="spin"></span>' : ''}</div>
-      <div class="sb-b"><small>${esc(A2.scenes[r.shot.scene]?.n || r.shot.scene)} · ${(r.b - r.a).toFixed(1).replace('.', ',')} dtk</small><q>${esc(r.text)}</q>${r.warn ? `<p class="sb-w">⚠ ${esc(r.warn)}</p>` : ''}
+      <div class="sb-b"><small>${esc(A2.scenes[r.shot.scene]?.n || r.shot.scene)} · ${(r.b - r.a).toFixed(1).replace('.', ',')} dtk</small><q>${esc(r.text)}</q>${r.warn ? `<p class="sb-w">⚠ ${esc(r.warn)}</p>` : ''}${r.shot.qc ? `<p class="sb-q">${ic('sparkles')} Sudah diperbaiki AI: ${esc(r.shot.qc)}</p>` : ''}
       ${open ? sbForm(r) : `<div class="sb-a"><button type="button" class="btn sm" data-sb="edit"${S.sbBusy >= 0 ? ' disabled' : ''}>${ic('pencil')} Ubah</button></div>
         <form class="sb-ai"><input class="input" maxlength="300" placeholder="Minta AI, mis. ganti jadi dua orang berdebat" aria-label="Permintaan revisi untuk AI"${S.sbBusy >= 0 ? ' disabled' : ''}><button class="btn sm"${S.sbBusy >= 0 ? ' disabled' : ''}>${ic('sparkles')} Revisi</button></form>`}</div></div>`; }).join('')}</div>
     <div class="rv-go"><div class="tx">Render berjalan di laptop, tanpa biaya AI tambahan.</div><button class="btn primary" type="button" id="rv-go"${S.sbBusy >= 0 ? ' disabled' : ''}>${ic('film')} Render video</button></div>`;

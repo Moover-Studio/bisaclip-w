@@ -387,12 +387,23 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
         $props = $st['props'];   // storyboard yang sudah dicek user
     } elseif ($set['anim_style'] !== '3d') {
         $props = anim2d_storyboard($c, $sc, $times, $words, $total, $set, $stage, $cancelFlag, $research);
-        if ($set['review']) {
-            $stage('Membuat pratinjau adegan…', 23);
+        $stage('Mencocokkan gerak mulut dengan suara…', 21);
+        $props['lip'] = anim2d_lip($vo, $tmpDir);
+        $props['words'] = array_map(fn($w) => [round($w[0], 2), round($w[1], 2), (string) $w[2]], $words);
+        $stage('Membuat pratinjau adegan…', 22);
+        anim2d_stills($props, $cid, $id);
+        if (file_exists($cancelFlag)) {
+            throw new Cancelled();
+        }
+        $stage('AI memeriksa gambar tiap adegan…', 23);
+        if ($fixed = anim2d_qc($props, $sc['scenes'], $words, $set, $research, $cid, $id, $cancelFlag)) {
+            $stage('Memperbaiki ' . count($fixed) . ' adegan…', 24);
             anim2d_stills($props, $cid, $id);
-            if (file_exists($cancelFlag)) {
-                throw new Cancelled();
-            }
+        }
+        if (!$set['review']) {
+            array_map('unlink', glob(campaign_pub_dir($cid) . "/sb_{$id}_*.jpg") ?: []);
+        }
+        if ($set['review']) {
             anim2d_review_save($id, $cid, $st + ['props' => $props]);
             return;
         }

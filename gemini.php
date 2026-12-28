@@ -251,6 +251,36 @@ function gemini_upload(string $path, string $mime, string $cancelFlag): string
 }
 
 /**
+ * Satu permintaan pelengkap dengan gambar ($parts), waktunya dibatasi: maks. 2 model, $sec detik per model.
+ * null = AI sibuk / kuota habis / jawaban rusak; pemanggil melanjutkan tanpa hasilnya. Pembatalan tetap diteruskan (Cancelled).
+ */
+function gemini_look(array $parts, array $schema, string $cancelFlag = '', int $sec = 60, float $temperature = 0.3): ?array
+{
+    $payload = json_encode(['contents' => [['role' => 'user', 'parts' => $parts]], 'generationConfig' => [
+        'responseMimeType' => 'application/json', 'responseSchema' => $schema, 'temperature' => $temperature,
+        'thinkingConfig' => ['thinkingLevel' => 'low'],   // pemeriksaan singkat: ±2x lebih cepat
+    ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $blocked = gemini_quota_blocked();
+    foreach (array_slice(array_values(array_filter(GEMINI_MODELS, fn($m) => !isset($blocked[$m]))), 0, 2) as $model) {
+        try {
+            [$code, $body] = gemini_http('POST', GEMINI_BASE . "/v1beta/models/$model:generateContent", ['Content-Type: application/json'], $payload, $cancelFlag, $sec);
+        } catch (Cancelled $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            continue;
+        }
+        $text = '';
+        foreach (json_decode($body, true)['candidates'][0]['content']['parts'] ?? [] as $p) {
+            $text .= empty($p['thought']) ? ($p['text'] ?? '') : '';
+        }
+        if ($code === 200 && is_array($res = json_decode($text, true))) {
+            return $res;
+        }
+    }
+    return null;
+}
+
+/**
  * Permintaan Gemini singkat yang ditunggu user (mis. merapikan naskah suara): model lite dulu (paling cepat),
  * tiap model dibatasi 20 dtk, total ±40 dtk. Mengembalikan JSON hasil, atau null kalau semua gagal (pemanggil memakai cadangan).
  */

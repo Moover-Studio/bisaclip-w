@@ -243,6 +243,26 @@ if (Test-Path "$NodeDir\node.exe") {
     } else { Warn 'Mesin Clip animasi gagal dipasang (fitur Clip animasi belum bisa dipakai). Jalankan update -Full lagi nanti.' }
 } else { Warn 'Node.js gagal diunduh (fitur Clip animasi belum bisa dipakai). Jalankan update -Full lagi nanti.' }
 
+# Rhubarb Lip Sync (gerak mulut tokoh Clip animasi). Gagal = mulut diperkirakan dari ejaan kata, fitur tetap jalan.
+$RhDir = "$Bin\rhubarb"
+if (-not (Test-Path "$RhDir\rhubarb.exe")) {
+    $rhZip = "$Tmp\rhubarb.zip"
+    if ((Fetch 'https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Windows.zip' $rhZip) -and
+        (Get-FileHash $rhZip -Algorithm SHA256).Hash -eq '62fa416a8d5e382a3828ee4bef358ce520d0b4cabdeaea75a7ac266d098d1fe3') {
+        Remove-Item -Recurse -Force "$Tmp\rhubarb", $RhDir -ErrorAction SilentlyContinue
+        Expand-Archive -Force $rhZip "$Tmp\rhubarb"
+        $rh = Get-ChildItem "$Tmp\rhubarb" -Recurse -Filter rhubarb.exe | Select-Object -First 1
+        if ($rh) {
+            New-Item -ItemType Directory -Force -Path $RhDir | Out-Null
+            Copy-Item $rh.FullName, "$($rh.DirectoryName)\LICENSE.md" $RhDir -Force
+            Copy-Item -Recurse -Force "$($rh.DirectoryName)\res" $RhDir
+        }
+    }
+    Remove-Item -Force $rhZip -ErrorAction SilentlyContinue
+}
+if (Test-Path "$RhDir\rhubarb.exe") { Ok 'Rhubarb Lip Sync (gerak mulut)' }
+else { Warn 'Rhubarb belum terpasang (mulut tokoh memakai perkiraan). Jalankan installer ini lagi nanti.' }
+
 # rclone untuk "Kirim ke Drive" (upload clip langsung ke Google Drive). Gagal = fitur Drive saja yang belum bisa dipakai.
 $Rclone = "$App\tools\rclone.exe"
 if (-not (Test-Path $Rclone)) {

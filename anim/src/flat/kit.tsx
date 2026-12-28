@@ -9,7 +9,8 @@ export const C = { ink: "#131A3A", night: "#1B2559", night2: "#2C3A85", cream: "
 export const F = "Mont";
 /** Gaya gambar aktif: flat (2D bawaan), sketsa, kertas, sinematik. Diisi Flat.tsx tiap frame, dibaca teks & looks.tsx */
 export type LookName = "flat" | "sketsa" | "kertas" | "sinematik";
-export const LK: { n: LookName } = { n: "flat" };
+/** Gaya yang sedang dirender + suara narator (bentuk mulut & waktu kata), diisi Flat.tsx */
+export const LK: { n: LookName; lip: [number, string][]; words: [number, number, string][] } = { n: "flat", lip: [], words: [] };
 const FILES: [string, string, string][] = [[F, "montserrat-w600", "600"], [F, "montserrat-w800", "800"], [F, "montserrat-w900", "900"], ["Marker", "permanent-marker", "400"], ["Abril", "abril-fatface", "400"], ["Bebas", "bebas-neue", "400"], ["Anton", "anton", "400"], ["Lucky", "luckiest-guy", "400"]];
 /** [font, tebal] untuk teks tebal `w` di gaya aktif */
 const fam = (w: number): [string, number] => LK.n === "sketsa" ? ["Marker", 400] : LK.n === "kertas" ? ["Lucky", 400] : LK.n === "sinematik" ? [w >= 900 ? "Abril" : "Bebas", 400] : [F, w];

@@ -45,8 +45,8 @@ const ANIM2D_ICONS = ['drum', 'speaker', 'rumah', 'gedung', 'uang', 'koin', 'ema
     'suara_pemilu', 'silang', 'centang', 'minyak', 'sekolah'];
 const ANIM2D_MOODS = ['biasa', 'senang', 'marah', 'kaget', 'sedih', 'lelah'];
 const ANIM2D_LATAR = ['', 'malam', 'kota', 'jalan', 'kantor', 'sidang', 'rumah', 'pasar', 'kelas', 'rs', 'sawah', 'gang', 'kafe', 'gudang'];
-/** Aksi tokoh (Aksi di person.tsx) & gerak kamera (camOf di cam.tsx). Kosong = otomatis sesuai suasana */
-const ANIM2D_AKSI = ['', 'pegang', 'telepon', 'tunjuk', 'lipat', 'pikir', 'lambai', 'pinggang', 'takut', 'borgol'];
+/** Aksi tokoh (koleksi A di anim/src/flat/act.tsx) & gerak kamera (camOf di cam.tsx). Kosong = otomatis sesuai suasana */
+const ANIM2D_AKSI = ['', 'jelaskan', 'pegang', 'tunjuk', 'telepon', 'angkat_telepon', 'tutup_telepon', 'cek_hp', 'ketik', 'baca', 'duduk', 'hitung', 'pikir', 'tolak', 'geleng', 'angguk', 'bahu', 'mohon', 'tutup_muka', 'takut', 'sorak', 'lambai', 'hormat', 'lipat', 'pinggang', 'borgol'];
 const ANIM2D_KAMERA = ['', 'masuk', 'mundur', 'geser', 'naik', 'miring', 'goyang', 'kejut'];
 const ANIM2D_RAMBUT = ['short', 'messy', 'bun', 'hijab', 'peci', 'cap', 'botak', 'panjang', 'bob', 'keriting', 'kuncir', 'jambul'];
 const ANIM2D_BAJU = ['kuning', 'biru', 'merah', 'hijau', 'ungu', 'putih', 'tosca', 'pink', 'hitam', 'abu', 'oranye', 'cokelat', 'krem', 'marun'];
@@ -82,7 +82,7 @@ function anim2d_rules(array $set): string
     return "Jenis adegan (scene):\n$sc"
         . "Isian:\n- title & label maks. 4 kata, caption maks. 5 kata, note maks. 4 kata (24 huruf), Bahasa " . ($set['lang'] === 'en' ? 'Inggris' : 'Indonesia') . ". caption = info TAMBAHAN, jangan mengulang title. Kosongkan kalau tidak perlu.\n"
         . "- icon: pilih yang benar-benar menggambarkan bendanya; \"kosong\" kalau tidak ada yang cocok.\n"
-        . "- who: i = nomor tokoh dari daftar cast, mood sesuai perasaannya di kalimat itu. aksi = salah satu dari: pegang (memegang benda), telepon, tunjuk, lipat (tangan bersedekap), pikir, lambai, pinggang (berkacak pinggang), takut, borgol, atau otomatis kalau cukup mengikuti mood. pegang = icon benda di tangannya kalau aksinya pegang, selain itu kosong. Variasikan aksi antar adegan.\n"
+        . "- who: i = nomor tokoh dari daftar cast, mood sesuai perasaannya di kalimat itu. aksi = yang benar-benar DILAKUKAN tokoh di kalimat itu: jelaskan (tangan terbuka), pegang (memegang benda), tunjuk, telepon (sedang bicara di telepon), angkat_telepon (melihat HP lalu mengangkatnya), tutup_telepon (mengakhiri panggilan), cek_hp (membuka / mengetik di HP), ketik (laptop, hanya scene meja), baca (membaca dokumen), duduk (di sofa, hanya scene tokoh), hitung (jari menghitung), pikir, tolak (tangan menahan sambil menggeleng), geleng, angguk (setuju), bahu (angkat bahu, tidak tahu), mohon (tangan memohon), tutup_muka (menyesal / putus asa), takut, sorak (menang), lambai (menyapa), hormat, lipat (bersedekap), pinggang (berkacak pinggang), borgol, atau otomatis kalau cukup mengikuti mood. pegang = icon benda di tangannya kalau aksinya pegang, selain itu kosong. Jangan mengulang aksi yang sama di dua adegan berurutan.\n"
         . "- kamera: masuk (mendekat, tegang), mundur (menjauh, sedih / kesimpulan), geser, naik, miring (gelisah), goyang (marah, kacau), kejut (tersentak kaget), atau otomatis.\n"
         . "- value: angka penuh (10 juta = 10000000), prefix mata uang (Rp / US$), suffix satuan (tahun, bulan, hari, %, orang; WAJIB kalau bukan uang). 0 kalau adegan tidak memakai angka. HANYA angka yang ada di kalimat / fakta. Jangan mengarang angka, nama, pasal, atau tahun.\n"
         . "- pick: indeks yang disorot mulai 0, atau -1.\n"
@@ -358,6 +358,102 @@ function anim2d_sfx(array $props): array
     return $all;
 }
 
+/* ---------- Suara → gerak mulut ---------- */
+/**
+ * Bentuk mulut per bunyi dari voice over (Rhubarb Lip Sync, MIT, jalan lokal) → [[detik, 'A'–'H' / 'X'], …].
+ * Belum terpasang / gagal = [] : template memperkirakan bentuk mulut dari ejaan kata (guessLip di act.tsx), video tetap jadi.
+ */
+function anim2d_lip(string $vo, string $tmpDir): array
+{
+    if (!is_file(RHUBARB) || !is_file($vo)) {
+        return [];
+    }
+    $wav = "$tmpDir/lip.wav";
+    $out = "$tmpDir/lip.json";
+    try {
+        run_with_timeout(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($vo) . ' -vn -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($wav), 60);
+        run_with_timeout(sh_arg(RHUBARB) . ' -q -r phonetic --extendedShapes GHX -f json -o ' . sh_arg($out) . ' ' . sh_arg($wav), 90);
+        $r = json_decode((string) @file_get_contents($out), true);
+        return array_map(fn($c) => [round((float) $c['start'], 2), (string) $c['value']], (array) ($r['mouthCues'] ?? []));
+    } catch (Throwable $e) {
+        return [];
+    } finally {
+        @unlink($wav);
+    }
+}
+
+/* ---------- Kontrol mutu: AI melihat gambar tiap adegan, memperbaiki yang janggal (satu putaran) ---------- */
+/**
+ * Dua permintaan ringan: (1) cari adegan yang janggal dari gambarnya, (2) hanya kalau ada, minta isian pengganti untuk adegan itu.
+ * Tahap pelengkap: AI sibuk, kuota habis, atau jawaban rusak = storyboard dipakai apa adanya. $props['qc'] = ok | fix | skip (ditampilkan di storyboard).
+ * Mengembalikan indeks adegan yang diganti. Gambar pratinjau (anim2d_stills) harus sudah dibuat.
+ */
+function anim2d_qc(array &$props, array $scenes, array $words, array $set, array $research, string $cid, string $id, string $cancelFlag): array
+{
+    require_once __DIR__ . '/gemini.php';
+    $props['qc'] = 'skip';
+    $cast = implode(', ', array_map(fn($p, $i) => "$i = {$p['nama']}", $props['cast'], array_keys($props['cast'])));
+    $max = max(2, (int) ceil(count($props['shots']) / 3));
+    $part = [];
+    foreach ($props['shots'] as $k => $sh) {
+        $img = @file_get_contents(campaign_pub_dir($cid) . "/sb_{$id}_$k.jpg");
+        if (!$img) {
+            return [];
+        }
+        $said = implode(' ', array_column(array_filter($words, fn($w) => $w[0] >= $sh['s'] - 0.15 && $w[0] < $sh['e'] - 0.1), 2)) ?: (string) ($scenes[$sh['k']]['text'] ?? '');
+        $part[$k] = [['text' => "ADEGAN $k (S{$sh['k']}). Kalimat: \"$said\"\nIsian: " . json_encode(array_diff_key($sh, ['s' => 1, 'e' => 1, 'k' => 1, 'c' => 1, 'qc' => 1]), JSON_UNESCAPED_UNICODE)],
+            ['inline_data' => ['mime_type' => 'image/jpeg', 'data' => base64_encode($img)]]];
+    }
+    $n = ['type' => 'INTEGER'];
+    $find = gemini_look([['text' => "Kamu pemeriksa mutu video animasi 2D. Tiap gambar = satu adegan (keadaan akhirnya) untuk satu kalimat voice over.\nTokoh (cast): $cast\n"
+        . "Cari adegan yang JANGGAL bagi penonton: aksi tokoh bertentangan dengan kalimatnya, tokoh yang salah, benda / ikon tidak berhubungan, tempat salah, teks salah atau menutupi wajah, atau dua adegan berurutan nyaris sama."
+        . " Adegan yang sudah masuk akal jangan dilaporkan. Bukan masalah: selera gambar, warna, gaya, kalimat yang terpotong (satu kalimat boleh dibagi dua adegan), atau gambar yang hanya kurang lengkap. Laporkan maksimal $max adegan yang paling janggal, atau daftar kosong kalau semuanya baik. masalah = maks. 12 kata."], ...array_merge(...$part)],
+        ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['adegan' => $n, 'masalah' => ['type' => 'STRING']], 'required' => ['adegan', 'masalah']]], $cancelFlag, 45);
+    if ($find === null) {
+        return [];
+    }
+    $bad = [];
+    foreach (array_slice($find, 0, $max) as $x) {
+        if (isset($part[(int) ($x['adegan'] ?? -1)])) {
+            $bad[(int) $x['adegan']] = mb_substr(trim((string) ($x['masalah'] ?? '')), 0, 120);
+        }
+    }
+    if (!$bad) {
+        $props['qc'] = 'ok';
+        return [];
+    }
+    $ask = [['text' => "Kamu sutradara motion graphic 2D. Perbaiki HANYA adegan di bawah ini sesuai masalahnya, dengan isian pengganti yang lengkap.\nTokoh (cast): $cast\n" . nar_facts_text($research) . "\n\n" . anim2d_rules($set)
+        . "- i = nomor S adegan itu, mulai dikosongkan.\n"]];
+    foreach ($bad as $k => $why) {
+        array_push($ask, $part[$k][0], $part[$k][1], ['text' => "Masalah adegan $k: $why"]);
+    }
+    $r = gemini_look($ask, ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['adegan' => $n, 'ganti' => anim2d_shot_schema()], 'required' => ['adegan', 'ganti']]], $cancelFlag, 60);
+    $facts = nar_facts_text($research);
+    $done = [];
+    foreach ($r ?? [] as $x) {
+        $k = (int) ($x['adegan'] ?? -1);
+        if (!isset($bad[$k]) || isset($done[$k]) || !is_array($x['ganti'] ?? null)) {
+            continue;
+        }
+        $old = $props['shots'][$k];
+        $text = (string) ($scenes[$old['k']]['text'] ?? '');
+        $kata = is_array($x['ganti']['kata'] ?? null) ? $x['ganti']['kata'] : [];
+        $new = ['s' => $old['s'], 'e' => $old['e'], 'k' => $old['k']] + anim2d_shot_clean($x['ganti'], $text, count($props['cast'])) + ['c' => anim2d_cues($kata, $words, $old['s'], $old['e'])];
+        // Perbaikan tidak boleh membawa masalah baru: angka yang tidak ada di naskah / riset, atau turun jadi teks saja
+        if ((anim2d_warn($new, $text, $facts) !== '' && anim2d_warn($old, $text, $facts) === '') || ($new['scene'] === 'judul' && $old['scene'] !== 'judul')) {
+            continue;
+        }
+        $props['shots'][$k] = $new + ['qc' => $bad[$k]];
+        $done[$k] = true;
+    }
+    // Yang ditemukan tapi gagal diperbaiki otomatis: diberi tanda supaya dicek user
+    foreach (array_diff_key($bad, $done) as $k => $why) {
+        $props['shots'][$k]['cek'] = $why;
+    }
+    $props['qc'] = 'fix';
+    return array_keys($done);
+}
+
 /* ---------- Pratinjau & cek storyboard ---------- */
 /** Semua gaya memakai filter gambar (kabur lensa, tekstur): lewat GPU lebih cepat, untuk sketsa / kertas / sinematik sampai belasan kali */
 function anim2d_gl(array $props): string
@@ -398,7 +494,7 @@ function anim2d_rows(array $st, string $cid, string $id): array
     foreach ($st['props']['shots'] as $k => $sh) {
         $text = (string) ($st['scenes'][$sh['k']]['text'] ?? '');
         $rows[] = ['k' => $k, 'text' => $text, 'a' => $sh['s'], 'b' => $sh['e'], 'thumb' => "previews/campaign/$cid/sb_{$id}_$k.jpg?" . (int) (@filemtime(campaign_pub_dir($cid) . "/sb_{$id}_$k.jpg")),
-            'warn' => anim2d_warn($sh, $text, $facts), 'shot' => array_diff_key($sh, ['s' => 1, 'e' => 1, 'k' => 1, 'c' => 1])];
+            'warn' => anim2d_warn($sh, $text, $facts) ?: (isset($sh['cek']) ? 'Kata AI: ' . $sh['cek'] : ''), 'qc' => $st['props']['qc'] ?? '', 'shot' => array_diff_key($sh, ['s' => 1, 'e' => 1, 'k' => 1, 'c' => 1, 'cek' => 1])];
     }
     return $rows;
 }
@@ -458,7 +554,7 @@ function anim2d_shot_update(string $id, string $cid, int $k, ?array $shot, strin
         if ($shot === null) {
             $cast = implode(', ', array_map(fn($p, $i) => "$i = {$p['nama']}", $st['props']['cast'], array_keys($st['props']['cast'])));
             $shot = gemini_quick("Kamu sutradara motion graphic 2D. Perbaiki SATU adegan sesuai permintaan.\nKalimat voice over: \"$text\"\nTokoh (cast): $cast\n" . nar_facts_text($st['research'])
-                . "\nAdegan sekarang: " . json_encode(array_diff_key($old, ['s' => 1, 'e' => 1, 'k' => 1, 'c' => 1]), JSON_UNESCAPED_UNICODE)
+                . "\nAdegan sekarang: " . json_encode(array_diff_key($old, ['s' => 1, 'e' => 1, 'k' => 1, 'c' => 1, 'qc' => 1, 'cek' => 1]), JSON_UNESCAPED_UNICODE)
                 . "\nPermintaan user: \"" . ($note !== '' ? $note : 'Buat ide visual lain yang lebih menggambarkan kalimatnya, dengan scene yang berbeda.') . "\"\n\n" . anim2d_rules($st['set']) . "i = {$old['k']}, mulai dikosongkan.", anim2d_shot_schema(), 0.8);
             if (!$shot) {
                 throw new RuntimeException('AI sedang sibuk atau kuota habis. Coba lagi sebentar, atau ubah adegannya sendiri.');

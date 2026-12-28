@@ -5,10 +5,13 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { C, Cast, Fonts, LK, Tag, cl, ez } from "./kit";
 import { FShot, SCENES } from "./scenes";
 import { Defs } from "./light";
+import { Cue, Word, guessLip } from "./act";
 import { Arrow, Grid, LookBase, LookDefs, LookTop, Torn, lookOf, lookOver, lookScene, lookTime } from "./looks";
 
-export type FlatProps = { fps: number; width: number; height: number; duration: number; lang: string; accent: string; brand: string; note: string; look?: string; cast: Cast[]; shots: FShot[]; steps: { names: string[]; ranges: [number, number][] } };
+export type FlatProps = { fps: number; width: number; height: number; duration: number; lang: string; accent: string; brand: string; note: string; look?: string; lip?: Cue[]; words?: Word[]; cast: Cast[]; shots: FShot[]; steps: { names: string[]; ranges: [number, number][] } };
 const W = 1080, H = 1920, X = 0.36;
+/** Suara narator untuk mulut tokoh: hasil Rhubarb, atau perkiraan dari ejaan kata */
+let src: unknown = null; const voice = (p: FlatProps) => { LK.n = lookOf(p.look); if (src === (p.words ?? p.shots)) return; src = p.words ?? p.shots; LK.words = p.words ?? []; LK.lip = p.lip?.length ? p.lip : guessLip(LK.words); };
 const Frame: React.FC<{ p: FlatProps; children: React.ReactNode }> = ({ p, children }) => { C.yellow = p.accent || "#FFC531";
   return <AbsoluteFill style={{ background: C.ink }}><Fonts><svg viewBox={`0 0 ${W} ${H}`} width={p.width} height={p.height}>{children}<Defs /></svg></Fonts></AbsoluteFill>; };
 const Scene: React.FC<{ p: FlatProps; i: number; t: number }> = ({ p, i, t }) => { const d = p.shots[i], S = SCENES[d.scene] ?? SCENES.judul; const q = { d, t, k: i, cast: p.cast, en: p.lang === "en" }; return LK.n === "flat" ? <S {...q} /> : <>{lookScene(S, SCENES[d.scene] ? d.scene : "judul", q)}</>; };
@@ -22,7 +25,7 @@ const Styled: React.FC<{ p: FlatProps; t: number }> = ({ p, t: t0 }) => { const 
     if (LK.n === "sinematik") { const o = Math.min(i ? cl((t - d.s) / (X / 2)) : 1, last ? 1 : cl((d.e - t) / (X / 2))); return o > 0 ? <g key={i} opacity={o}>{S}</g> : null; }
     const [ex, ey] = dir(i + 1), tx = (1 - k) * dx * 1150 - (sk ? k2 * ex * 1150 : 0), ty = (1 - k) * dy * 1990 - (sk ? k2 * ey * 1990 : 0);
     return <g key={i} transform={tx || ty ? `translate(${tx} ${ty})` : undefined}>{sk && <Grid />}<g filter={sk ? "url(#boil)" : undefined}>{sk && k < 1 && <Arrow dx={dx} dy={dy} k={k} />}{!sk && k < 1 && <Torn dx={dx} dy={dy} />}{tx || ty ? <g clipPath="url(#page)">{S}</g> : S}</g></g>; })}<Over p={p} t={t} /></>; };
-export const Flat: React.FC<FlatProps> = p => { const t = useCurrentFrame() / p.fps; LK.n = lookOf(p.look); if (LK.n !== "flat") return <Frame p={p}><Styled p={p} t={t} /><LookTop /><LookDefs t={t} /></Frame>;
+export const Flat: React.FC<FlatProps> = p => { const t = useCurrentFrame() / p.fps; voice(p); if (LK.n !== "flat") return <Frame p={p}><Styled p={p} t={t} /><LookTop /><LookDefs t={t} /></Frame>;
   // Pergantian adegan bergantian: 0 geser + garis, 1 sapuan kamera (kabur gerak), 2 zoom menembus, 3 geser ke atas
   return <Frame p={p}><defs><filter id="whip" x="-10%" y="0" width="120%" height="100%"><feGaussianBlur stdDeviation="46 0" /></filter></defs>{p.shots.map((d, i) => { const last = i === p.shots.length - 1; if (t < d.s - (i ? X / 2 : 0) || (!last && t >= d.e + X / 2)) return null;
     const k = i ? ez(t, d.s - X / 2, d.s + X / 2) : 1, k2 = last ? 0 : ez(t, d.e - X / 2, d.e + X / 2), m = i % 4, m2 = last ? -1 : (i + 1) % 4, S = <Scene p={p} i={i} t={t} />;
@@ -34,6 +37,6 @@ export const Flat: React.FC<FlatProps> = p => { const t = useCurrentFrame() / p.
     const dx = m === 0 ? -1 : 0, dy = m === 3 ? 1 : 0;
     return <g key={i} transform={k < 1 ? `translate(${(1 - k) * dx * 1150} ${(1 - k) * dy * 1990})` : undefined}>{k < 1 && <rect x={dx < 0 ? W : 0} y={dy ? -70 : 0} width={dx ? 70 : W} height={dy ? 70 : H} fill={C.yellow} />}{k < 1 ? <><defs><clipPath id="pg"><rect width={W} height={H} /></clipPath></defs><g clipPath="url(#pg)">{S}</g></> : S}</g>; })}<Over p={p} t={t} /></Frame>; };
 /** Frame i = adegan ke-i saat semua elemennya sudah tampil */
-export const FlatStills: React.FC<FlatProps> = p => { const i = Math.min(useCurrentFrame(), p.shots.length - 1), d = p.shots[i], t = Math.max(d.s + 0.1, d.e - 0.1); LK.n = lookOf(p.look);
+export const FlatStills: React.FC<FlatProps> = p => { const i = Math.min(useCurrentFrame(), p.shots.length - 1), d = p.shots[i], t = Math.max(d.s + 0.1, d.e - 0.1); voice(p);
   if (LK.n !== "flat") return <Frame p={p}><LookBase />{LK.n === "sketsa" && <Grid />}<g filter={LK.n === "sketsa" ? "url(#boil)" : undefined}><Scene p={p} i={i} t={t} /></g><Over p={p} t={t} /><LookTop /><LookDefs t={t} /></Frame>;
   return <Frame p={p}><Scene p={p} i={i} t={t} /><Over p={p} t={t} /></Frame>; };

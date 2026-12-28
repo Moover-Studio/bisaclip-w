@@ -300,6 +300,8 @@ define('FFPROBE', tool_path('ffprobe'));
 define('FFMPEG_FULL', IS_MAC && APP_BIN === '' ? tool_path('ffmpeg-full', ['/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg']) : FFMPEG);
 // Whisper lokal untuk transkrip per kata (subtitle animasi)
 define('WHISPER_CLI', tool_path('whisper-cli'));
+// Rhubarb Lip Sync (opsional): bentuk mulut tokoh Clip animasi. Folder berisi program + res/ (model suara)
+define('RHUBARB', tool_path('rhubarb', array_map(fn($d) => "$d/rhubarb/rhubarb" . (IS_WIN ? '.exe' : ''), [BIN_DIR, STORAGE_DIR . '/bin'])));
 define('WHISPER_MODEL', STORAGE_DIR . '/models/ggml-large-v3-turbo-q5_0.bin');
 // Python + OpenCV untuk deteksi wajah pembicara (crop vertikal otomatis)
 define('PYTHON', APP_BIN !== '' && is_file(APP_BIN . '/python/bin/python3') ? APP_BIN . '/python/bin/python3'
