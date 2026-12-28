@@ -4922,7 +4922,7 @@ switch ($action) {
                 if (!$ready['ok']) {
                     respond(['error' => $ready['error']], 400);
                 }
-                $set = ['ratio' => 'full', 'review' => $set['review'] && $set['anim_style'] === '2d', 'outro' => false] + $set;
+                $set = ['ratio' => 'full', 'review' => $set['review'] && $set['anim_style'] !== '3d', 'outro' => false] + $set;
             }
             $brand = nar_brand_clean($in['brand'] ?? null);
             // Input user disimpan apa adanya supaya bisa dicek ulang di halaman hasil: teks topik yang diketik, hook yang dipilih

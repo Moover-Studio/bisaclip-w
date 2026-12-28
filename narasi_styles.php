@@ -88,3 +88,12 @@ function nar_grain_filter(int $grain): string
 {
     return $grain > 0 ? ",noise=alls=$grain:allf=t" : '';
 }
+
+/** Gaya Clip animasi: kunci = anim_style, juga nama gambar contoh di assets/anim-style. sketsa / kertas / sinematik = tampilan lain dari adegan 2D (anim/src/flat/looks.tsx). */
+const NAR_ANIM_STYLES = [
+    '2d' => ['2D motion graphic', 'Karakter, ikon, peta, dan grafik berwarna cerah. Cocok untuk semua topik.'],
+    'sketsa' => ['Sketsa spidol', 'Seperti digambar spidol di kertas. Cocok untuk edukasi, tips, dan penjelasan langkah.'],
+    'kertas' => ['Guntingan kertas', 'Kolase kertas dengan gerak stop-motion. Cocok untuk cerita ringan, viral, dan sejarah.'],
+    'sinematik' => ['Sinematik gelap', 'Suasana malam dengan cahaya dramatis. Cocok untuk kriminal, hukum, dan misteri.'],
+    '3d' => ['3D diorama', 'Dunia diorama 3D untuk topik bangunan, alam, dan infrastruktur. Langsung dirender tanpa cek storyboard.'],
+];

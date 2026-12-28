@@ -7,6 +7,12 @@ import { Easing, continueRender, delayRender, interpolate, staticFile } from "re
 export const C = { ink: "#131A3A", night: "#1B2559", night2: "#2C3A85", cream: "#FFF1D6", paper: "#FFFAF0", red: "#F04E37", yellow: "#FFB930",
   teal: "#13A89E", tealD: "#0B6E70", sky: "#8FD3F4", wood: "#8A4B2A", woodD: "#5E2F1B", white: "#fff", skin: "#F2B48C", skin2: "#C98558", grey: "#A9B0CF" };
 export const F = "Mont";
+/** Gaya gambar aktif: flat (2D bawaan), sketsa, kertas, sinematik. Diisi Flat.tsx tiap frame, dibaca teks & looks.tsx */
+export type LookName = "flat" | "sketsa" | "kertas" | "sinematik";
+export const LK: { n: LookName } = { n: "flat" };
+const FILES: [string, string, string][] = [[F, "montserrat-w600", "600"], [F, "montserrat-w800", "800"], [F, "montserrat-w900", "900"], ["Marker", "permanent-marker", "400"], ["Abril", "abril-fatface", "400"], ["Bebas", "bebas-neue", "400"], ["Anton", "anton", "400"], ["Lucky", "luckiest-guy", "400"]];
+/** [font, tebal] untuk teks tebal `w` di gaya aktif */
+const fam = (w: number): [string, number] => LK.n === "sketsa" ? ["Marker", 400] : LK.n === "kertas" ? ["Lucky", 400] : LK.n === "sinematik" ? [w >= 900 ? "Abril" : "Bebas", 400] : [F, w];
 export const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 export const ez = (t: number, a: number, b: number) => interpolate(t, [a, b], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.bezier(0.6, 0, 0.1, 1) });
@@ -21,17 +27,20 @@ export const Fonts: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   const [h] = useState(() => delayRender("font"));
   const [ok, setOk] = useState(false);
   useEffect(() => {
-    Promise.all([600, 800, 900].map(async w => { const f = new FontFace(F, `url(${staticFile(`fonts/montserrat-w${w}.ttf`)})`, { weight: String(w) }); await f.load(); (document.fonts as any).add(f); }))
+    Promise.all((LK.n === "flat" ? FILES.slice(0, 3) : FILES).map(async ([n, u, weight]) => { const f = new FontFace(n, `url(${staticFile(`fonts/${u}.ttf`)})`, { weight }); await f.load(); (document.fonts as any).add(f); }))
       .then(() => { setOk(true); continueRender(h); });
   }, []);
   return ok ? <>{children}</> : null;
 };
-export const textW = (s: string, size: number, w = 900) => { ctx ??= document.createElement("canvas").getContext("2d")!; ctx.font = `${w} ${size}px ${F}`; return ctx.measureText(s).width; };
+export const textW = (s: string, size: number, w = 900) => { ctx ??= document.createElement("canvas").getContext("2d")!; const [f, q] = fam(w); ctx.font = `${q} ${size}px ${f}`; return ctx.measureText(s).width; };
+export const wid = (s: string, size: number, f: string) => { ctx ??= document.createElement("canvas").getContext("2d")!; ctx.font = `${size}px ${f}`; return ctx.measureText(s).width; };
 /** Teks SVG yang ukurannya selalu muat di lebar `max` */
-export const T: React.FC<{ x: number; y: number; s: string; size: number; max?: number; fill?: string; w?: number; anchor?: "middle" | "start" | "end"; o?: number; fit?: string }> =
-  ({ x, y, s, size, max = 940, fill = C.white, w = 900, anchor = "middle", o = 1, fit }) => {
+export const T: React.FC<{ x: number; y: number; s: string; size: number; max?: number; fill?: string; w?: number; anchor?: "middle" | "start" | "end"; o?: number; fit?: string; shadow?: boolean }> =
+  ({ x, y, s, size, max = 940, fill = C.white, w = 900, anchor = "middle", o = 1, fit, shadow }) => {
+    if (shadow && LK.n !== "flat") return null;   // bayangan huruf: gaya lain punya efeknya sendiri
+    const [ff, fw] = fam(w);
     const z = Math.min(size, (size * max) / Math.max(1, textW(fit ?? s, size, w)));
-    return <text x={x} y={y} fontFamily={F} fontWeight={w} fontSize={z} fill={fill} textAnchor={anchor} dominantBaseline="central" opacity={o}>{s}</text>;
+    return <text x={x} y={LK.n === "kertas" ? y + z * 0.05 : y} fontFamily={ff} fontWeight={fw} fontSize={z} fill={fill} textAnchor={anchor} dominantBaseline="central" opacity={o}>{s}</text>;
   };
 export const G: React.FC<{ x?: number; y?: number; s?: number; r?: number; o?: number; children: React.ReactNode }> = ({ x = 0, y = 0, s = 1, r = 0, o = 1, children }) =>
   <g transform={`translate(${x} ${y}) rotate(${r}) scale(${Math.max(0, s)})`} opacity={o}>{children}</g>;

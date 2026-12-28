@@ -606,7 +606,25 @@ function art_vo_words(string $script, string $vo, string $wav16, string $lang, s
         } catch (Throwable $e) {
             return [];
         }
+        // Bocor di belakang: naskah selesai, lalu instruksi / naskah dibacakan lagi → potong tepat setelah naskah pertama
         $k = art_vo_leak($script, $words);
+        $end = $k >= 0 ? art_vo_tail($script, array_slice($words, $k)) : 0;
+        if ($end > 0) {
+            $last = $words[$k + $end - 1][1];
+            $stop = min($last + 0.35, max($last, $words[$k + $end][0] - 0.05));
+            $tmp = "$vo.cut.wav";
+            sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($vo) . ' -t ' . number_format($stop, 3, '.', '')
+                . ' -c:a pcm_s16le ' . sh_arg($tmp), $tail, $code);
+            if ($code === 0 && is_file($tmp)) {
+                rename($tmp, $vo);
+                sh_exec(sh_arg(FFMPEG) . ' -hide_banner -nostdin -y -loglevel error -i ' . sh_arg($vo) . ' -ac 1 -ar 16000 -c:a pcm_s16le ' . sh_arg($wav16));
+                $words = array_slice($words, 0, $k + $end);
+            } else {
+                $k = -1;
+            }
+        } elseif ($end < 0) {
+            $k = -1;
+        }
         if ($k === 0) {
             return $words;
         }
@@ -660,6 +678,35 @@ function art_vo_leak(string $script, array $words): int
         return 0;
     }
     return $best === null || $best === 0 ? -1 : $best;
+}
+
+/** Jumlah kata Whisper sampai naskah selesai kalau sesudahnya ada instruksi TTS / naskah yang terbaca ulang; 0 = bersih, -1 = bocor tapi akhir naskah tidak ketemu. */
+function art_vo_tail(string $script, array $words): int
+{
+    $norm = fn(string $w) => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($w));
+    $st = array_values(array_filter(array_map($norm, preg_split('/\s+/u', $script)), 'strlen'));
+    $ws = array_map(fn($w) => $norm((string) $w[2]), $words);
+    $n = count($st);
+    if ($n < 12 || count($ws) < $n * 1.15) {
+        return 0;
+    }
+    $close = array_slice($st, -6);
+    $end = -1;
+    $best = 2;
+    for ($e = (int) ($n * 0.6); $e <= min(count($ws), (int) ($n * 1.35)); $e++) {   // angka bisa ditulis Whisper lebih pendek / panjang
+        $score = count(array_intersect($close, array_slice($ws, max(0, $e - 6), 6))) + ($ws[$e - 1] === end($close) ? 1 : 0);
+        if ($score > $best) {
+            [$end, $best] = [$e, $score];
+        }
+    }
+    $rest = array_slice($ws, $end > 0 ? $end : (int) ($n * 0.9));
+    $markers = array_diff(['audio', 'profile', 'director', 'directors', 'notes', 'transkrip', 'transcript', 'accent', 'aksen', 'pace', 'style'], $st);
+    $again = false;
+    $first = array_slice($st, 0, 8);
+    for ($i = 0; $i + 8 <= count($rest) && !$again; $i++) {
+        $again = count(array_intersect($first, array_slice($rest, $i, 8))) >= 5;
+    }
+    return $again || count(array_unique(array_intersect($rest, $markers))) >= 2 ? $end : 0;
 }
 
 /** Batas waktu tiap scene dari kata Whisper (pembagian proporsional jumlah kata naskah). */

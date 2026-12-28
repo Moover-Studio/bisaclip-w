@@ -276,7 +276,7 @@ function anim2d_props(array $r, array $sc, array $times, array $words, float $to
             $ranges[$n] = [$ranges[$n][0] < 0 ? round($times[$k][0], 3) : $ranges[$n][0], round($times[$k][1], 3)];
         }
     }
-    return ['style' => '2d', 'fps' => 30, 'width' => 1080, 'height' => 1920, 'duration' => round($total, 3), 'lang' => $set['lang'], 'accent' => $set['anim_accent'], 'brand' => $set['anim_brand'], 'note' => '',
+    return ['style' => '2d', 'look' => $set['anim_style'], 'fps' => 30, 'width' => 1080, 'height' => 1920, 'duration' => round($total, 3), 'lang' => $set['lang'], 'accent' => $set['anim_accent'], 'brand' => $set['anim_brand'], 'note' => '',
         'cast' => $cast, 'shots' => $shots, 'steps' => ['names' => $names, 'ranges' => $ranges]];
 }
 
@@ -307,6 +307,12 @@ function anim2d_sfx(array $props): array
 }
 
 /* ---------- Pratinjau & cek storyboard ---------- */
+/** Gaya sketsa / kertas / sinematik memakai filter gambar: lewat GPU belasan kali lebih cepat daripada tanpa GPU */
+function anim2d_gl(array $props): string
+{
+    return in_array($props['look'] ?? '2d', ['sketsa', 'kertas', 'sinematik'], true) ? ' --gl=angle' : '';
+}
+
 /** Gambar pratinjau: semua adegan ($only = null) atau satu adegan. Ditulis ke folder publik campaign. */
 function anim2d_stills(array $props, string $cid, string $id, ?int $only = null): void
 {
@@ -315,7 +321,7 @@ function anim2d_stills(array $props, string $cid, string $id, ?int $only = null)
     try {
         file_put_contents("$tmp/p.json", json_encode($props, JSON_UNESCAPED_UNICODE));
         $cli = anim_cli($only === null ? 'render' : 'still') . ' FlatStills ' . sh_arg($only === null ? "$tmp/st" : "$tmp/one.jpeg") . ' --props=' . sh_arg("$tmp/p.json")
-            . ' --image-format=jpeg --scale=0.34 --log=error' . ($only === null ? ' --sequence --concurrency=' . anim_conc() : " --frame=$only");
+            . anim2d_gl($props) . ' --image-format=jpeg --scale=0.34 --log=error' . ($only === null ? ' --sequence --concurrency=' . anim_conc() : " --frame=$only");
         sh_exec("$cli 2>&1", $tail, $code);
         $files = $only === null ? (glob("$tmp/st/*.jpeg") ?: []) : [$only => "$tmp/one.jpeg"];
         natsort($files);

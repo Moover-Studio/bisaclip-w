@@ -353,7 +353,7 @@ function anim_render(array $props, string $out, string $tmpDir, string $cancelFl
     file_put_contents($pj, json_encode($props, JSON_UNESCAPED_UNICODE));
     $flat = ($props['style'] ?? '') === '2d';
     $cmd = anim_cli('render') . ($flat ? ' Flat ' : ' Anim ') . sh_arg($out) . ' --props=' . sh_arg($pj) . ' --concurrency=' . anim_conc()
-        . ($flat ? '' : ' --gl=angle') . ' --codec=h264 --crf=' . ($flat ? 18 : 20) . ' --muted --log=info';
+        . ($flat ? anim2d_gl($props) : ' --gl=angle') . ' --codec=h264 --crf=' . ($flat ? 18 : 20) . ' --muted --log=info';
     // run() di Mac/Linux menjalankan "exec <cmd>": "exec cd …" gagal tanpa pesan, jadi perintah dibungkus shell sendiri
     if (!IS_WIN) {
         $cmd = '/bin/sh -c ' . sh_arg($cmd);
@@ -385,7 +385,7 @@ function anim_build(string $id, array $job, string $tmpDir, string $cancelFlag, 
     $stage = fn(string $s, int $p) => update_job($id, ['status' => 'converting', 'stage' => $s, 'progress' => $p]);
     if (($job['phase'] ?? '') === 'render') {
         $props = $st['props'];   // storyboard yang sudah dicek user
-    } elseif ($set['anim_style'] === '2d') {
+    } elseif ($set['anim_style'] !== '3d') {
         $props = anim2d_storyboard($c, $sc, $times, $words, $total, $set, $stage, $cancelFlag, $research);
         if ($set['review']) {
             $stage('Membuat pratinjau adegan…', 23);

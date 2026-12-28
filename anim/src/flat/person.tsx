@@ -28,14 +28,14 @@ const at = (a: P2, b: P2, k: number): P2 => [a[0] + (b[0] - a[0]) * k, a[1] + (b
 const band = (a: P2, b: P2, wa: number, wb: number) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, x = -dy / L, y = dx / L, q = 3;
   return `M${a[0] + x * wa} ${a[1] + y * wa}L${b[0] + x * wb} ${b[1] + y * wb}Q${b[0] + (dx / L) * q} ${b[1] + (dy / L) * q} ${b[0] - x * wb} ${b[1] - y * wb}L${a[0] - x * wa} ${a[1] - y * wa}z`; };
 /** Beberapa ruas menyatu: garis tepi tipis di belakang, warna rata, satu jalur bayangan mengikuti lekuknya */
-const Tube: React.FC<{ d: string[]; path: P2[]; w: number; c: string; o?: number }> = ({ d, path, w, c, o = 0.34 }) => { const D = dk(c, 0.3); return <g>
+export const Tube: React.FC<{ d: string[]; path: P2[]; w: number; c: string; o?: number }> = ({ d, path, w, c, o = 0.34 }) => { const D = dk(c, 0.3); return <g>
   {d.map((v, i) => <path key={i} d={v} fill={D} stroke={D} strokeWidth={2.4} strokeLinejoin="round" />)}{d.map((v, i) => <path key={i} d={v} fill={c} />)}
   <path d={"M" + path.map(q => `${q[0] + w * 0.42} ${q[1] + w * 0.3}`).join("L")} stroke={D} strokeWidth={w * 0.84} fill="none" strokeLinejoin="round" opacity={o} /></g>; };
 
 /** Tangan: pangkal (0,0) di pergelangan, jari ke arah +y, ibu jari di sisi −x */
 const HandG: React.FC<{ kind: Hand; skin: string; p: P2; e: P2; side: number }> = ({ kind, skin, p, e, side }) => {
   const line = dk(skin, 0.3), deg = (Math.atan2(p[1] - e[1], p[0] - e[0]) * 180) / Math.PI - 90;
-  const fin = (x: number, y: number, a: number, l: number, w = 7) => { const r = (a * Math.PI) / 180, d = `M${x} ${y}q${Math.sin(r) * l * 0.5 + (a ? 0 : 1)} ${Math.cos(r) * l * 0.5} ${Math.sin(r) * l} ${Math.cos(r) * l}`; return <g key={x + "" + a} fill="none" strokeLinecap="round"><path d={d} stroke={line} strokeWidth={w + 1.8} /><path d={d} stroke={skin} strokeWidth={w} /></g>; };
+  const fin = (x: number, y: number, a: number, l: number, w = 7) => { const r = (a * Math.PI) / 180, d = `M${x} ${y}q${Math.sin(r) * l * 0.5 + (a ? 0 : 1)} ${Math.cos(r) * l * 0.5} ${Math.sin(r) * l} ${Math.cos(r) * l}`; return <g key={x + "" + a} fill="none" strokeLinecap="round"><path data-o="1" d={d} stroke={line} strokeWidth={w + 1.8} /><path d={d} stroke={skin} strokeWidth={w} /></g>; };
   const palm = <path d="M-9 -5Q-13 8 -12 19Q-10 27 0 27Q11 27 12.500 18Q13 6 9 -5z" fill={skin} />;
   return <g transform={`translate(${p[0]} ${p[1]}) rotate(${deg}) scale(${side} 1)`}>
     {kind === "open" && <>{fin(-10, 9, -52, 20, 8)}{fin(9.5, 21, 21, 19, 6.4)}{fin(3.600, 23, 8, 24)}{fin(-3, 23, -5, 25)}{fin(-8.600, 21, -18, 22)}{palm}<path d="M-6 17Q1 11 8 14" stroke={line} strokeWidth={1.600} fill="none" opacity={0.55} /></>}
@@ -57,7 +57,7 @@ export const Person: React.FC<{ x: number; y: number; s?: number; flip?: boolean
       {long ? <><Tube c={shirt} w={13 * w} path={[a, e, cu]} d={[limb(a, e, 20 * w, 16 * w), band(e, cu, 16 * w, 12.500 * w), limb(e, at(e, h, 0.1), 16 * w, 15.500 * w)]} /><path d={band(at(e, h, 0.86), at(e, h, 0.97), 13 * w, 13 * w)} fill={cw} stroke={dk(cw, 0.3)} strokeWidth={1.600} />
         <path d={`M${e[0] - 9} ${e[1] - 6}q9 6 17 1M${e[0] - 6} ${e[1] + 5}q7 3 12 0`} stroke={sD} strokeWidth={2} fill="none" opacity={0.7} strokeLinecap="round" /></>
         : <><Tube c={skin} w={10 * w} path={[sl, e, h]} d={[limb(at(a, e, 0.5), e, 15 * w, 12.500 * w), limb(e, h, 12.500 * w, 8.500 * w)]} /><path d={band(sl, at(a, e, 0.84), 16 * w, 13 * w)} fill={skD} opacity={0.5} /><Tube c={shirt} w={16 * w} path={[a, sl]} d={[limb(a, at(a, e, 0.4), 20 * w, 19.500 * w), band(a, sl, 20 * w, 20.500 * w)]} /><path d={band(at(a, e, 0.655), at(a, e, 0.675), 20 * w, 20 * w)} fill={sD} opacity={0.55} /></>}
-      {style !== "hijab" && <circle cx={a[0] - Math.sign(a[0]) * 3} cy={a[1] + 1} r={18.600 * w} fill={shirt} />}
+      {style !== "hijab" && <circle cx={a[0] - Math.sign(a[0]) * 3} cy={a[1] + 1} r={18.600 * w} data-n="1" fill={shirt} />}
       {outfit === "polisi" && <path d={limb([a[0] - 9, a[1] - 13], [a[0] + 9, a[1] - 13], 5, 5)} fill={C.yellow} />}</g>; };
     const hp = fem ? 20 : 22, tw = fem ? 22.500 : 24.500;
     const leg = (d: number) => { const sw = Math.sin(walk + (d > 0 ? Math.PI : 0)) * (walk ? 0.5 : 0), kn: P2 = [d * (hp + 2) + Math.sin(sw) * 118, -252 + Math.cos(sw) * 122], b2 = sw - (walk ? Math.max(0, Math.cos(walk + (d > 0 ? Math.PI : 0))) * 0.7 : 0), an: P2 = [kn[0] + d * 2.500 + Math.sin(b2) * 112, kn[1] + Math.cos(b2) * 113], hem: P2 = [an[0], an[1] - 1], sn = outfit === "santai";
@@ -68,7 +68,7 @@ export const Person: React.FC<{ x: number; y: number; s?: number; flip?: boolean
     const o = mood === "angry" ? 5 : 0, up = mood === "shock" ? 7 : talk ? 1.500 + Math.sin(t * 6) * 1.500 : 0, m = talk ? 1.500 + Math.abs(Math.sin(t * 15) * Math.sin(t * 6.3 + seed)) * 9 : 0, mw = 9 + Math.sin(t * 11 + seed) * 2.500;
     const hD = dk(hair, 0.35), hL = lt(hair, 0.22), eye = (q: number) => { const ry = mood === "shock" ? 10.500 : mood === "happy" ? 7.200 : 8.300, lid = blink ? 1 : mood === "tired" ? 0.52 : mood === "angry" ? 0.3 : 0.12; return <g key={q} transform={`translate(${q} -467)`}>
       <ellipse rx={9.500} ry={ry} fill="#fff" />{!blink && <><circle cx={look * 1.500} cy={mood === "tired" ? 2.500 : 0.5} r={mood === "shock" ? 4.600 : 5.800} fill="#4A2A1A" /><circle cx={look * 1.500} cy={mood === "tired" ? 2.500 : 0.5} r={mood === "shock" ? 2.300 : 3.200} fill="#120A0A" /><circle cx={look * 1.500 - 2} cy={-2} r={1.800} fill="#fff" /></>}
-      <path d={`M-10.500 0.500A10.500 ${ry + 1} 0 0 1 10.500 0.500Q0 ${(lid * 2 - 1) * ry * 2} -10.500 0.500z`} fill={skD} /><path d={`M-10.500 0.500Q0 ${(lid * 2 - 1) * ry * 2} 10.500 0.500`} stroke="#25151A" strokeWidth={fem ? 3.400 : 2.600} fill="none" strokeLinecap="round" />{fem && <path d={q < 0 ? "M-10 0l-4 -3" : "M10 0l4 -3"} stroke="#25151A" strokeWidth={2.600} strokeLinecap="round" />}
+      <path d={`M-10.500 0.500A10.500 ${ry + 1} 0 0 1 10.500 0.500Q0 ${(lid * 2 - 1) * ry * 2} -10.500 0.500z`} data-n="1" fill={skD} /><path d={`M-10.500 0.500Q0 ${(lid * 2 - 1) * ry * 2} 10.500 0.500`} stroke="#25151A" strokeWidth={fem ? 3.400 : 2.600} fill="none" strokeLinecap="round" />{fem && <path d={q < 0 ? "M-10 0l-4 -3" : "M10 0l4 -3"} stroke="#25151A" strokeWidth={2.600} strokeLinecap="round" />}
       {mood === "tired" && <path d="M-7 11q7 4 14 0" stroke={skD} strokeWidth={2} fill="none" />}</g>; };
     return <g transform={`translate(${x} ${y}) scale(${flip ? -s : s} ${s})`}>
       <ellipse cx={4} cy={0} rx={112} ry={17} fill="url(#dim)" /><ellipse cx={0} cy={-1} rx={64} ry={8} fill="#0B0F2B" opacity={0.25} />
