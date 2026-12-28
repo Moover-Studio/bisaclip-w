@@ -4,11 +4,12 @@ import React from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { C, Cast, Fonts, Tag, cl, ez } from "./kit";
 import { FShot, SCENES } from "./scenes";
+import { Defs } from "./light";
 
 export type FlatProps = { fps: number; width: number; height: number; duration: number; lang: string; accent: string; brand: string; note: string; cast: Cast[]; shots: FShot[]; steps: { names: string[]; ranges: [number, number][] } };
 const W = 1080, H = 1920, X = 0.36;
 const Frame: React.FC<{ p: FlatProps; children: React.ReactNode }> = ({ p, children }) => { C.yellow = p.accent || "#FFC531";
-  return <AbsoluteFill style={{ background: C.ink }}><Fonts><svg viewBox={`0 0 ${W} ${H}`} width={p.width} height={p.height}>{children}</svg></Fonts></AbsoluteFill>; };
+  return <AbsoluteFill style={{ background: C.ink }}><Fonts><svg viewBox={`0 0 ${W} ${H}`} width={p.width} height={p.height}>{children}<Defs /></svg></Fonts></AbsoluteFill>; };
 const Scene: React.FC<{ p: FlatProps; i: number; t: number }> = ({ p, i, t }) => { const d = p.shots[i], S = SCENES[d.scene] ?? SCENES.judul; return <S d={d} t={t} k={i} cast={p.cast} en={p.lang === "en"} />; };
 const Over: React.FC<{ p: FlatProps; t: number }> = ({ p, t }) => { const { names, ranges } = p.steps, i = ranges.findIndex(([a, b]) => t >= a && t < b);
   return <g>{i >= 0 && names.length > 1 && <g>{names.map((_, j) => { const w = Math.min(110, 560 / names.length); return <rect key={j} x={60 + j * (w + 12)} y={96} width={w} height={16} rx={8} fill={j < i ? "#fff" : j === i ? C.yellow : "#fff"} opacity={j <= i ? 1 : 0.35} stroke={C.ink} strokeOpacity={0.25} strokeWidth={3} />; })}</g>}
