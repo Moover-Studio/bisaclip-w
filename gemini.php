@@ -130,6 +130,9 @@ function gemini_generate(array $parts, array $schema, string $cancelFlag, ?calla
             'responseMimeType' => 'application/json',
             'responseSchema' => $schema,
             'temperature' => $temperature,
+            // Batas jawaban: jawaban normal (termasuk token berpikir) < 25 rb token. Tanpa batas, model yang "macet" bisa menulis
+            // sampai 65 rb token (± Rp 4.000 per panggilan, 5 menit) lalu terpotong dan tetap ditagih.
+            'maxOutputTokens' => 32768,
         ],
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
@@ -159,7 +162,8 @@ function gemini_generate(array $parts, array $schema, string $cancelFlag, ?calla
                     return [$data, $res['modelVersion'] ?? $model, $res['usageMetadata'] ?? []];
                 }
                 $errors[$model] = 'invalid';
-                continue; // jawaban terpotong/tidak valid: ulangi
+                // Jawaban terpotong (batas token) / tidak valid: jangan ulangi model yang sama (mahal & biasanya macet lagi), pindah model
+                break;
             }
             $errors[$model] = $code;
             if (!in_array($code, [429, 500, 503, 504], true)) {
