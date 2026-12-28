@@ -10,7 +10,7 @@ $styles = nar_styles_public();
 $anim = !empty($_GET['anim']);   // Clip animasi: alur sama dengan narasi, visual dirender sebagai animasi (anim_lib.php)
 if ($anim) {
     require_once __DIR__ . '/anim2d_lib.php';
-    $anim2d = ['scenes' => array_map(fn($x) => ['n' => $x[0], 'f' => $x[2]], ANIM2D_SCENES), 'items' => ANIM2D_ITEMS, 'icons' => ANIM2D_ICONS, 'moods' => ANIM2D_MOODS, 'latar' => ANIM2D_LATAR];
+    $anim2d = ['scenes' => array_map(fn($x) => ['n' => $x[0], 'f' => $x[2]], ANIM2D_SCENES), 'items' => ANIM2D_ITEMS, 'icons' => ANIM2D_ICONS, 'moods' => ANIM2D_MOODS, 'latar' => ANIM2D_LATAR, 'aksi' => ANIM2D_AKSI, 'kamera' => ANIM2D_KAMERA];
 }
 $h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
 ensure_dirs();
@@ -378,7 +378,7 @@ ensure_dirs();
   .sb-l b { font-size: 12px; } .sb-l .btn { justify-self: start; }
   .sb-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
   .sb-g label { display: grid; gap: 4px; font-size: 11.5px; color: var(--muted); }
-  .sb-i { display: flex; gap: 6px; } .sb-i .icon-btn { flex: none; width: 34px; height: 34px; }
+  .sb-i { display: flex; gap: 6px; } .sb-i[data-who] { flex-wrap: wrap; } .sb-i[data-who] select { flex: 1 1 130px; } .sb-i[data-who] input { flex: 1 1 100%; } .sb-i .icon-btn { flex: none; width: 34px; height: 34px; }
   @media (max-width: 640px) { .sb-list { grid-template-columns: 1fr; } .sb.open { grid-template-columns: 1fr; } .sb.open .sb-th { width: 150px; } .sb-i { flex-wrap: wrap; } }
   @media (max-width: 640px) { .rv { grid-template-columns: 1fr; } .rv .th { width: 100%; } }
 
@@ -1099,6 +1099,8 @@ $('prog').addEventListener('click', async e => {
 /* ---------- Cek storyboard (Clip animasi 2D) ---------- */
 // Tiap adegan: pratinjau gambar + kalimatnya. Bisa diubah sendiri (isian mengikuti jenis adegan) atau direvisi AI lewat kalimat biasa.
 const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
+const CAM2 = { '': 'otomatis', masuk: 'mendekat', mundur: 'menjauh', geser: 'geser samping', naik: 'naik', miring: 'miring', goyang: 'goyang (tegang)', kejut: 'kejut (dolly zoom)' };
+const AKSI2 = { '': 'aksi otomatis', pegang: 'memegang benda', telepon: 'menelepon', tunjuk: 'menunjuk', lipat: 'bersedekap', pikir: 'berpikir', lambai: 'melambai', pinggang: 'berkacak pinggang', takut: 'ketakutan', borgol: 'diborgol' };
 const iconOpts = v => opts([['', 'Tanpa ikon'], ...A2.icons.map(i => [i, i.replace(/_/g, ' ')])], v || '');
 function sbForm(r) {
   const d = S.sbDraft, has = f => A2.scenes[d.scene].f.includes(f), inp = (k, l, max, ph = '') => `<label><span>${l}</span><input class="input" data-f="${k}" maxlength="${max}" value="${esc(d[k] ?? '')}" placeholder="${ph}"></label>`;
@@ -1107,7 +1109,8 @@ function sbForm(r) {
   return `<div class="sb-ed">
     <div class="sb-g"><label><span>Jenis adegan</span><select class="input" data-f="scene">${opts(Object.entries(A2.scenes).map(([k, x]) => [k, x.n]), d.scene)}</select></label>
       ${has('icon') ? `<label><span>Ikon</span><select class="input" data-f="icon">${iconOpts(d.icon)}</select></label>` : ''}
-      ${has('latar') ? `<label><span>Latar</span><select class="input" data-f="latar">${opts(A2.latar.map(l => [l, l || 'polos']), d.latar)}</select></label>` : ''}
+      ${has('latar') ? `<label><span>Latar</span><select class="input" data-f="latar">${opts(A2.latar.map(l => [l, l === 'rs' ? 'rumah sakit' : l || 'polos']), d.latar)}</select></label>` : ''}
+      <label><span>Kamera</span><select class="input" data-f="kamera">${opts(A2.kamera.map(c => [c, CAM2[c]]), d.kamera || '')}</select></label>
       ${has('title') ? inp('title', 'Judul', 60) : ''}${has('caption') ? inp('caption', 'Keterangan', 48) : ''}
       ${has('value') ? `${has('values') ? '' : `<label><span>Angka penuh</span><input class="input" type="number" step="any" data-f="value" value="${d.value ?? ''}" placeholder="mis. 10000000"></label>`}${inp('prefix', 'Awalan', 5, 'Rp')}${inp('suffix', 'Satuan', 16, 'tahun, %')}` : ''}
       ${has('pick') ? `<label><span>Disorot</span><select class="input" data-f="pick">${opts(d.scene === 'boleh' ? [['0', 'Dilarang'], ['1', 'Boleh']] : [['-1', 'Tidak ada'], ...d.items.map((x, i) => [String(i), `${i + 1}. ${x.label}`])], String(d.pick))}</select></label>` : ''}</div>
@@ -1116,7 +1119,7 @@ function sbForm(r) {
         ${has('values') ? `<input class="input" type="number" step="any" data-k="value" value="${x.value ?? ''}" placeholder="Angka">` : ['pasal', 'chat'].includes(d.scene) ? '' : `<select class="input" data-k="icon">${iconOpts(x.icon)}</select>`}
         <button type="button" class="btn ghost icon-btn" data-sb="del-item" data-i="${i}" aria-label="Hapus isi"${d.items.length <= mn ? ' disabled' : ''}>${ic('x')}</button></div>`).join('')}
       ${d.items.length < mx ? `<button type="button" class="btn sm" data-sb="add-item">+ Tambah isi</button>` : ''}</div>` : ''}
-    ${nWho ? `<div class="sb-l"><b>Tokoh</b>${Array.from({ length: nWho }, (_, i) => { const w = d.who[i] || { i, mood: 'biasa', ucap: '' }; return `<div class="sb-i" data-who="${i}"><select class="input" data-k="i">${opts([0, 1, 2, 3].map(n => [String(n), `Tokoh ${n + 1}`]), String(w.i))}</select><select class="input" data-k="mood">${opts(cast, w.mood)}</select>
+    ${nWho ? `<div class="sb-l"><b>Tokoh</b>${Array.from({ length: nWho }, (_, i) => { const w = d.who[i] || { i, mood: 'biasa', ucap: '' }; return `<div class="sb-i" data-who="${i}"><select class="input" data-k="i">${opts([0, 1, 2, 3].map(n => [String(n), `Tokoh ${n + 1}`]), String(w.i))}</select><select class="input" data-k="mood" aria-label="Suasana">${opts(cast, w.mood)}</select><select class="input" data-k="aksi" aria-label="Aksi">${opts(A2.aksi.map(a => [a, AKSI2[a]]), w.aksi || '')}</select>${(w.aksi || '') === 'pegang' ? `<select class="input" data-k="pegang" aria-label="Benda yang dipegang">${iconOpts(w.pegang)}</select>` : ''}
         ${has('ucap') ? `<input class="input" data-k="ucap" maxlength="60" value="${esc(w.ucap || '')}" placeholder="Ucapan di balon kata">` : ''}</div>`; }).join('')}</div>` : ''}
     <div class="sb-a"><button type="button" class="btn primary sm" data-sb="save">${ic('check')} Simpan &amp; lihat</button><button type="button" class="btn sm ghost" data-sb="close">Batal</button></div></div>`;
 }
@@ -1153,6 +1156,7 @@ if (ANIM) {
   };
   $('prog').addEventListener('input', e => { if (e.target.closest('.sb-ed')) read(e.target); });
   $('prog').addEventListener('change', e => {
+    if (e.target.dataset.k === 'aksi') return paintProg();   // isian benda muncul hanya untuk aksi memegang
     if (e.target.dataset.f !== 'scene') return;
     const d = S.sbDraft, [mn, mx] = A2.items[d.scene] || [0, 0];   // jenis baru: jumlah isi disesuaikan
     while (d.items.length < mn) d.items.push({ label: '', note: '', icon: '' });

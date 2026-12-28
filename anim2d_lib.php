@@ -28,6 +28,15 @@ const ANIM2D_SCENES = [
     'berita' => ['Koran / viral', 'halaman koran: title = judul berita, icon = fotonya. Untuk kejadian yang ramai diberitakan', ['title', 'caption', 'icon']],
     'uang' => ['Uang berpindah', 'uang / barang berpindah dari who[0] ke who[1]: value, prefix, icon (uang, tas, dokumen)', ['title', 'icon', 'value', 'who2', 'latar']],
     'akibat' => ['Sebab → akibat', 'items tepat 2: [0] sebab, [1] akibat, dengan icon', ['title', 'items']],
+    'wajah' => ['Close-up wajah', 'wajah who[0] memenuhi layar: reaksi kaget, marah, sedih, atau lega. title = perasaannya', ['title', 'caption', 'who1', 'latar']],
+    'telepon' => ['Menelepon', 'layar terbagi dua, who[0] menelepon who[1] dari tempat berbeda, masing-masing dengan ucap. Untuk penipuan, kabar, janji', ['title', 'who2', 'ucap', 'latar']],
+    'kendara' => ['Naik mobil', 'who[0] menyetir (who[1] penumpang, opsional), jalan bergerak. Untuk perjalanan, mudik, kabur. latar malam kalau malam', ['title', 'caption', 'icon', 'who2', 'latar']],
+    'jalan' => ['Berjalan / dikejar', 'who[0] berjalan di trotoar, kamera mengikuti. mood kaget / marah = berlari, who[1] (opsional) mengejar atau menemani', ['title', 'caption', 'icon', 'who2', 'latar']],
+    'meja' => ['Bekerja di meja', 'who[0] di depan laptop, items 0-3 (icon) = hal yang dikerjakan atau dipikirkan', ['title', 'icon', 'items', 'who1', 'latar']],
+    'kios' => ['Jual beli', 'who[0] pembeli dan who[1] penjual di kios. items 0-3 = barang dagangan dengan icon, value + prefix = harga kalau disebut', ['title', 'icon', 'value', 'items', 'who2', 'latar']],
+    'konferensi' => ['Podium', 'who[0] pejabat / juru bicara di podium dengan mikrofon dan wartawan, ucap = pernyataannya, icon = lembaganya', ['title', 'caption', 'icon', 'who1', 'ucap']],
+    'papan' => ['Papan tulis', 'who[0] menjelaskan 2-3 poin di papan: items label + note + icon', ['title', 'items', 'who1', 'latar']],
+    'tangkap' => ['Ditangkap', 'who[0] petugas membawa who[1] yang diborgol, lampu sirene. HANYA kalau kalimatnya memang tentang penangkapan', ['title', 'caption', 'who2', 'latar']],
 ];
 /** Ikon di anim/src/flat/icons.tsx */
 const ANIM2D_ICONS = ['drum', 'speaker', 'rumah', 'gedung', 'uang', 'koin', 'emas', 'palu', 'timbangan', 'gembok', 'borgol', 'perisai', 'dokumen', 'ponsel', 'chat', 'mobil', 'motor', 'jalan',
@@ -35,12 +44,19 @@ const ANIM2D_ICONS = ['drum', 'speaker', 'rumah', 'gedung', 'uang', 'koin', 'ema
     'naik', 'turun', 'jabat', 'kepalan', 'orang', 'keluarga', 'tidur', 'kunci', 'target', 'piala', 'virus', 'obat', 'pesawat', 'kapal', 'tas', 'laptop', 'matahari', 'bulan',
     'suara_pemilu', 'silang', 'centang', 'minyak', 'sekolah'];
 const ANIM2D_MOODS = ['biasa', 'senang', 'marah', 'kaget', 'sedih', 'lelah'];
-const ANIM2D_LATAR = ['', 'malam', 'kota', 'jalan', 'kantor', 'sidang', 'rumah'];
-const ANIM2D_RAMBUT = ['short', 'messy', 'bun', 'hijab', 'peci', 'cap', 'botak'];
-const ANIM2D_BAJU = ['kuning', 'biru', 'merah', 'hijau', 'ungu', 'putih', 'tosca', 'pink'];
-const ANIM2D_KOSTUM = ['santai', 'polisi', 'hakim', 'jas', 'dokter'];
+const ANIM2D_LATAR = ['', 'malam', 'kota', 'jalan', 'kantor', 'sidang', 'rumah', 'pasar', 'kelas', 'rs', 'sawah', 'gang', 'kafe', 'gudang'];
+/** Aksi tokoh (Aksi di person.tsx) & gerak kamera (camOf di cam.tsx). Kosong = otomatis sesuai suasana */
+const ANIM2D_AKSI = ['', 'pegang', 'telepon', 'tunjuk', 'lipat', 'pikir', 'lambai', 'pinggang', 'takut', 'borgol'];
+const ANIM2D_KAMERA = ['', 'masuk', 'mundur', 'geser', 'naik', 'miring', 'goyang', 'kejut'];
+const ANIM2D_RAMBUT = ['short', 'messy', 'bun', 'hijab', 'peci', 'cap', 'botak', 'panjang', 'bob', 'keriting', 'kuncir', 'jambul'];
+const ANIM2D_BAJU = ['kuning', 'biru', 'merah', 'hijau', 'ungu', 'putih', 'tosca', 'pink', 'hitam', 'abu', 'oranye', 'cokelat', 'krem', 'marun'];
+const ANIM2D_KOSTUM = ['santai', 'polisi', 'hakim', 'jas', 'dokter', 'kemeja', 'batik', 'hoodie', 'kurir', 'pelajar', 'proyek', 'pedagang'];
+const ANIM2D_KULIT = ['sedang', 'terang', 'sawo', 'gelap', 'pekat'];
+const ANIM2D_BADAN = ['sedang', 'kurus', 'gemuk', 'kekar'];
+const ANIM2D_USIA = ['dewasa', 'anak', 'lansia'];
+const ANIM2D_AKSESORI = ['tidak', 'kacamata', 'kacamata_hitam', 'kumis', 'jenggot', 'masker'];
 /** Jumlah items [minimal, maksimal] adegan yang memakainya */
-const ANIM2D_ITEMS = ['waktu' => [2, 4], 'berkas' => [0, 2], 'pasal' => [0, 1], 'timbang' => [2, 2], 'daftar' => [2, 4], 'grafik' => [2, 5], 'banding' => [2, 2], 'proses' => [2, 4], 'objek' => [0, 4], 'chat' => [2, 3], 'akibat' => [2, 2]];
+const ANIM2D_ITEMS = ['waktu' => [2, 4], 'berkas' => [0, 2], 'pasal' => [0, 1], 'timbang' => [2, 2], 'daftar' => [2, 4], 'grafik' => [2, 5], 'banding' => [2, 2], 'proses' => [2, 4], 'objek' => [0, 4], 'chat' => [2, 3], 'akibat' => [2, 2], 'meja' => [0, 3], 'kios' => [0, 3], 'papan' => [2, 3]];
 
 function anim2d_shot_schema(): array
 {
@@ -49,11 +65,11 @@ function anim2d_shot_schema(): array
     return ['type' => 'OBJECT', 'properties' => [
         'i' => ['type' => 'INTEGER'], 'scene' => ['type' => 'STRING', 'enum' => array_keys(ANIM2D_SCENES)], 'title' => $s, 'caption' => $s, 'icon' => $icon,
         'items' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['label' => $s, 'note' => $s, 'icon' => $icon, 'value' => ['type' => 'NUMBER']], 'required' => ['label', 'note', 'icon']]],
-        'who' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['i' => ['type' => 'INTEGER'], 'mood' => ['type' => 'STRING', 'enum' => ANIM2D_MOODS], 'ucap' => $s], 'required' => ['i', 'mood', 'ucap']]],
+        'who' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['i' => ['type' => 'INTEGER'], 'mood' => ['type' => 'STRING', 'enum' => ANIM2D_MOODS], 'ucap' => $s, 'aksi' => ['type' => 'STRING', 'enum' => [...array_slice(ANIM2D_AKSI, 1), 'otomatis']], 'pegang' => $icon], 'required' => ['i', 'mood', 'ucap', 'aksi', 'pegang']]],
         'value' => ['type' => 'NUMBER'], 'prefix' => $s, 'suffix' => $s, 'pick' => ['type' => 'INTEGER'],
-        'latar' => ['type' => 'STRING', 'enum' => [...array_slice(ANIM2D_LATAR, 1), 'polos']],
+        'latar' => ['type' => 'STRING', 'enum' => [...array_slice(ANIM2D_LATAR, 1), 'polos']], 'kamera' => ['type' => 'STRING', 'enum' => [...array_slice(ANIM2D_KAMERA, 1), 'otomatis']],
         'mulai' => $s, 'kata' => ['type' => 'ARRAY', 'items' => $s],
-    ], 'required' => ['i', 'scene', 'title', 'caption', 'icon', 'items', 'who', 'value', 'prefix', 'suffix', 'pick', 'latar', 'mulai', 'kata']];
+    ], 'required' => ['i', 'scene', 'title', 'caption', 'icon', 'items', 'who', 'value', 'prefix', 'suffix', 'pick', 'latar', 'kamera', 'mulai', 'kata']];
 }
 
 /** Penjelasan isian yang dipakai bersama oleh storyboard penuh & revisi satu adegan */
@@ -66,10 +82,11 @@ function anim2d_rules(array $set): string
     return "Jenis adegan (scene):\n$sc"
         . "Isian:\n- title & label maks. 4 kata, caption maks. 5 kata, note maks. 4 kata (24 huruf), Bahasa " . ($set['lang'] === 'en' ? 'Inggris' : 'Indonesia') . ". caption = info TAMBAHAN, jangan mengulang title. Kosongkan kalau tidak perlu.\n"
         . "- icon: pilih yang benar-benar menggambarkan bendanya; \"kosong\" kalau tidak ada yang cocok.\n"
-        . "- who: i = nomor tokoh dari daftar cast, mood sesuai perasaannya di kalimat itu.\n"
+        . "- who: i = nomor tokoh dari daftar cast, mood sesuai perasaannya di kalimat itu. aksi = salah satu dari: pegang (memegang benda), telepon, tunjuk, lipat (tangan bersedekap), pikir, lambai, pinggang (berkacak pinggang), takut, borgol, atau otomatis kalau cukup mengikuti mood. pegang = icon benda di tangannya kalau aksinya pegang, selain itu kosong. Variasikan aksi antar adegan.\n"
+        . "- kamera: masuk (mendekat, tegang), mundur (menjauh, sedih / kesimpulan), geser, naik, miring (gelisah), goyang (marah, kacau), kejut (tersentak kaget), atau otomatis.\n"
         . "- value: angka penuh (10 juta = 10000000), prefix mata uang (Rp / US$), suffix satuan (tahun, bulan, hari, %, orang; WAJIB kalau bukan uang). 0 kalau adegan tidak memakai angka. HANYA angka yang ada di kalimat / fakta. Jangan mengarang angka, nama, pasal, atau tahun.\n"
         . "- pick: indeks yang disorot mulai 0, atau -1.\n"
-        . "- latar (untuk adegan bertokoh): malam, kota, jalan, kantor, sidang, rumah, polos.\n"
+        . "- latar (untuk adegan bertokoh): malam, kota, jalan, kantor, sidang, rumah, pasar, kelas, rs (rumah sakit), sawah (desa), gang (kampung), kafe, gudang, polos. Pilih tempat kejadiannya dan ganti-ganti, jangan memakai latar yang sama terus.\n"
         . "- kata: 1-4 kata TUNGGAL yang disalin persis dari kalimatnya, berurutan; elemen ke-1, ke-2, dst. (benda utama / item / balon kata) muncul tepat saat kata itu diucapkan. Isi sebanyak elemen di adegan itu.\n";
 }
 
@@ -85,20 +102,47 @@ function anim2d_storyboard(array $c, array $sc, array $times, array $words, floa
     $prompt = "Kamu sutradara motion graphic 2D vertikal untuk TikTok: gambar bercerita, ganti visual tiap 2-5 detik, penonton paham walau tanpa suara.\n"
         . "Topik: \"{$c['topic']}\"\nJudul: \"{$c['title']}\"\n" . ($research ? "\n" . nar_facts_text($research) . "\n" : '')
         . "\nNaskah voice over (berurutan):\n" . implode("\n", $list) . "\n\n"
-        . "1. cast: 2-4 tokoh yang dipakai konsisten di seluruh video (nama = perannya, mis. \"Pemain drum\"). Tampilan harus saling berbeda. Jangan meniru wajah orang nyata.\n"
+        . "1. cast: 2-4 tokoh yang dipakai konsisten di seluruh video (nama = perannya, mis. \"Pemain drum\"). Tampilan harus saling berbeda jelas: rambut, baju, badan, dan usia. rambut perempuan = bun, hijab, panjang, bob, kuncir; sisanya laki-laki. kostum sesuai perannya (kurir, pedagang, pelajar, proyek = pekerja bangunan, batik, kemeja, hoodie, jas). " . anim2d_casting() . " Jangan meniru wajah orang nyata.\n"
         . "2. shots: TEPAT satu shot per S (i = nomor S), urut. S bertanda \"boleh 2 shot\" boleh dipecah jadi dua shot dengan i sama: shot kedua diisi mulai = kata pertama bagian keduanya (disalin persis). Selain itu mulai dikosongkan.\n\n"
         . anim2d_rules($set)
-        . "Aturan sutradara:\n- Pilih adegan dari MAKNA kalimat: kejadian → tokoh / dialog / massa, uang → denda / uang / angka, hukum → pasal / berkas / penjara, urutan → proses / waktu.\n"
-        . "- Shot pertama harus paling menarik (tokoh, dialog, massa, atau judul). Jangan memakai scene yang sama dua kali berturut-turut, dan tiap scene maksimal 2 kali dalam satu video.\n"
-        . "- Paling sedikit sepertiga shot menampilkan tokoh. judul maksimal 2 kali. Shot terakhir: tanya kalau kalimatnya mengajak penonton, selain itu bebas.";
+        . "Aturan sutradara:\n- Pilih adegan dari MAKNA kalimat: kejadian → tokoh / dialog / massa / jalan / kendara / telepon, emosi → wajah, transaksi → kios / uang, uang → denda / angka, hukum → pasal / berkas / penjara / tangkap, pernyataan resmi → konferensi, penjelasan → papan / meja, urutan → proses / waktu.\n"
+        . "- Shot pertama harus paling menarik dan berisi tokoh yang sedang mengalami kejadiannya (wajah, dialog, telepon, jalan, atau massa), bukan judul. Jangan memakai scene yang sama dua kali berturut-turut, dan tiap scene maksimal 1 kali kalau videonya kurang dari 12 shot, selain itu 2 kali.\n"
+        . "- Sekitar setengah shot menampilkan tokoh, dengan tempat dan aksi yang berbeda-beda. Pakai paling sedikit 3 shot dari kelompok ini, pilih yang paling cocok dengan kalimatnya: wajah, jalan, kendara, telepon, meja, kios, konferensi, papan, tangkap. judul maksimal 2 kali. Shot terakhir: tanya kalau kalimatnya mengajak penonton, selain itu bebas.";
     $schema = ['type' => 'OBJECT', 'properties' => [
         'cast' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['nama' => ['type' => 'STRING'], 'rambut' => ['type' => 'STRING', 'enum' => ANIM2D_RAMBUT], 'baju' => ['type' => 'STRING', 'enum' => ANIM2D_BAJU],
-            'kulit' => ['type' => 'STRING', 'enum' => ['sedang', 'gelap', 'terang']], 'kostum' => ['type' => 'STRING', 'enum' => ANIM2D_KOSTUM]], 'required' => ['nama', 'rambut', 'baju', 'kulit', 'kostum']]],
+            'kulit' => ['type' => 'STRING', 'enum' => ANIM2D_KULIT], 'kostum' => ['type' => 'STRING', 'enum' => ANIM2D_KOSTUM], 'badan' => ['type' => 'STRING', 'enum' => ANIM2D_BADAN], 'usia' => ['type' => 'STRING', 'enum' => ANIM2D_USIA], 'aksesori' => ['type' => 'STRING', 'enum' => ANIM2D_AKSESORI]], 'required' => ['nama', 'rambut', 'baju', 'kulit', 'kostum', 'badan', 'usia', 'aksesori']]],
         'shots' => ['type' => 'ARRAY', 'items' => anim2d_shot_schema()]], 'required' => ['cast', 'shots']];
     $stage('Menyusun storyboard…', 20);
     [$r] = gemini_generate([['text' => $prompt]], $schema, $cancelFlag, fn($x) => $stage('Storyboard: ' . $x, 20), 0.6);
     $GLOBALS['ANIM_RAW_STORYBOARD'] = $r;
     return anim2d_props($r, $sc, $times, $words, $total, $set);
+}
+
+/** Arahan casting acak per video, supaya tokoh tidak "itu-itu lagi" dari satu video ke video berikutnya */
+function anim2d_casting(): string
+{
+    $pick = fn($l) => $l[array_rand($l)];
+    return 'Untuk video ini utamakan (kalau cocok dengan perannya): rambut ' . $pick(['jambul', 'keriting', 'messy', 'short', 'peci']) . ' dan ' . $pick(['panjang', 'bob', 'kuncir', 'hijab', 'bun'])
+        . ', baju ' . $pick(['marun', 'oranye', 'krem', 'tosca', 'cokelat']) . ' dan ' . $pick(['hitam', 'hijau', 'ungu', 'abu', 'biru', 'pink']) . ', satu tokoh berbadan ' . $pick(['gemuk', 'kurus', 'kekar'])
+        . ', satu tokoh ' . $pick(['lansia', 'berkacamata', 'berkumis', 'berjenggot']) . '.';
+}
+
+/** Tokoh yang tampilannya terlalu mirip dibedakan (AI kadang memberi dua tokoh rambut & baju yang sama) */
+function anim2d_distinct(array $cast): array
+{
+    $man = ['short', 'jambul', 'keriting', 'messy'];
+    $woman = ['panjang', 'bob', 'kuncir', 'bun'];
+    $color = ['biru', 'oranye', 'marun', 'tosca', 'krem', 'ungu', 'hijau', 'abu', 'kuning'];
+    foreach ($cast as $i => $p) {
+        $prev = array_slice($cast, 0, $i);
+        foreach (['rambut' => in_array($p['rambut'], $woman, true) ? $woman : (in_array($p['rambut'], $man, true) ? $man : []), 'baju' => $color] as $f => $opt) {
+            $used = array_column($prev, $f);
+            if ($opt && in_array($p[$f], $used, true)) {
+                $cast[$i][$f] = array_values(array_diff($opt, $used))[0] ?? $p[$f];
+            }
+        }
+    }
+    return $cast;
 }
 
 function anim2d_norm(string $w): string
@@ -163,7 +207,8 @@ function anim2d_shot_clean(array $s, string $text, int $nCast): array
     $who = [];
     foreach (array_slice(is_array($s['who'] ?? null) ? $s['who'] : [], 0, 2) as $w) {
         if (is_array($w)) {
-            $who[] = ['i' => max(0, min($nCast - 1, (int) ($w['i'] ?? 0))), 'mood' => in_array($w['mood'] ?? '', ANIM2D_MOODS, true) ? $w['mood'] : 'biasa', 'ucap' => $str($w['ucap'] ?? '', 60)];
+            $who[] = ['i' => max(0, min($nCast - 1, (int) ($w['i'] ?? 0))), 'mood' => in_array($w['mood'] ?? '', ANIM2D_MOODS, true) ? $w['mood'] : 'biasa', 'ucap' => $str($w['ucap'] ?? '', 60),
+                'aksi' => in_array($w['aksi'] ?? '', ANIM2D_AKSI, true) ? ($w['aksi'] ?? '') : '', 'pegang' => $icon($w['pegang'] ?? '')];
         }
     }
     $title = $str($s['title'] ?? '', 60);
@@ -190,8 +235,12 @@ function anim2d_shot_clean(array $s, string $text, int $nCast): array
     if ($scene === 'dialog' && (count($who) < 2 || ($who[0]['ucap'] . $who[1]['ucap']) === '')) {
         $scene = 'tokoh';
     }
-    if ($scene === 'uang' && count($who) < 2) {
-        $who = [$who[0] ?? ['i' => 0, 'mood' => 'sedih', 'ucap' => ''], ['i' => min(1, $nCast - 1), 'mood' => 'senang', 'ucap' => '']];
+    if ($scene === 'telepon' && (count($who) < 2 || ($who[0]['ucap'] . $who[1]['ucap']) === '')) {
+        $scene = 'tokoh';
+        $who = $who ? [['aksi' => 'telepon'] + $who[0]] : $who;
+    }
+    if (in_array($scene, ['uang', 'kios', 'tangkap'], true) && count($who) < 2) {
+        $who = [$who[0] ?? ['i' => 0, 'mood' => 'biasa', 'ucap' => ''], ['i' => min(1, $nCast - 1), 'mood' => 'senang', 'ucap' => '']];
     }
     if (!$who) {
         $who = [['i' => 0, 'mood' => 'biasa', 'ucap' => '']];
@@ -205,7 +254,8 @@ function anim2d_shot_clean(array $s, string $text, int $nCast): array
         'items' => $max ? array_slice($items, 0, $max) : [], 'who' => $who]
         + ($value !== null ? ['value' => $value] : [])
         + ['prefix' => $prefix, 'suffix' => $suffix, 'pick' => max(-1, min(4, (int) ($s['pick'] ?? -1))),
-            'latar' => in_array($s['latar'] ?? '', ANIM2D_LATAR, true) ? ($s['latar'] ?? '') : ''];
+            'latar' => in_array($s['latar'] ?? '', ANIM2D_LATAR, true) ? ($s['latar'] ?? '') : '',
+            'kamera' => in_array($s['kamera'] ?? '', ANIM2D_KAMERA, true) ? ($s['kamera'] ?? '') : ''];
 }
 
 /** Angka di layar yang tidak ditemukan di kalimat / fakta: ditandai supaya dicek user (bisa salah baca satuan). */
@@ -226,7 +276,7 @@ function anim2d_warn(array $sh, string $text, string $facts): string
         }
         return false;
     };
-    $vals = in_array($sh['scene'], ['denda', 'angka', 'penjara', 'uang'], true) && isset($sh['value']) ? [$sh['value']] : ($sh['scene'] === 'grafik' ? array_column($sh['items'], 'value') : []);
+    $vals = in_array($sh['scene'], ['denda', 'angka', 'penjara', 'uang', 'kios'], true) && isset($sh['value']) ? [$sh['value']] : ($sh['scene'] === 'grafik' ? array_column($sh['items'], 'value') : []);
     if ($sh['scene'] === 'penjara' && isset($sh['value']) && $sh['suffix'] === '') {
         return 'Lama hukuman belum ada satuannya (hari, bulan, tahun).';
     }
@@ -243,11 +293,13 @@ function anim2d_props(array $r, array $sc, array $times, array $words, float $to
     $cast = [];
     foreach (array_slice((array) ($r['cast'] ?? []), 0, 4) as $p) {
         $in = fn($k, $l) => in_array($p[$k] ?? '', $l, true) ? $p[$k] : $l[0];
-        $cast[] = ['nama' => mb_substr(trim((string) ($p['nama'] ?? '')), 0, 30), 'rambut' => $in('rambut', ANIM2D_RAMBUT), 'baju' => $in('baju', ANIM2D_BAJU), 'kulit' => $in('kulit', ['sedang', 'gelap', 'terang']), 'kostum' => $in('kostum', ANIM2D_KOSTUM)];
+        $cast[] = ['nama' => mb_substr(trim((string) ($p['nama'] ?? '')), 0, 30), 'rambut' => $in('rambut', ANIM2D_RAMBUT), 'baju' => $in('baju', ANIM2D_BAJU), 'kulit' => $in('kulit', ANIM2D_KULIT), 'kostum' => $in('kostum', ANIM2D_KOSTUM),
+            'badan' => $in('badan', ANIM2D_BADAN), 'usia' => $in('usia', ANIM2D_USIA), 'aksesori' => $in('aksesori', ANIM2D_AKSESORI)];
     }
     foreach ([['Tokoh 1', 'messy', 'kuning', 'sedang'], ['Tokoh 2', 'bun', 'ungu', 'gelap']] as $i => [$n, $h, $b, $k]) {
-        $cast[$i] ??= ['nama' => $n, 'rambut' => $h, 'baju' => $b, 'kulit' => $k, 'kostum' => 'santai'];
+        $cast[$i] ??= ['nama' => $n, 'rambut' => $h, 'baju' => $b, 'kulit' => $k, 'kostum' => 'santai', 'badan' => 'sedang', 'usia' => 'dewasa', 'aksesori' => 'tidak'];
     }
+    $cast = anim2d_distinct($cast);
     $by = [];
     foreach ((array) ($r['shots'] ?? []) as $s) {
         if (is_array($s)) {
@@ -307,10 +359,10 @@ function anim2d_sfx(array $props): array
 }
 
 /* ---------- Pratinjau & cek storyboard ---------- */
-/** Gaya sketsa / kertas / sinematik memakai filter gambar: lewat GPU belasan kali lebih cepat daripada tanpa GPU */
+/** Semua gaya memakai filter gambar (kabur lensa, tekstur): lewat GPU lebih cepat, untuk sketsa / kertas / sinematik sampai belasan kali */
 function anim2d_gl(array $props): string
 {
-    return in_array($props['look'] ?? '2d', ['sketsa', 'kertas', 'sinematik'], true) ? ' --gl=angle' : '';
+    return in_array($props['look'] ?? '2d', ['2d', 'sketsa', 'kertas', 'sinematik'], true) ? ' --gl=angle' : '';
 }
 
 /** Gambar pratinjau: semua adegan ($only = null) atau satu adegan. Ditulis ke folder publik campaign. */

@@ -23,9 +23,16 @@ const Styled: React.FC<{ p: FlatProps; t: number }> = ({ p, t: t0 }) => { const 
     const [ex, ey] = dir(i + 1), tx = (1 - k) * dx * 1150 - (sk ? k2 * ex * 1150 : 0), ty = (1 - k) * dy * 1990 - (sk ? k2 * ey * 1990 : 0);
     return <g key={i} transform={tx || ty ? `translate(${tx} ${ty})` : undefined}>{sk && <Grid />}<g filter={sk ? "url(#boil)" : undefined}>{sk && k < 1 && <Arrow dx={dx} dy={dy} k={k} />}{!sk && k < 1 && <Torn dx={dx} dy={dy} />}{tx || ty ? <g clipPath="url(#page)">{S}</g> : S}</g></g>; })}<Over p={p} t={t} /></>; };
 export const Flat: React.FC<FlatProps> = p => { const t = useCurrentFrame() / p.fps; LK.n = lookOf(p.look); if (LK.n !== "flat") return <Frame p={p}><Styled p={p} t={t} /><LookTop /><LookDefs t={t} /></Frame>;
-  return <Frame p={p}>{p.shots.map((d, i) => { const last = i === p.shots.length - 1; if (t < d.s - (i ? X / 2 : 0) || (!last && t >= d.e + X / 2)) return null;
-    const k = i ? ez(t, d.s - X / 2, d.s + X / 2) : 1, m = i % 3, dx = m === 1 ? 1 : m === 2 ? 0 : -1, dy = m === 2 ? 1 : 0;
-    return <g key={i} transform={k < 1 ? `translate(${(1 - k) * dx * 1150} ${(1 - k) * dy * 1990})` : undefined}>{k < 1 && <rect x={dx > 0 ? -70 : dx < 0 ? W : 0} y={dy ? -70 : 0} width={dx ? 70 : W} height={dy ? 70 : H} fill={C.yellow} />}<Scene p={p} i={i} t={t} /></g>; })}<Over p={p} t={t} /></Frame>; };
+  // Pergantian adegan bergantian: 0 geser + garis, 1 sapuan kamera (kabur gerak), 2 zoom menembus, 3 geser ke atas
+  return <Frame p={p}><defs><filter id="whip" x="-10%" y="0" width="120%" height="100%"><feGaussianBlur stdDeviation="46 0" /></filter></defs>{p.shots.map((d, i) => { const last = i === p.shots.length - 1; if (t < d.s - (i ? X / 2 : 0) || (!last && t >= d.e + X / 2)) return null;
+    const k = i ? ez(t, d.s - X / 2, d.s + X / 2) : 1, k2 = last ? 0 : ez(t, d.e - X / 2, d.e + X / 2), m = i % 4, m2 = last ? -1 : (i + 1) % 4, S = <Scene p={p} i={i} t={t} />;
+    const zoom = (z: number) => `translate(540 960) scale(${z}) translate(-540 -960)`;
+    if (k2 > 0 && m2 === 1) return <g key={i} transform={`translate(${-k2 * 1080} 0)`} filter={k2 < 0.97 ? "url(#whip)" : undefined}>{S}</g>;
+    if (k2 > 0 && m2 === 2) return <g key={i} transform={zoom(1 + k2 * 0.9)}>{S}</g>;
+    if (k < 1 && m === 1) return <g key={i} transform={`translate(${(1 - k) * 1080} 0)`} filter={k > 0.03 ? "url(#whip)" : undefined}>{S}</g>;
+    if (k < 1 && m === 2) return <g key={i} transform={zoom(1.35 - 0.35 * k)} opacity={cl(k * 1.6 - 0.3)}>{S}</g>;
+    const dx = m === 0 ? -1 : 0, dy = m === 3 ? 1 : 0;
+    return <g key={i} transform={k < 1 ? `translate(${(1 - k) * dx * 1150} ${(1 - k) * dy * 1990})` : undefined}>{k < 1 && <rect x={dx < 0 ? W : 0} y={dy ? -70 : 0} width={dx ? 70 : W} height={dy ? 70 : H} fill={C.yellow} />}{k < 1 ? <><defs><clipPath id="pg"><rect width={W} height={H} /></clipPath></defs><g clipPath="url(#pg)">{S}</g></> : S}</g>; })}<Over p={p} t={t} /></Frame>; };
 /** Frame i = adegan ke-i saat semua elemennya sudah tampil */
 export const FlatStills: React.FC<FlatProps> = p => { const i = Math.min(useCurrentFrame(), p.shots.length - 1), d = p.shots[i], t = Math.max(d.s + 0.1, d.e - 0.1); LK.n = lookOf(p.look);
   if (LK.n !== "flat") return <Frame p={p}><LookBase />{LK.n === "sketsa" && <Grid />}<g filter={LK.n === "sketsa" ? "url(#boil)" : undefined}><Scene p={p} i={i} t={t} /></g><Over p={p} t={t} /><LookTop /><LookDefs t={t} /></Frame>;
