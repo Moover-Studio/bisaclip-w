@@ -4865,7 +4865,7 @@ switch ($action) {
         // Topik → beberapa judul hook untuk dipilih
         require_once __DIR__ . '/narasi_lib.php';
         $in = input();
-        $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 400);
+        $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 1000);
         $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'id';
         $brand = nar_brand_clean($in['brand'] ?? null);
         if ($brand) {
@@ -4909,7 +4909,7 @@ switch ($action) {
                 respond(['error' => 'Video sebelumnya masih dibuat. Tunggu selesai dulu.'], 400);
             }
         } else {
-            $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 400);
+            $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 1000);
             $title = mb_substr(trim((string) ($in['title'] ?? '')), 0, 100);
             if (mb_strlen($topic) < 4 || $title === '') {
                 respond(['error' => 'Isi topik dan pilih salah satu judul dulu.'], 400);
@@ -4930,7 +4930,7 @@ switch ($action) {
             $hk = fn($x) => is_array($x) ? ['title' => mb_substr(trim((string) ($x['title'] ?? '')), 0, 160), 'angle' => mb_substr(trim((string) ($x['angle'] ?? '')), 0, 80),
                 'outline' => mb_substr(trim((string) ($x['outline'] ?? '')), 0, 600)] : null;
             $inp = is_array($in['input'] ?? null) ? $in['input'] : [];
-            $input = ['raw' => mb_substr(trim((string) ($inp['raw'] ?? '')), 0, 400), 'hook' => $hk($inp['hook'] ?? null),
+            $input = ['raw' => mb_substr(trim((string) ($inp['raw'] ?? '')), 0, 1000), 'hook' => $hk($inp['hook'] ?? null),
                 'options' => array_values(array_filter(array_map($hk, array_slice(is_array($inp['options'] ?? null) ? $inp['options'] : [], 0, 12)), fn($x) => $x && $x['title'] !== ''))];
             $c = ['id' => bin2hex(random_bytes(8)), 'kind' => 'narasi', 'title' => $title, 'topic' => $topic, 'input' => $input, 'url' => '', 'niche' => 'narasi', 'angle' => '',
                 'target' => $set['dur'], 'lang' => $set['lang'], 'account_id' => '', 'files' => [], 'plan' => null, 'builds' => [], 'variants' => [],

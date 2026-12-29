@@ -553,8 +553,8 @@ ensure_dirs();
       <div class="opt" id="b-cta-row" hidden><label for="b-cta-text">Teks ajakan</label><input class="input" id="b-cta-text" data-b="cta_text" maxlength="120" placeholder="Mis. DM kami untuk order"></div>
     </div>
     <label class="lbl" id="topic-lbl" for="topic" hidden>Sudut konten (opsional)</label>
-    <textarea class="input topic-in" id="topic" maxlength="400" aria-label="Topik" placeholder="Contoh: China membasmi wabah belalang pakai pasukan bebek"></textarea>
-    <div class="count" id="topic-count">0 / 400</div>
+    <textarea class="input topic-in" id="topic" maxlength="1000" aria-label="Topik" placeholder="Contoh: China membasmi wabah belalang pakai pasukan bebek"></textarea>
+    <div class="count" id="topic-count">0 / 1000</div>
     <?php if ($anim): ?><div class="chips" id="chips"><?php foreach (['Kenapa harga cabai naik tiap akhir tahun?', 'Cara kerja bunga pinjol', 'Modus penipuan undangan APK', 'Kenapa langit berwarna biru?'] as $t): ?>
       <button type="button"><?= $h($t) ?></button><?php endforeach ?></div><?php endif ?>
     <div class="ideabox">
@@ -744,7 +744,7 @@ $('b-sell').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { S.
 $('b-cta').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { S.brand.cta = b.dataset.v; saveBrand(); paintMode(); if (b.dataset.v === 'custom') $('b-cta-text').focus(); } };
 $('brand-box').oninput = e => { const k = e.target.dataset.b; if (k) { S.brand[k] = e.target.value; saveBrand(); } };
 const needProduct = () => { if (brandOn() && !S.brand.product.trim()) { toast('Isi nama produk dulu.'); $('b-product').focus(); return true; } return false; };
-const syncCount = () => { $('topic-count').textContent = `${$('topic').value.length} / 400`; };
+const syncCount = () => { $('topic-count').textContent = `${$('topic').value.length} / 1000`; };
 $('topic').oninput = syncCount;
 if (ANIM) $('chips').onclick = e => { const b = e.target.closest('button'); if (b) { $('topic').value = b.textContent.trim(); syncCount(); $('topic').focus(); } };
 let ideaSeen = { hint: '', list: [] };   // ide yang sudah tampil, dikirim supaya klik berikutnya tidak mengulang
