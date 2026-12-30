@@ -372,7 +372,7 @@ function nar_research(string $topic, string $lang, bool $fresh = false): array
 {
     require_once __DIR__ . '/gemini.php';
     $dir = STORAGE_DIR . '/research';
-    $fp = $dir . '/' . md5(mb_strtolower(trim($topic)) . "|$lang") . '.json';
+    $fp = $dir . '/' . md5(mb_strtolower(trim($topic)) . "|$lang|v2") . '.json';   // v2: aturan topik daftar / ranking (hasil lama tidak dipakai)
     if (!$fresh && is_file($fp) && filemtime($fp) > time() - 3 * 86400 && is_array($c = json_decode((string) file_get_contents($fp), true))) {
         foreach ($c['facts'] as &$f) {
             $f['src'] = preg_match('/laporan riset|research report/i', $f['src']) ? '' : $f['src'];
@@ -393,6 +393,11 @@ function nar_research(string $topic, string $lang, bool $fresh = false): array
         . "- Kalau topik menyebut peristiwa / kasus / klaim spesifik (mis. tahun, tempat, jumlah korban) yang TIDAK terbukti ada di sumber mana pun, tulis jelas "
         . "\"TIDAK DITEMUKAN\" beserta apa yang tidak ditemukan, lalu sebutkan 2–4 topik nyata terdokumentasi yang paling mirip (nama kasus, tempat, tahun). "
         . "Jangan menulis fakta dari kasus lain seolah-olah itu topiknya.\n"
+        . "- Topik berbentuk daftar / ranking / kumpulan (mis. \"5 momen …\", \"top 10 …\", \"… terbaik / terburuk / paling …\") TIDAK butuh daftar resmi: "
+        . "susun sendiri pilihannya dari peristiwa / hal yang masing-masing terdokumentasi di sumber kredibel dan paling sesuai kriterianya "
+        . "(mis. diberitakan luas, dapat penghargaan, memecahkan rekor). Isi daftar sebanyak yang diminta kalau ada; kalau yang terdokumentasi lebih sedikit, "
+        . "pakai yang ada. Untuk tiap poin daftar tulis 2–4 fakta (siapa, kapan, di laga / acara apa, apa yang terjadi, pengakuan / angkanya) supaya bisa dinarasikan. Jangan bilang \"tidak ditemukan\" hanya karena belum ada media yang membuat daftar yang sama persis. "
+        . "Tetap tiap poin wajib punya fakta yang tertulis di sumber; \"TIDAK DITEMUKAN\" hanya kalau bahkan peristiwa-peristiwa penyusunnya tidak ada.\n"
         . "- Kalau ditemukan: tulis nama peristiwa / hal spesifik yang dibahas, ringkasan 2–3 kalimat, lalu 12–25 fakta singkat berdiri sendiri (1 kalimat), "
         . "urut kronologis kalau berupa peristiwa, tiap fakta diakhiri nama situs sumbernya dalam kurung.\n"
         . 'Tulis dalam ' . ($en ? 'English' : 'Bahasa Indonesia') . '.';
@@ -433,7 +438,8 @@ function nar_research(string $topic, string $lang, bool $fresh = false): array
     ], 'required' => ['ok', 'subject', 'summary', 'missing', 'suggest', 'facts']];
     $r = gemini_quick("Topik user: \"$topic\".\nLaporan riset:\n$report\n\n"
         . 'Ubah laporan riset di atas menjadi data. JANGAN menambah, mengubah, atau menyimpulkan informasi apa pun di luar laporan. '
-        . 'ok = true hanya kalau laporan menemukan fakta tentang topik user itu sendiri (bukan kasus lain yang mirip); kalau laporan bilang tidak ditemukan, ok = false, '
+        . 'ok = true hanya kalau laporan menemukan fakta tentang topik user itu sendiri (bukan kasus lain yang mirip; untuk topik daftar / ranking, '
+        . 'daftar yang disusun dari peristiwa terdokumentasi = ok); kalau laporan bilang tidak ditemukan, ok = false, '
         . 'missing = penjelasan apa yang tidak ditemukan, suggest = topik nyata mirip yang disebut laporan (lengkap), facts boleh kosong. '
         . 'facts: tiap fakta 1 kalimat (t) + src = nama situs persis seperti di tanda kurung laporan (kosongkan kalau laporan tidak menyebut sumbernya; '
         . 'jangan menulis "laporan riset").', $schema, 0.0);
