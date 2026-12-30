@@ -521,13 +521,13 @@ async function fetchStats(posted) {
       const batch = want.slice(i, i + 12);
       let r = null;
       for (let t = 0; t < 2 && !r; t++) {
-        try { r = await api('archive_stats', { items: batch.map(it => ({ post: it.post, acc: it.acc })) }, '', { quiet: true }); }
+        try { r = await api('archive_stats', { items: batch.map(it => ({ post: it.post, acc: it.acc })), fresh: !!AR.freshStats }, '', { quiet: true }); }
         catch { await new Promise(ok => setTimeout(ok, 1500)); }
       }
       batch.forEach(it => { AR.stats[it.post] = r?.stats?.[it.post] ?? null; });
       paint();
     }
-  } finally { AR.busy = false; }
+  } finally { AR.busy = false; AR.freshStats = false; }
   paint(); // filter mungkin berubah selama memuat: ambil sisanya
 }
 async function fetchMedia(shown) {
@@ -550,12 +550,27 @@ async function load(refresh) {
     try { r = await api('archive', null, refresh ? '&fresh=1' : '', { quiet: true }); }
     catch { await new Promise(ok => setTimeout(ok, 2000)); r = await api('archive', null, refresh ? '&fresh=1' : ''); }
     AR.items = r.items; AR.accounts = r.accounts; AR.loadedAt = Date.now();
-    if (refresh) AR.stats = Object.fromEntries(Object.entries(AR.stats).filter(([, v]) => v && Date.now() / 1000 - v._at < 900));
+    if (refresh) { AR.stats = {}; AR.freshStats = true; }   // Perbarui: statistik semua video diambil ulang dari Repliz
     paintToolbar(); paint(); loadAlltime(false);
   } catch (e) { $('vlist').innerHTML = `<div class="nil">${esc(e.message)}</div>`; }
   AR.loading = false;
 }
-$('refresh').onclick = () => { load(true); loadAlltime(true); };
+$('refresh').onclick = async () => {
+  const b = $('refresh');
+  if (b.disabled) return;
+  b.disabled = true; b.classList.add('busy');
+  const html = b.innerHTML;
+  b.innerHTML = '<span class="spin"></span> Memperbarui…';
+  try {
+    // Total per akun masih dimuat (mis. sejak halaman dibuka): tunggu selesai, lalu muat ulang dari Repliz
+    while (AT.busy || AR.loading || AR.busy) await new Promise(r => setTimeout(r, 400));
+    AT.busy = true;   // cegah load() memulai pemuatan cache sendiri; dilepas sebelum loadAlltime(true)
+    await load(true);
+    AT.busy = false;
+    await loadAlltime(true);
+    toast(AT.err ? `Diperbarui, ${AT.err} akun gagal` : 'Data arsip diperbarui');
+  } finally { AT.busy = false; b.disabled = false; b.classList.remove('busy'); b.innerHTML = html; }
+};
 
 /* ---------- Total semua akun (all-time) ----------
    Semua video di tiap akun yang terhubung ke Repliz (bukan hanya yang diunggah lewat Repliz / BisaClip), dijumlahkan per akun di server

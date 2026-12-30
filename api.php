@@ -4757,9 +4757,11 @@ switch ($action) {
 
     case 'archive_stats':
         // Statistik postingan (views, like, komentar, share, simpan, durasi tonton, retensi) untuk kartu Arsip, maks. 40 per permintaan
-        $list = array_slice((array) (input()['items'] ?? []), 0, 40);
+        $in = input();
+        $list = array_slice((array) ($in['items'] ?? []), 0, 40);
         try {
-            respond(['stats' => repliz_post_stats(array_map(fn($x) => [(string) ($x['post'] ?? ''), (string) ($x['acc'] ?? '')], $list))]);
+            // fresh (tombol Perbarui): cache hanya dipakai kalau umurnya < 2 menit
+            respond(['stats' => repliz_post_stats(array_map(fn($x) => [(string) ($x['post'] ?? ''), (string) ($x['acc'] ?? '')], $list), empty($in['fresh']) ? 900 : 120)]);
         } catch (Throwable $e) {
             respond(['error' => $e->getMessage()], 502);
         }
