@@ -644,7 +644,7 @@ function art_vo_words(string $script, string $vo, string $wav16, string $lang, s
             }
         }
         if ($try >= 1) {
-            throw new RuntimeException('Voice over AI ikut membacakan instruksi gaya bicara. Coba buat ulang.');
+            throw new RuntimeException('Voice over AI membacakan kalimat di luar naskah. Coba buat ulang.');
         }
         $tts();   // awal naskah tidak ketemu: buat ulang suaranya sekali
     }
@@ -672,10 +672,21 @@ function art_vo_leak(string $script, array $words): int
             break;
         }
     }
+    if ($best !== null && $best >= 3) {
+        // Ada ucapan sebelum naskah mulai (instruksi atau kalimat karangan TTS): potong, asal kata-katanya memang bukan dari naskah
+        // (awal naskah yang salah dengar jangan sampai ikut terbuang)
+        $vocab = array_flip(array_filter($st, fn($w) => mb_strlen($w) >= 4));
+        $pre = array_values(array_filter(array_slice($ws, 0, $best), fn($w) => mb_strlen($w) >= 4));
+        $inScript = count(array_filter($pre, fn($w) => isset($vocab[$w])));
+        if (!$pre || $inScript / count($pre) < 0.5) {
+            return $best;
+        }
+    }
     $before = array_slice($ws, 0, $best ?? min(count($ws), 120));
     $leak = count(array_unique(array_intersect($before, $markers))) >= 2;
     if (!$leak) {
-        return 0;
+        // Awal naskah tidak terdengar sama sekali & suara jauh lebih panjang dari naskah = TTS mengarang sendiri: buat ulang
+        return $best === null && count($ws) > count($st) * 1.3 + 10 ? -1 : 0;
     }
     return $best === null || $best === 0 ? -1 : $best;
 }
@@ -687,7 +698,7 @@ function art_vo_tail(string $script, array $words): int
     $st = array_values(array_filter(array_map($norm, preg_split('/\s+/u', $script)), 'strlen'));
     $ws = array_map(fn($w) => $norm((string) $w[2]), $words);
     $n = count($st);
-    if ($n < 12 || count($ws) < $n * 1.15) {
+    if ($n < 12 || count($ws) < $n + 8) {
         return 0;
     }
     $close = array_slice($st, -6);
@@ -706,7 +717,8 @@ function art_vo_tail(string $script, array $words): int
     for ($i = 0; $i + 8 <= count($rest) && !$again; $i++) {
         $again = count(array_intersect($first, array_slice($rest, $i, 8))) >= 5;
     }
-    return $again || count(array_unique(array_intersect($rest, $markers))) >= 2 ? $end : 0;
+    // Sesudah naskah selesai masih ada ucapan (instruksi, naskah diulang, atau kalimat karangan TTS): potong
+    return $again || count(array_unique(array_intersect($rest, $markers))) >= 2 || ($end > 0 && count($rest) >= 8) ? $end : 0;
 }
 
 /**

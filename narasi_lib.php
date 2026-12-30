@@ -1069,8 +1069,49 @@ function nar_ts($v): float
  * sedikit diisi lebih dulu. Slot tanpa momen cocok: momen relevan adegan tetangga, lalu lanjutan footage relevan yang sudah dipakai.
  * $slots = [['scene' => idx, 'need' => detik], …]. Hasil: [slot => momen + ['fallback' => bool]].
  */
-function nar_pick(array $moments, array $slots): array
+/**
+ * Pengaman nama: [scene => fn(momen) => bentrok?]. Kalimat yang menyebut nama (orang / klub / acara) tidak boleh memakai footage yang judulnya
+ * menyebut nama LAIN dari naskah tanpa satu pun nama kalimat itu (mis. kalimat David Raya ≠ video "Unai Simón wins …"). AI penilai gambar tidak bisa
+ * membedakan orang mirip (dua kiper Spanyol), jadi judul videonya yang dipakai.
+ */
+function nar_name_guard(array $scenes, array $titles): callable
 {
+    $norm = fn(string $w) => strtolower(preg_replace('/[^a-z0-9]/i', '', (string) @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $w)));
+    $caps = function (string $t) use ($norm): array {
+        preg_match_all('/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\'’.-]{2,}/u', $t, $m);
+        return array_values(array_unique(array_filter(array_map($norm, $m[0]), fn($w) => strlen($w) >= 4)));
+    };
+    $per = array_values(array_map(fn($sc) => $caps((string) ($sc['text'] ?? '')), $scenes));
+    $all = array_flip(array_merge([], ...$per));
+    // Nama yang memang muncul di judul footage. Kalimat tanpa nama itu ("Pada 30 Mei, ia menepis …") mewarisi nama kalimat sebelumnya (subjek sama)
+    $inTitle = [];
+    foreach ($titles as $t) {
+        foreach (preg_split('/[^\p{L}\p{N}]+/u', (string) $t) as $w) {
+            if (isset($all[$w = $norm($w)])) {
+                $inTitle[$w] = true;
+            }
+        }
+    }
+    for ($i = 1; $i < count($per); $i++) {
+        if (!array_filter($per[$i], fn($w) => isset($inTitle[$w]))) {
+            $per[$i] = array_values(array_unique(array_merge($per[$i], array_filter($per[$i - 1], fn($w) => isset($inTitle[$w])))));
+        }
+    }
+    $seen = [];
+    return function (array $m, int $scene) use ($per, $all, $titles, $norm, &$seen): bool {
+        $own = $per[$scene] ?? [];
+        $t = (string) ($titles[$m['vid']] ?? '');
+        if (!$own || $t === '') {
+            return false;
+        }
+        $vn = $seen[$m['vid']] ??= array_values(array_unique(array_filter(array_map($norm, preg_split('/[^\p{L}\p{N}]+/u', $t)), fn($w) => isset($all[$w]))));
+        return $vn && !array_intersect($vn, $own);
+    };
+}
+
+function nar_pick(array $moments, array $slots, ?callable $clash = null): array
+{
+    $clash ??= fn() => false;
     // Hasil 9:16: footage vertikal yang bersih sedikit diutamakan (tampil penuh & tajam, tanpa dipotong)
     $val = fn($m) => $m['score'] + ($m['clean'] ? 1.5 : 0) + (nar_vertical() && !empty($m['vertical']) && $m['clean'] ? 0.75 : 0);
     $used = [];
@@ -1088,7 +1129,7 @@ function nar_pick(array $moments, array $slots): array
     };
     $by = [];
     foreach ($moments as $m) {
-        if ($m['score'] >= NAR_MIN_SCORE && empty($m['fb_only'])) {
+        if ($m['score'] >= NAR_MIN_SCORE && empty($m['fb_only']) && !$clash($m, $m['scene'])) {
             $by[$m['scene']][] = $m;
         }
     }
@@ -1115,7 +1156,8 @@ function nar_pick(array $moments, array $slots): array
         $sc = $slots[$k]['scene'];
         // Momen relevan dari adegan tetangga (konteks yang sama), lalu momen relevan mana saja
         foreach ([[$sc - 1, $sc + 1], null] as $near) {
-            $pool = array_filter($moments, fn($m) => $m['score'] >= 6 && ($near === null || in_array($m['scene'], $near, true)) && $free($m, $slots[$k]['need']));
+            $pool = array_filter($moments, fn($m) => $m['score'] >= 6 && ($near === null || in_array($m['scene'], $near, true)) && $free($m, $slots[$k]['need'])
+                && !$clash($m, $sc));
             usort($pool, fn($x, $y) => $val($y) <=> $val($x));
             if ($pool) {
                 $take($k, reset($pool), true);
@@ -1129,7 +1171,7 @@ function nar_pick(array $moments, array $slots): array
                 $cnt[$p['vid']] = ($cnt[$p['vid']] ?? 0) + 1;
             }
             $ph = array_filter($moments, fn($m) => !empty($m['photo']) && $m['score'] >= 6 && ($cnt[$m['vid']] ?? 0) < 2
-                && !in_array($m['vid'], $nearVid($k), true));
+                && !in_array($m['vid'], $nearVid($k), true) && !$clash($m, $sc));
             usort($ph, fn($x, $y) => ($y['score'] + max(0, 3 - abs($y['scene'] - $sc)) - 3 * ($cnt[$y['vid']] ?? 0))
                 <=> ($x['score'] + max(0, 3 - abs($x['scene'] - $sc)) - 3 * ($cnt[$x['vid']] ?? 0)));
             if ($ph) {
@@ -1139,7 +1181,8 @@ function nar_pick(array $moments, array $slots): array
         }
         if (!isset($pick[$k])) {
             // Semua momen relevan terpakai: lanjutan sesudah potongan terakhir video paling relevan untuk adegan ini
-            $best = ($by[$sc] ?? []) ?: array_filter($moments, fn($m) => $m['score'] >= NAR_MIN_SCORE) ?: $moments;
+            $best = ($by[$sc] ?? []) ?: array_filter($moments, fn($m) => $m['score'] >= NAR_MIN_SCORE && !$clash($m, $sc))
+                ?: array_filter($moments, fn($m) => $m['score'] >= NAR_MIN_SCORE) ?: $moments;
             usort($best, fn($x, $y) => $val($y) <=> $val($x));
             if ($best) {
                 $m = $best[0];
@@ -2332,7 +2375,7 @@ function run_narasi_build(string $id, array $job, string $tmpDir, string $cancel
             ? 'Footage berlisensi bebas yang cocok tidak ditemukan untuk topik ini. Tambahkan bahan sendiri, isi API key Magnific, atau matikan mode aman hak cipta.'
             : 'AI tidak menemukan potongan footage yang cocok. Coba judul / topik lain.');
     }
-    $pick = nar_pick($moments, $slots);
+    $pick = nar_pick($moments, $slots, nar_name_guard($scenes, array_map(fn($v) => (string) ($v['title'] ?? ''), $cands)));
     // Potongan bahan user: tidak dicari / diunduh / dicek AI
     $userSlots = [];
     foreach ($slots as $k => $sl) {
