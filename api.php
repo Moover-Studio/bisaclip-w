@@ -4852,6 +4852,7 @@ switch ($action) {
     case 'narasi_ideas':
         // Clip narasi: ide topik dari AI (opsional diarahkan tema)
         require_once __DIR__ . '/narasi_lib.php';
+        @set_time_limit(300);
         $in = input();
         try {
             $seen = array_slice(array_filter((array) ($in['seen'] ?? []), 'is_string'), -40);
@@ -4864,8 +4865,9 @@ switch ($action) {
         }
 
     case 'narasi_titles':
-        // Topik → beberapa judul hook untuk dipilih
+        // Topik → beberapa judul hook untuk dipilih (key gratis bisa menunggu batas per menit beberapa kali)
         require_once __DIR__ . '/narasi_lib.php';
+        @set_time_limit(450);
         $in = input();
         $topic = mb_substr(trim((string) ($in['topic'] ?? '')), 0, 1000);
         $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'id';
