@@ -272,6 +272,28 @@ function repliz_account_kid(string $accId): ?string
  */
 function repliz_http(string $method, string $path, ?array $body = null, int $timeout = 30): array
 {
+    // Baca data (GET) yang ditolak sesaat (429 dibatasi / 5xx Repliz sibuk / jaringan putus) diulang sampai 2x dengan jeda;
+    // POST/PATCH/DELETE tidak diulang supaya jadwal tidak terbuat dua kali
+    if ($method === 'GET') {
+        for ($i = 0; ; $i++) {
+            try {
+                $r = repliz_http_once($method, $path, null, $timeout);
+                if ($i >= 2 || !in_array($r[0], [0, 429, 500, 502, 503, 504], true)) {
+                    return $r;
+                }
+            } catch (RuntimeException $e) {
+                if ($i >= 2 || str_contains($e->getMessage(), 'API key')) {
+                    throw $e;
+                }
+            }
+            usleep(($i + 1) * 1200000);
+        }
+    }
+    return repliz_http_once($method, $path, $body, $timeout);
+}
+
+function repliz_http_once(string $method, string $path, ?array $body = null, int $timeout = 30): array
+{
     $k = repliz_key();
     if (!$k) {
         throw new RuntimeException('API key Repliz belum diisi. Buka Pengaturan → API key.');
@@ -354,7 +376,10 @@ function repliz_post_stats(array $items, int $ttl = 900): array
         }
     } catch (Throwable) {
     }
-    foreach (array_chunk($todo, 8, true) as $chunk) {
+    $retry = [];
+    $chunks = array_chunk($todo, 8, true);
+    for ($ci = 0; $ci < count($chunks); $ci++) {
+        $chunk = $chunks[$ci];
         $mh = curl_multi_init();
         $hs = [];
         foreach ($chunk as $post => [$acc]) {
@@ -380,6 +405,10 @@ function repliz_post_stats(array $items, int $ttl = 900): array
             if ($code === 200 && is_array($d)) {
                 repliz_write_json("$dir/$post.json", ['at' => time(), 'data' => $d]);
                 $out[$post] = $d + ['_at' => time()];
+                unset($retry[$post]);
+            } elseif (in_array($code, [0, 429, 500, 502, 503, 504], true) && !isset($retry[$post])) {
+                $retry[$post] = $chunk[$post];   // gagal sesaat: diulang sekali di akhir
+                $out[$post] = null;
             } elseif (is_array($chunk[$post][1] ?? null)) {
                 $out[$post] = $chunk[$post][1]['data'] + ['_at' => $chunk[$post][1]['at'], '_stale' => true];   // gagal: pakai angka terakhir
             } else {
@@ -387,6 +416,11 @@ function repliz_post_stats(array $items, int $ttl = 900): array
             }
         }
         curl_multi_close($mh);
+        if ($ci === count($chunks) - 1 && $retry && !isset($retried)) {
+            $retried = true;
+            usleep(1500000);
+            array_push($chunks, ...array_chunk($retry, 8, true));
+        }
     }
     return $out;
 }
@@ -456,9 +490,19 @@ function repliz_account_alltime(string $acc, bool $fresh = false): array
         // Semua video di akun (maks. 60 halaman)
         $ids = [];
         $next = '';
+        $partial = false;   // daftar video terputus di tengah (Repliz gagal) = data belum lengkap
         for ($page = 0; $page < 60; $page++) {
-            [$code, $d] = repliz_http('GET', '/public/content?accountId=' . $acc . ($next !== '' ? '&nextToken=' . rawurlencode($next) : ''), null, 30);
+            try {
+                [$code, $d] = repliz_http('GET', '/public/content?accountId=' . $acc . ($next !== '' ? '&nextToken=' . rawurlencode($next) : ''), null, 30);
+            } catch (RuntimeException $e) {
+                if (!$ids) {
+                    throw $e;
+                }
+                $partial = true;
+                break;
+            }
             if ($code !== 200) {
+                $partial = $page > 0;
                 break;
             }
             foreach ((array) ($d['docs'] ?? []) as $it) {
@@ -498,6 +542,10 @@ function repliz_account_alltime(string $acc, bool $fresh = false): array
     // Angka akun dari platform lebih lengkap (termasuk video lama / panjang yang tidak terbaca per video)
     $out['views'] = max($out['views'], (int) ($a['viewsCount'] ?? 0));
     $out['likes'] = max($out['likes'], (int) ($a['totalLikes'] ?? 0));
+    // Hasil kurang lengkap (daftar terputus / banyak statistik gagal) tidak menimpa angka sebelumnya yang lebih lengkap
+    if (is_array($c) && ($partial || $got < count($ids)) && ($c['views'] ?? 0) > $out['views']) {
+        return $c + ['stale' => true];
+    }
     if ($a || $ids) {
         repliz_write_json($f, $out);
     } elseif (is_array($c)) {

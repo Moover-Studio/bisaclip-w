@@ -48,6 +48,8 @@ ensure_dirs();
   /* KPI */
   .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
   .kpi { position: relative; overflow: hidden; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+  .at-retry { margin-left: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #333); background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  .at-retry:hover { background: rgba(255,255,255,.06); }
   .kpi small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
   .kpi b { display: block; margin-top: 6px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .kpi span { display: block; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
@@ -517,10 +519,12 @@ async function fetchStats(posted) {
   try {
     for (let i = 0; i < want.length; i += 12) {
       const batch = want.slice(i, i + 12);
-      try {
-        const r = await api('archive_stats', { items: batch.map(it => ({ post: it.post, acc: it.acc })) });
-        batch.forEach(it => { AR.stats[it.post] = r.stats[it.post] ?? null; });
-      } catch { batch.forEach(it => { AR.stats[it.post] = null; }); }
+      let r = null;
+      for (let t = 0; t < 2 && !r; t++) {
+        try { r = await api('archive_stats', { items: batch.map(it => ({ post: it.post, acc: it.acc })) }); }
+        catch { await new Promise(ok => setTimeout(ok, 1500)); }
+      }
+      batch.forEach(it => { AR.stats[it.post] = r?.stats?.[it.post] ?? null; });
       paint();
     }
   } finally { AR.busy = false; }
@@ -542,7 +546,9 @@ async function load(refresh) {
   AR.loading = true;
   if (!AR.items) $('vlist').innerHTML = '<div class="nil"><span class="spin"></span> Memuat arsip dari Repliz…</div>';
   try {
-    const r = await api('archive', null, refresh ? '&fresh=1' : '');
+    let r;
+    try { r = await api('archive', null, refresh ? '&fresh=1' : ''); }
+    catch { await new Promise(ok => setTimeout(ok, 2000)); r = await api('archive', null, refresh ? '&fresh=1' : ''); }
     AR.items = r.items; AR.accounts = r.accounts; AR.loadedAt = Date.now();
     if (refresh) AR.stats = Object.fromEntries(Object.entries(AR.stats).filter(([, v]) => v && Date.now() / 1000 - v._at < 900));
     paintToolbar(); paint(); loadAlltime(false);
@@ -554,16 +560,25 @@ $('refresh').onclick = () => { load(true); loadAlltime(true); };
 /* ---------- Total semua akun (all-time) ----------
    Semua video di tiap akun yang terhubung ke Repliz (bukan hanya yang diunggah lewat Repliz / BisaClip), dijumlahkan per akun di server
    (archive_alltime, cache 6 jam). Dimuat per akun, 3 sekaligus. */
-const AT = { data: {}, busy: false, pf: 'all', err: 0 };
-async function loadAlltime(fresh) {
+const AT = { data: {}, busy: false, pf: 'all', err: 0, failed: [] };
+async function loadAlltime(fresh, only) {
   if (AT.busy || !AR.accounts.length) return;
   AT.busy = true; AT.err = 0;
-  if (fresh) AT.data = {};
-  const queue = AR.accounts.map(a => a.id).filter(id => !AT.data[id]);
+  const retryIds = only || [];
+  AT.failed = [];
+  // Saat diperbarui, angka lama tetap tampil sampai angka baru masuk (tidak kosong kalau ada akun yang gagal)
+  const queue = AR.accounts.map(a => a.id).filter(id => only ? retryIds.includes(id) : (fresh || !AT.data[id]));
+  AT.n = queue.length; AT.doneN = 0;
   const worker = async () => {
     while (queue.length) {
       const id = queue.shift();
-      try { AT.data[id] = await api('archive_alltime', { acc: id, fresh: !!fresh }); } catch { AT.err++; }
+      let ok = false;
+      for (let t = 0; t < 3 && !ok; t++) {   // gagal sesaat (Repliz sibuk / jaringan): coba lagi sampai 3x
+        try { AT.data[id] = await api('archive_alltime', { acc: id, fresh: !!fresh && t === 0 }); ok = true; }
+        catch { await new Promise(r => setTimeout(r, 2000 * (t + 1))); }
+      }
+      if (!ok) { AT.err++; AT.failed.push(id); }
+      AT.doneN++;
       paintAT();
     }
   };
@@ -573,13 +588,13 @@ function paintAT() {
   const accs = AR.accounts.filter(a => AT.pf === 'all' || a.type === AT.pf);
   const rows = accs.map(a => ({ a, d: AT.data[a.id] })).filter(r => r.d);
   const sum = (k, list = rows) => list.reduce((t, r) => t + (r.d[k] || 0), 0);
-  const done = AR.accounts.filter(a => AT.data[a.id]).length, total = AR.accounts.length, loading = AT.busy && done < total;
+  const total = AR.accounts.length, loading = AT.busy && AT.doneN < AT.n, done = AT.doneN, prog = AT.n;
   $('cnt-all').textContent = total || '';
   $('at-pf').innerHTML = ['all', ...Object.keys(PFN).filter(t => AR.accounts.some(a => a.type === t))]
     .map(t => `<button type="button" data-pf="${t}" class="${AT.pf === t ? 'on' : ''}">${t === 'all' ? 'Semua' : pfIcon(t) + PFN[t]}</button>`).join('');
   const last = Math.max(0, ...Object.values(AT.data).map(d => d.at || 0));
-  $('at-sub').innerHTML = loading ? `<span class="spin"></span> Membaca semua video di ${total} akun… ${done}/${total}`
-    : `Semua video di ${total} akun, termasuk yang tidak diunggah lewat Repliz${last ? ` · data ${new Date(last * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}, diperbarui tiap 6 jam` : ''}${AT.err ? ` · ${AT.err} akun gagal dimuat` : ''}`;
+  $('at-sub').innerHTML = loading ? `<span class="spin"></span> Membaca semua video di ${prog} akun… ${done}/${prog}`
+    : `Semua video di ${total} akun, termasuk yang tidak diunggah lewat Repliz${last ? ` · data ${new Date(last * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}, diperbarui tiap 6 jam` : ''}${AT.err && !AT.busy ? ` · ${AT.err} akun gagal diperbarui${AT.failed.some(id => AT.data[id]) ? ' (angka terakhir ditampilkan)' : ''} <button type="button" class="at-retry" id="at-retry">Coba lagi</button>` : ''}`;
   // KPI
   const views = sum('views'), eng = sum('likes') + sum('comments') + sum('shares') + sum('saves'), active = rows.filter(r => r.d.videos > 0);
   const k = (lbl, v, sub, cls = '') => `<div class="kpi ${cls}"><small>${lbl}</small>${rows.length ? `<b>${v}</b>` : '<i class="sk"></i>'}<span>${rows.length ? sub : '&nbsp;'}</span></div>`;
@@ -608,6 +623,7 @@ function paintAT() {
       <div class="pfs-m"><span>${r.length} akun</span><span>${nf.format(sum('videos', r))} video</span><span>${num(sum('followers', r))} followers</span><span>${num(sum('likes', r))} like</span></div></div>`).join('')
     : '<div class="empty-c" style="height:120px">Memuat…</div>';
 }
+$('at-sub').onclick = e => { if (e.target.closest('#at-retry')) loadAlltime(true, AT.failed.slice()); };
 $('at-pf').onclick = e => { const b = e.target.closest('[data-pf]'); if (b) { AT.pf = b.dataset.pf; paintAT(); } };
 $('at-t').onclick = e => { const r = e.target.closest('tr.lnk'); if (!r) return; AR.f.acc = r.dataset.acc; changed(); setTab('rp'); };
 /* Tab: all-time / unggahan Repliz (diingat di browser) */
