@@ -512,6 +512,10 @@ try {
     }
     $args[] = '--';
     $args[] = sh_arg($job['url']);
+    // TikTok sering menolak sesaat (HTTP 403 di langkah verifikasi bot), terutama untuk link dengan parameter pencarian
+    $isTt = (bool) preg_match('/(^|\.)tiktok\.com$/', strtolower((string) parse_url($job['url'], PHP_URL_HOST)));
+    $site = $isTt ? 'TikTok' : (preg_match('/(^|\.)instagram\.com$/', strtolower((string) parse_url($job['url'], PHP_URL_HOST))) ? 'Instagram' : 'YouTube');
+    $maxTry = $isTt ? 5 : 3;
 
     $part = 0;
     $parts = $isAudio ? 1 : 2;
@@ -548,6 +552,11 @@ try {
         break;
     }
     $error = error_from($tail);
+    // Baris error asli yt-dlp (sebelum diterjemahkan): pesan terjemahan tidak lagi memuat "HTTP Error 403"
+    $rawErr = '';
+    foreach (array_reverse($tail) as $line) {
+        if (stripos($line, 'ERROR') !== false) { $rawErr = $line; break; }
+    }
     // Unduhan selesai tapi penggabungan yt-dlp gagal: gabungkan sendiri dari potongan yang sudah ada
     if (!$isAudio && preg_match('/Postprocessing|Conversion failed|Merg/i', $error)) {
         update_job($id, ['status' => 'downloading', 'stage' => 'Menggabungkan video + audio…', 'progress' => 100, 'speed' => '', 'eta' => '']);
@@ -555,17 +564,21 @@ try {
             break;
         }
     }
-    $blocked = (bool) preg_match('/HTTP Error (403|429|5\d\d)|unable to download video data|Got error|timed out|Connection reset/i', $error);
-    if (!$blocked || $attempt >= 3) {
+    $blocked = (bool) preg_match('/HTTP Error (403|429|5\d\d)|Forbidden|unable to download (video data|webpage)|Got error|timed out|Connection reset/i', $rawErr . "\n" . $error);
+    if (!$blocked || $attempt >= $maxTry) {
         throw new RuntimeException(is_net_error($error) ? NET_ERROR_MSG : ($blocked
-            ? 'YouTube menolak unduhan (' . (preg_match('/HTTP Error \d+/', $error, $m) ? $m[0] : 'koneksi terputus') . ') setelah 3 kali percobaan. Tunggu beberapa menit lalu klik Coba lagi.'
+            ? "$site menolak unduhan (" . (preg_match('/HTTP Error \d+/', $rawErr . $error, $m) ? $m[0] : 'koneksi terputus') . ") setelah $maxTry kali percobaan. Tunggu beberapa menit lalu klik Coba lagi."
             : $error));
+    }
+    // TikTok: ulangi dengan link bersih (tanpa ?q=…&t=…)
+    if ($isTt) {
+        $args[count($args) - 1] = sh_arg(preg_replace('/[?#].*$/', '', $job['url']));
     }
     foreach (glob($tmpDir . '/source.*') as $f) {
         @unlink($f); // sisa unduhan setengah jadi dibuang, mulai bersih dengan link baru
     }
-    update_job($id, ['status' => 'downloading', 'stage' => "YouTube menolak sementara, mencoba lagi ($attempt/2)…", 'progress' => 0, 'speed' => '', 'eta' => '']);
-    sleep(3 * $attempt);
+    update_job($id, ['status' => 'downloading', 'stage' => "$site menolak sementara, mencoba lagi ($attempt/" . ($maxTry - 1) . ")…", 'progress' => 0, 'speed' => '', 'eta' => '']);
+    sleep(($isTt ? 2 : 3) * $attempt);
     }
 
     $files = array_filter(glob($tmpDir . '/source.*'), fn($f) => !preg_match('/\.(part|ytdl|temp)$/', $f));
