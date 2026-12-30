@@ -216,7 +216,8 @@ function nar_photo_moments(array $photos, array $scenes, string $topic): array
             'scene' => ['type' => 'INTEGER'], 'score' => ['type' => 'NUMBER']], 'required' => ['scene', 'score']]]], 'required' => ['photo', 'matches']]]],
         'required' => ['photos']];
     $payload = json_encode(['contents' => [['role' => 'user', 'parts' => $parts]], 'generationConfig' => ['responseMimeType' => 'application/json',
-        'responseSchema' => $schema, 'temperature' => 0.1]], JSON_UNESCAPED_SLASHES);
+        'responseSchema' => $schema, 'temperature' => 0.1, 'thinkingConfig' => ['thinkingLevel' => 'low'], 'mediaResolution' => 'MEDIA_RESOLUTION_MEDIUM']],
+        JSON_UNESCAPED_SLASHES);   // hemat biaya: berpikir singkat + foto resolusi sedang
     $blocked = gemini_quota_blocked();
     foreach (['gemini-3.8-flash', 'gemini-3.1-flash-lite'] as $model) {
         if (isset($blocked[$model])) {
