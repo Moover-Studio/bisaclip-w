@@ -60,9 +60,10 @@ const FORMATS = [
 const qName = h => ({ 4320: '8K', 2160: '4K', 1440: '2K' }[h] || h + 'p');
 
 // Batas waktu per aksi (detik), supaya tampilan tidak berputar tanpa akhir
-const API_TIMEOUT = { info: 90, preview: 150, captions_en: 180, room_cleanup: 120, room_slim: 300, storage_slim_all: 1800, storage_purge_renders: 300, storage_info: 60, campaign_plan: 300, campaign_get: 60, brand_suggest: 130, hook_voice: 90, sfx_generate: 150, tts_script: 60, archive: 90, archive_stats: 120, archive_media: 90, narasi_ideas: 100, bahan_search: 240, narasi_titles: 180, clipmatch_drive: 60, own_post_ai: 150 };
+const API_TIMEOUT = { info: 90, preview: 150, captions_en: 180, room_cleanup: 120, room_slim: 300, storage_slim_all: 1800, storage_purge_renders: 300, storage_info: 60, campaign_plan: 300, campaign_get: 60, brand_suggest: 130, hook_voice: 90, sfx_generate: 150, tts_script: 60, archive: 120, archive_stats: 150, archive_alltime: 150, archive_media: 150, narasi_ideas: 100, bahan_search: 240, narasi_titles: 180, clipmatch_drive: 60, own_post_ai: 150 };
 
-async function api(action, body, query = '') {
+async function api(action, body, query = '', opt = {}) {
+  // opt.quiet: halaman menangani gagal sendiri (mis. coba ulang diam-diam), jadi tidak memunculkan dialog koneksi
   const ctrl = new AbortController();
   const limit = API_TIMEOUT[action] || 30;
   const timer = setTimeout(() => ctrl.abort(), limit * 1000);
@@ -73,7 +74,7 @@ async function api(action, body, query = '') {
       ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
     });
   } catch (err) {
-    if (err.name === 'AbortError') { netAlert(); throw new Error(NET_MSG); }
+    if (err.name === 'AbortError') { if (!opt.quiet) netAlert(); throw new Error(NET_MSG); }
     throw new Error('Tidak bisa terhubung ke aplikasi. Pastikan XAMPP (Apache) menyala, lalu muat ulang halaman.');
   } finally {
     clearTimeout(timer);
@@ -85,7 +86,7 @@ async function api(action, body, query = '') {
     const txt = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
     data = { error: `Terjadi kesalahan di aplikasi (HTTP ${res.status})${txt ? ': ' + txt : '.'}` };
   }
-  if (data.net) netAlert();
+  if (data.net && !opt.quiet) netAlert();
   if (!res.ok || data.error) throw Object.assign(new Error(data.error || 'Terjadi kesalahan.'), { data });
   return data;
 }

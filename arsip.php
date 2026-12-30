@@ -521,7 +521,7 @@ async function fetchStats(posted) {
       const batch = want.slice(i, i + 12);
       let r = null;
       for (let t = 0; t < 2 && !r; t++) {
-        try { r = await api('archive_stats', { items: batch.map(it => ({ post: it.post, acc: it.acc })) }); }
+        try { r = await api('archive_stats', { items: batch.map(it => ({ post: it.post, acc: it.acc })) }, '', { quiet: true }); }
         catch { await new Promise(ok => setTimeout(ok, 1500)); }
       }
       batch.forEach(it => { AR.stats[it.post] = r?.stats?.[it.post] ?? null; });
@@ -535,7 +535,7 @@ async function fetchMedia(shown) {
   if (!accs.length) return;
   accs.forEach(a => { AR.mediaAcc[a] = true; });
   try {
-    const r = await api('archive_media', { accs });
+    const r = await api('archive_media', { accs }, '', { quiet: true });
     let got = false;
     for (const m of Object.values(r.media || {})) for (const [k, v] of Object.entries(m || {})) { AR.media[k] = v; got = true; }
     if (got) { paintList(filtered()); const top = $('topv'); if (top) paint(); }
@@ -547,7 +547,7 @@ async function load(refresh) {
   if (!AR.items) $('vlist').innerHTML = '<div class="nil"><span class="spin"></span> Memuat arsip dari Repliz…</div>';
   try {
     let r;
-    try { r = await api('archive', null, refresh ? '&fresh=1' : ''); }
+    try { r = await api('archive', null, refresh ? '&fresh=1' : '', { quiet: true }); }
     catch { await new Promise(ok => setTimeout(ok, 2000)); r = await api('archive', null, refresh ? '&fresh=1' : ''); }
     AR.items = r.items; AR.accounts = r.accounts; AR.loadedAt = Date.now();
     if (refresh) AR.stats = Object.fromEntries(Object.entries(AR.stats).filter(([, v]) => v && Date.now() / 1000 - v._at < 900));
@@ -574,7 +574,7 @@ async function loadAlltime(fresh, only) {
       const id = queue.shift();
       let ok = false;
       for (let t = 0; t < 3 && !ok; t++) {   // gagal sesaat (Repliz sibuk / jaringan): coba lagi sampai 3x
-        try { AT.data[id] = await api('archive_alltime', { acc: id, fresh: !!fresh && t === 0 }); ok = true; }
+        try { AT.data[id] = await api('archive_alltime', { acc: id, fresh: !!fresh && t === 0 }, '', { quiet: true }); ok = true; }
         catch { await new Promise(r => setTimeout(r, 2000 * (t + 1))); }
       }
       if (!ok) { AT.err++; AT.failed.push(id); }
