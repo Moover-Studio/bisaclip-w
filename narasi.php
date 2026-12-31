@@ -447,7 +447,7 @@ ensure_dirs();
   .stage-h h1 { margin: 0 0 10px; max-width: 14em; font-size: 38px; line-height: 1.1; letter-spacing: -.03em; text-wrap: balance; }
   .stage-h p { margin: 0; max-width: 46ch; font-size: 14px; line-height: 1.55; color: var(--text-2); }
   .compose { grid-area: form; min-width: 0; }
-  .show { grid-area: show; align-self: start; position: sticky; top: 16px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; }
+  .st-show { grid-area: show; align-self: start; position: sticky; top: 16px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; }
   .screen { position: relative; aspect-ratio: 9 / 16; border-radius: 22px; overflow: hidden; background: var(--surface-2); box-shadow: 0 0 0 1px var(--border-strong), 0 24px 60px rgba(0, 0, 0, .5); }
   .screen video { display: block; width: 100%; height: 100%; object-fit: cover; }
   .reel { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
@@ -480,12 +480,12 @@ ensure_dirs();
   body.anim .hc .bd { position: absolute; left: 0; right: 0; bottom: 0; padding: 56px 13px 13px; background: linear-gradient(transparent, rgba(6, 7, 9, .82) 45%, rgba(6, 7, 9, .96)); pointer-events: none; }
   body.anim .hc .bd small { color: #b6bcc4; }
   body.anim .hc .mini { z-index: 1; }
-  @media (max-width: 900px) { .stage { grid-template-columns: minmax(0, 1fr) 330px; gap: 20px 28px; } .show { grid-template-columns: 180px minmax(0, 1fr); } .stage-h h1 { font-size: 32px; } }
+  @media (max-width: 900px) { .stage { grid-template-columns: minmax(0, 1fr) 330px; gap: 20px 28px; } .st-show { grid-template-columns: 180px minmax(0, 1fr); } .stage-h h1 { font-size: 32px; } }
   @media (max-width: 760px) {
     body.anim .stepper { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "show" "form"; grid-template-rows: none; gap: 20px; }
     .stage-h h1 { font-size: 29px; }
-    .show { position: static; grid-template-columns: 150px minmax(0, 1fr); }
+    .st-show { position: static; grid-template-columns: 150px minmax(0, 1fr); }
     .screen { border-radius: 16px; }
     .reel button { padding-top: 8px; padding-bottom: 8px; }
     body.anim .modes { display: grid; grid-template-columns: 1fr 1fr; }
@@ -525,7 +525,7 @@ ensure_dirs();
       <h1>Ubah topik jadi video animasi</h1>
       <p>Pilih gayanya, tulis topiknya. AI meriset fakta, menulis naskah, mengisi suara, lalu menganimasikan tiap kalimat.</p>
     </div>
-    <div class="show">
+    <div class="st-show">
       <div class="screen"><video id="show-v" muted loop playsinline preload="metadata" aria-label="Contoh gaya animasi"></video></div>
       <div class="reel astyle-pick" role="group" aria-label="Gaya animasi"><?php foreach (NAR_ANIM_STYLES as $k => [$n, $d]): ?>
         <button type="button" data-v="<?= $k ?>"><?= $h($n) ?><small><?= $h($d) ?></small></button><?php endforeach ?></div>

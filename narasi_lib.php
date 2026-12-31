@@ -1280,10 +1280,10 @@ function nar_verify(string $seg, array $scene, string $topic, string $prevJpg, s
 }
 
 /** Unduh potongan [a, a+len] satu video (tanpa suara, ≤1080p) → file mp4. */
-function nar_download(string $vid, float $a, float $len, float $dur, string $out, string $cancelFlag): bool
+function nar_download(string $vid, float $a, float $len, float $dur, string $out, string $cancelFlag, int $limit = 300): bool
 {
     try {
-        run(nar_download_cmd($vid, $a, $len, $dur, $out), fn() => null, $cancelFlag, 300);
+        run(nar_download_cmd($vid, $a, $len, $dur, $out), fn() => null, $cancelFlag, $limit);
     } catch (Cancelled $e) {
         throw $e;
     } catch (Throwable $e) {
@@ -2652,6 +2652,20 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
     $slotFrames = [];
     $partVid = [];
     $layers = [];   // [slot => lapisan video terpisah untuk editor (file, ukuran, posisi awal)]
+    // Unduhan pengganti saat merakit: tiap unduhan maks. 90 dtk & total maks. 10 menit per video. Dulu tiap unduhan boleh 5 menit
+    // (3 pengganti + 2 sambungan per potongan), satu render bisa tertahan ±1,5 jam di "Memotong footage" karena YouTube macet.
+    $dlSpent = 0.0;
+    $dlBudget = 600;
+    $dl = function (string $v, float $a, float $len, string $out) use (&$dlSpent, $dlBudget, $cands, $cancelFlag): bool {
+        if ($dlSpent >= $dlBudget) {
+            return false;
+        }
+        $t = microtime(true);
+        $r = nar_download($v, $a, $len, (float) $cands[$v]['dur'], $out, $cancelFlag, (int) max(30, min(90, $dlBudget - $dlSpent)));
+        $dlSpent += microtime(true) - $t;
+        return $r;
+    };
+    $clash = nar_name_guard($scenes, array_map(fn($v) => (string) ($v['title'] ?? ''), $cands));
     foreach ($slots as $k => $sl) {
         $check();
         $stage('Memotong footage ' . ($k + 1) . '/' . count($slots) . '…', 90 + (int) (2 * $k / count($slots)));
@@ -2708,8 +2722,9 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
         if (!$ok) {
             // Momen bagus lain yang belum terpakai (adegan mana saja, diutamakan adegan ini & tetangganya), dicek dulu frame-nya.
             // Lebih baik daripada terus menyambung video sebelumnya (dulu: satu video bisa jalan 40+ detik termasuk intro / logo / wawancara).
-            $pool = array_filter($moments, function ($x) use ($usedR, $tried, $k, $len, $banned) {
-                if (nar_is_local($x['vid']) || $x['score'] < NAR_MIN_SCORE || !$x['clean'] && $x['score'] < 8 || in_array($x['vid'] . '@' . $x['start'], $tried[$k] ?? [], true)) {
+            $pool = $dlSpent >= $dlBudget ? [] : array_filter($moments, function ($x) use ($usedR, $tried, $k, $len, $banned, $clash, $sl) {
+                if (nar_is_local($x['vid']) || $x['score'] < NAR_MIN_SCORE || !$x['clean'] && $x['score'] < 8 || in_array($x['vid'] . '@' . $x['start'], $tried[$k] ?? [], true)
+                    || $clash($x, $sl['scene'])) {
                     return false;
                 }
                 foreach ([...($usedR[$x['vid']] ?? []), ...($banned[$x['vid']] ?? [])] as [$a, $b]) {
@@ -2725,7 +2740,7 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
                 $check();
                 $tried[$k][] = $alt['vid'] . '@' . $alt['start'];
                 $f = "$tmpDir/pool$k.mp4";
-                if (!nar_download($alt['vid'], $alt['start'], $len, (float) $cands[$alt['vid']]['dur'], $f, $cancelFlag)) {
+                if (!$dl($alt['vid'], $alt['start'], $len, $f)) {
                     continue;
                 }
                 $v = null;
@@ -2757,7 +2772,7 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
         if (!$ok && $lastOk && $contRun + $len <= 3.5) {
             [$pv, $pa] = $lastOk;
             $cont = ['vid' => $pv, 'start' => $pa, 'fallback' => true];
-            if (nar_download($pv, $pa, $len, (float) $cands[$pv]['dur'], "$tmpDir/cont$k.mp4", $cancelFlag)) {
+            if ($dl($pv, $pa, $len, "$tmpDir/cont$k.mp4")) {
                 rename("$tmpDir/cont$k.mp4", $seg);
                 [$m, $ok] = [$cont, true];
             }
@@ -2768,7 +2783,7 @@ function nar_build_render(string $id, array $job, string $tmpDir, string $cancel
         if (!$ok && $lastOk) {
             [$pv, $pa] = $lastOk;   // pilihan terakhir: tetap menyambung footage sebelumnya
             $cont = ['vid' => $pv, 'start' => $pa, 'fallback' => true];
-            if (nar_download($pv, $pa, $len, (float) $cands[$pv]['dur'], "$tmpDir/cont$k.mp4", $cancelFlag)) {
+            if ($dl($pv, $pa, $len, "$tmpDir/cont$k.mp4")) {
                 rename("$tmpDir/cont$k.mp4", $seg);
                 [$m, $ok] = [$cont, true];
             }
