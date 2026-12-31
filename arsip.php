@@ -298,13 +298,13 @@ const dlabel = (k, opt = { day: 'numeric', month: 'short' }) => new Date(k + 'T0
 // Statistik tiap platform diseragamkan
 function norm(s) {
   if (!s) return null;
-  const y = s.insight || {};
-  const views = s.views ?? null, likes = s.like ?? null, comments = s.comment ?? null, shares = s.share ?? y.shares ?? null, saves = s.favourite ?? s.saved ?? null;
+  const y = s.insight || {}, fv = y.video || {};   // Facebook: views / jangkauan / durasi tonton ada di insight & insight.video
+  const views = s.views ?? y.views ?? fv.plays ?? null, likes = s.like ?? null, comments = s.comment ?? null, shares = s.share ?? y.shares ?? null, saves = s.favourite ?? s.saved ?? null;
   const eng = (likes || 0) + (comments || 0) + (shares || 0) + (saves || 0);
-  return { views, likes, comments, shares, saves, reach: s.reach || null, eng, er: views ? eng / views : null,
-    watch: s.averageWatched ?? s.averageWatchTime ?? y.averageViewDuration ?? null,
+  return { views, likes, comments, shares, saves, reach: s.reach || y.reach || null, eng, er: views ? eng / views : null,
+    watch: s.averageWatched ?? s.averageWatchTime ?? y.averageViewDuration ?? fv.averageWatchTime ?? null,
     full: s.fullWatchedRate ?? (y.averageViewPercentage != null ? y.averageViewPercentage / 100 : null), fullLabel: s.fullWatchedRate != null ? 'Ditonton sampai habis' : 'Rata-rata % ditonton',
-    follows: s.newFollower ?? y.subscribersGained ?? null, retention: s.retention || null, daily: y.metrics || null, at: s._at, stale: !!s._stale };
+    follows: s.newFollower ?? y.subscribersGained ?? fv.follows ?? null, retention: s.retention || fv.retention || null, daily: y.metrics || null, at: s._at, stale: !!s._stale };
 }
 const st = it => norm(AR.stats[it.post]);
 const postUrl = it => {
