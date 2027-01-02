@@ -27,7 +27,7 @@ ensure_dirs();
 <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
 <style>
   :root { --hl: #5B9BFF; --hlc: 61, 139, 255; }
-  .wrap.nar { max-width: 1000px; }
+  .wrap.nar { max-width: 1260px; }
   .nhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 6px 2px 22px; }
   .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #7cc4ff; }
   .nhead h1 { margin: 6px 0 6px; font-size: 26px; letter-spacing: -.015em; }
@@ -441,7 +441,7 @@ ensure_dirs();
   body.anim .st .lb { display: grid; }
   body.anim .st .lb b { font-size: 12.5px; }
   body.anim .st.on, body.anim .st.done { border-top-color: #FFC531; }
-  body.anim .panel[data-step="1"] { padding: 0; border: 0; background: none; box-shadow: none; }
+  body.anim #blk-topic { padding: 0; border: 0; background: none; box-shadow: none; }
   .stage { display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: "head show" "form show"; grid-template-rows: auto 1fr; gap: 20px 44px; }
   .stage-h { grid-area: head; }
   .stage-h h1 { margin: 0 0 10px; max-width: 14em; font-size: 38px; line-height: 1.1; letter-spacing: -.03em; text-wrap: balance; }
@@ -471,8 +471,8 @@ ensure_dirs();
   body.anim .btn:not(.primary, .del, .ghost):hover { background: #2f343a; }
   body.anim .modes button { text-align: center; justify-items: center; }
   body.anim .pf { margin-top: 18px; padding-top: 0; border-top: 0; }
-  body.anim .panel[data-step="1"] .pf .sp { display: none; }
-  body.anim .panel[data-step="1"] .pf .btn.primary { flex: 1; height: 48px; font-size: 15px; }
+  body.anim #blk-topic .pf .sp { display: none; }
+  body.anim #blk-topic .pf .btn.primary { flex: 1; height: 48px; font-size: 15px; }
   body.anim .hist { margin-top: 48px; }
   body.anim .hgrid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
   body.anim .hc { display: block; border-radius: 18px; }
@@ -490,6 +490,177 @@ ensure_dirs();
     .reel button { padding-top: 8px; padding-bottom: 8px; }
     body.anim .modes { display: grid; grid-template-columns: 1fr 1fr; }
     body.anim .hgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  }
+
+  @property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+  /* ===== Ruang kerja: topik + hook (kiri) dan pengaturan (kanan, terkunci sampai hook dipilih) ===== */
+  .ws { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; align-items: start; }
+  .ws[hidden], .prog[hidden] { display: none; }
+  .ws-main { display: grid; gap: 16px; min-width: 0; }
+  .blk { padding: 22px 24px; }
+  .bh { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+  .bh > div { flex: 1; min-width: 0; }
+  .bh h2 { margin: 2px 0 3px; font-size: 16.5px; letter-spacing: -.01em; }
+  .bh p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+  .bn { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--surface-3); color: var(--text-2); font-size: 12.5px; font-weight: 800; transition: background .2s, color .2s; }
+  .bn .i { width: 14px; height: 14px; stroke-width: 2.8; }
+  .blk.done .bn { background: var(--accent-soft); color: var(--accent-fg); }
+  .blk.cur .bn { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px rgba(var(--hlc), .16); }
+  body.anim .blk.cur .bn { color: #1c1500; }
+  .bh .btn.sm { height: 32px; }
+
+  /* Hook */
+  .hk-empty { display: flex; gap: 14px; align-items: center; padding: 18px; border: 1px dashed var(--border-strong); border-radius: 14px; color: var(--muted); }
+  .hk-empty[hidden], .hk-load[hidden], .hk-body[hidden], .hk-stale[hidden] { display: none; }
+  .hk-ico { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--surface-2); color: var(--hl); }
+  .hk-ico .i { width: 19px; height: 19px; }
+  .hk-empty b { display: block; font-size: 13.5px; color: var(--text-2); }
+  .hk-empty small { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.5; }
+  .hk-stale { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; padding: 10px 12px; border-radius: 11px; background: var(--warn-soft); color: #f5c77e; font-size: 12.5px; line-height: 1.5; }
+  .hk-stale .i { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+  .hk-stale b { color: #ffd98f; }
+  .hk-load { padding: 18px; border: 1px solid rgba(var(--hlc), .28); border-radius: 14px; background: linear-gradient(180deg, rgba(var(--hlc), .07), transparent 70%); }
+  .hl-top { display: flex; align-items: center; gap: 14px; }
+  .hl-orb { position: relative; flex: none; width: 38px; height: 38px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 25%, var(--hl)); -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); animation: orb 1s linear infinite; }
+  @keyframes orb { to { transform: rotate(360deg); } }
+  .hl-top b { display: block; font-size: 14.5px; }
+  .hl-top small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hl-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 14px 0 0; padding: 0; font-size: 12px; color: var(--muted); }
+  .hl-steps li { display: flex; align-items: center; gap: 7px; }
+  .hl-steps li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
+  .hl-steps li.past { color: var(--text-2); }
+  .hl-steps li.past::before { background: rgba(var(--hlc), .55); }
+  .hl-steps li.on { color: var(--text); font-weight: 600; }
+  .hl-steps li.on::before { background: var(--hl); box-shadow: 0 0 0 4px rgba(var(--hlc), .2); }
+  .hl-skel { display: grid; gap: 8px; margin-top: 16px; }
+  .hl-skel .skel { height: 58px; opacity: .7; }
+  .hl-note { margin: 12px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .titles { gap: 8px; }
+  .tt { position: relative; grid-template-columns: 28px minmax(0, 1fr); gap: 13px; padding: 14px 16px; border-radius: 14px; transition: border-color .15s, background .15s, box-shadow .15s, transform .15s; }
+  .tt:hover { transform: translateY(-1px); border-color: rgba(var(--hlc), .45); }
+  .tt.on { box-shadow: 0 0 0 3px rgba(var(--hlc), .14); }
+  .tt:focus-within { outline: 2px solid rgba(var(--hlc), .6); outline-offset: 2px; }
+  .tt .n { width: 28px; height: 28px; border-radius: 9px; }
+  .tt .n .i { width: 14px; height: 14px; stroke-width: 2.8; }
+  body.anim .tt.on .n { color: #1c1500; }
+  .tt b { font-size: 15px; letter-spacing: -.005em; }
+  .own { margin-top: 14px; }
+  .own .lbl small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .facts { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .facts[hidden] { display: none; }
+  .facts > summary { display: flex; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .facts > summary::-webkit-details-marker { display: none; }
+  .facts > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; }
+  .facts[open] > summary::after { transform: rotate(180deg); }
+  .facts > summary .ico { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; background: rgba(46, 204, 113, .14); color: #4cd38a; }
+  .facts > summary .ico .i { width: 13px; height: 13px; stroke-width: 2.8; }
+  .facts > summary small { font-weight: 500; color: var(--muted); }
+  .facts .rs { position: static; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; background: none; }
+  .facts .rs-h { display: none; }
+
+  /* Pengaturan */
+  .ws-side { position: sticky; top: 14px; min-width: 0; }
+  .set { display: flex; flex-direction: column; max-height: calc(100vh - 28px); padding: 0; overflow: hidden; }
+  .set > .bh { margin: 0; padding: 20px 20px 14px; }
+  .set-lock { display: flex; gap: 12px; align-items: flex-start; margin: 0 20px 12px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--border-strong); background: var(--surface-2); }
+  .set-lock[hidden] { display: none; }
+  .set-lock .i { flex: none; width: 17px; height: 17px; margin-top: 1px; color: var(--hl); }
+  .set-lock b { display: block; font-size: 13px; }
+  .set-lock small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .set-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 6px; transition: opacity .25s, filter .25s; scrollbar-width: thin; }
+  .set.locked .set-body { opacity: .38; filter: saturate(.3); pointer-events: none; user-select: none; }
+  .set .grp { padding: 14px 0; }
+  .set .grp:first-child { padding-top: 2px; }
+  .set .opt { grid-template-columns: 1fr; gap: 6px; }
+  .set .opt > label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .set .styles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .set .sty { border-radius: 12px; }
+  .set .sty .pv { height: 176px; }
+  .set .sty .bd { padding: 8px 10px 10px; gap: 3px; }
+  .set .sty .bd b { font-size: 12.5px; }
+  .set .sty .bd p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; }
+  .set .sty .tg { display: none; }
+  .set .shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .set .shape { width: auto; }
+  .set .pills { gap: 5px; }
+  .set .pill { padding: 6px 11px; font-size: 12px; }
+  .set .astyles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .set-foot { padding: 14px 20px 18px; border-top: 1px solid var(--border); background: var(--surface); }
+  .set-foot .btn.primary { width: 100%; height: 44px; font-size: 14.5px; font-weight: 700; margin-top: 12px; }
+  .set-foot .sum { position: static; padding: 0; border: 0; background: none; }
+  .sm-h { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .sm-t { margin-top: 4px; font-size: 13.5px; font-weight: 700; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sm-m { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .sm-m span { padding: 2px 8px; border-radius: 6px; background: var(--surface-3); font-size: 11px; font-weight: 600; color: var(--text-2); }
+  .sm-e { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+  .sm-e b { color: var(--text-2); }
+  .sm-off { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+
+  /* Clip animasi di ruang kerja: panggung gaya ditumpuk di kolom kiri */
+  .ws .stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "show" "form"; grid-template-rows: none; gap: 20px; }
+  .ws .st-show { position: static; grid-template-columns: 170px minmax(0, 1fr); }
+  body.anim #blk-topic .stage-h h1 { font-size: 32px; }
+
+  /* ===== Proses ===== */
+  .prog { padding: 24px 26px; }
+  .prog-top { grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; }
+  .prog-th { width: 92px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+  .prog-th.v916 { width: 66px; }
+  .prog-h .eyebrow { display: block; margin-bottom: 6px; }
+  .prog-h b { font-size: 19px; line-height: 1.3; letter-spacing: -.015em; }
+  .prog-meta { gap: 6px; margin-top: 9px; }
+  .prog-meta span { padding: 2px 9px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+  .prog-meta span + span::before { display: none; }
+  .pg { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: center; margin-top: 22px; padding: 22px; border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(135deg, rgba(var(--hlc), .07), transparent 55%), var(--surface-2); }
+  .ring { --p: 0; position: relative; width: 112px; height: 112px; border-radius: 50%; background: conic-gradient(var(--hl) calc(var(--p) * 1%), var(--surface-3) 0); display: grid; place-items: center; transition: --p .6s; }
+  .ring::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--surface-2); }
+  .ring > * { position: relative; }
+  .ring b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .ring.q { background: var(--surface-3); }
+  .ring.q .spin { width: 26px; height: 26px; }
+  .pg-now small.lv { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .pg-now > b { margin-top: 4px; font-size: 19px; letter-spacing: -.01em; }
+  .pg-tm b { display: inline; font-size: inherit; }
+  .pg-now .sg { display: block; margin-top: 4px; min-height: 19px; font-size: 13px; color: #a9c8ff; overflow-wrap: anywhere; }
+  body.anim .pg-now .sg { color: #ffd98a; }
+  .pg-tm { justify-content: flex-start; gap: 16px; margin-top: 10px; font-size: 12px; }
+  .pg-tm span b { color: var(--text-2); font-weight: 600; }
+  .rail { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; }
+  .rail li { position: relative; display: grid; justify-items: center; gap: 7px; text-align: center; font-size: 11.5px; color: var(--muted); }
+  .rail li::before { content: ""; position: absolute; top: 12px; left: calc(-50% + 16px); right: calc(50% + 16px); height: 2px; border-radius: 2px; background: var(--surface-3); }
+  .rail li:first-child::before { display: none; }
+  .rail li.ok::before, .rail li.on::before, .rail li.bad::before { background: rgba(var(--hlc), .55); }
+  .rail .dot { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--surface); font-size: 11px; font-weight: 800; }
+  .rail .dot .i { width: 13px; height: 13px; stroke-width: 3; }
+  .rail li.ok { color: var(--text-2); }
+  .rail li.ok .dot { border-color: transparent; background: var(--accent-soft); color: var(--accent-fg); }
+  .rail li.on { color: var(--text); font-weight: 600; }
+  .rail li.on .dot { border-color: var(--hl); background: var(--accent); color: #fff; box-shadow: 0 0 0 4px rgba(var(--hlc), .18); animation: pulse 1.8s ease-in-out infinite; }
+  body.anim .rail li.on .dot { color: #1c1500; }
+  .rail li.bad { color: #ff8a80; font-weight: 600; }
+  .rail li.bad .dot { border-color: transparent; background: #e5484d; color: #fff; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(var(--hlc), .06); } }
+  .pg-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .pg-foot .i { width: 14px; height: 14px; color: var(--ok, #4cd38a); }
+  .prog .done-bar { padding: 16px 18px; border-radius: 16px; }
+  .prog .done-bar .st-ico { width: 40px; height: 40px; }
+  .prog .done-bar .tx b { font-size: 16px; }
+  .prog .rail.mini { margin-top: 14px; padding: 14px 8px 2px; }
+  .stats div { padding: 13px 15px; border-radius: 13px; }
+  .stats b { font-size: 19px; }
+
+  @media (max-width: 1040px) {
+    .ws { grid-template-columns: minmax(0, 1fr); }
+    .ws-side { position: static; }
+    .set { max-height: none; }
+    .set .styles { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .blk, .prog { padding: 18px 16px; }
+    .pg { grid-template-columns: 1fr; justify-items: start; }
+    .rail li .tx { display: none; }
+    .rail li.on .tx { display: block; position: absolute; top: 32px; white-space: nowrap; }
+    .rail { padding-bottom: 18px; }
   }
 </style>
 </head>
@@ -515,10 +686,10 @@ ensure_dirs();
     <button class="btn" id="new-btn" type="button" hidden><?= icon('plus') ?> Video baru</button>
   </div>
 
-  <nav class="stepper" id="stepper"></nav>
-
-  <!-- 1. Topik -->
-  <section class="card panel" data-step="1">
+  <div class="ws" id="ws">
+    <div class="ws-main">
+      <!-- 1. Topik -->
+      <section class="card blk" id="blk-topic">
     <?php if ($anim): ?>
     <div class="stage">
     <div class="stage-h">
@@ -532,7 +703,7 @@ ensure_dirs();
     </div>
     <div class="compose">
     <?php else: ?>
-    <div class="ph"><h2>Topik video</h2></div>
+    <header class="bh"><span class="bn">1</span><div><h2>Topik</h2><p>Tulis topiknya, atau minta ide dari AI.</p></div></header>
     <?php endif ?>
     <div class="modes" id="mode">
       <button type="button" data-m="free"><?php if ($anim): ?><b>Topik bebas</b><?php else: ?><b><?= icon('film') ?> Topik video bebas</b><small>Narasi dokumenter dari riset fakta di Google</small><?php endif ?></button>
@@ -564,28 +735,31 @@ ensure_dirs();
       <div class="ideas" id="ideas"></div>
     </div>
     <div class="rs-err" id="rs-err"></div>
-    <div class="pf"><span class="sp"></span><button class="btn primary" id="to2" type="button">Riset & buat judul <?= icon('arrow-right') ?></button></div>
+    <div class="pf"><span class="sp"></span><button class="btn primary" id="to2" type="button">Riset & buat hook <?= icon('arrow-right') ?></button></div>
     <?php if ($anim): ?></div></div><?php endif ?>
-  </section>
+      </section>
 
-  <!-- 2. Judul -->
-  <section class="card panel" data-step="2" hidden>
-    <div class="ph"><h2>Pilih judul</h2><div class="chip"><span id="topic-chip"></span><button type="button" data-go="1">Ubah topik</button></div></div>
-    <div class="tgrid">
-      <div><div class="titles" id="titles"></div>
-        <div class="own"><label class="lbl" for="title-edit">Edit judul</label><input class="input" id="title-edit" maxlength="100" placeholder="Judul hook versimu"></div></div>
-      <aside class="rs" id="facts-box"></aside>
+      <!-- 2. Hook -->
+      <section class="card blk" id="blk-hook">
+        <header class="bh"><span class="bn">2</span><div><h2>Pilih hook</h2><p id="hook-sub">Hook rekomendasi muncul di sini setelah riset.</p></div>
+          <button class="btn ghost sm" id="titles-more" type="button" hidden><?= icon('refresh') ?> Hook lain</button></header>
+        <div class="hk-stale" id="hk-stale" hidden><?= icon('pencil') ?><span>Topik sudah diubah. Hook di bawah masih dari topik lama, klik <b>Riset &amp; buat hook</b> untuk memperbaruinya.</span></div>
+        <div class="hk-empty" id="hk-empty"><span class="hk-ico"><?= icon('sparkles') ?></span><div><b>Belum ada hook</b><small>Setelah topik diriset, AI menyusun beberapa judul pembuka. Pilih satu, lalu pengaturan video terbuka.</small></div></div>
+        <div class="hk-load" id="hk-load" hidden></div>
+        <div class="hk-body" id="hk-body" hidden>
+          <div class="titles" id="titles" role="radiogroup" aria-label="Pilihan hook"></div>
+          <div class="own"><label class="lbl" for="title-edit">Judul final <small>boleh diedit</small></label><input class="input" id="title-edit" maxlength="100" placeholder="Pilih hook di atas, atau tulis versimu sendiri"></div>
+          <details class="facts" id="facts-wrap" hidden><summary id="facts-sum"></summary><div class="rs" id="facts-box"></div></details>
+        </div>
+      </section>
     </div>
-    <div class="pf"><button class="btn ghost" type="button" data-go="1"><?= icon('arrow-left') ?> Kembali</button>
-      <button class="btn ghost" id="titles-more" type="button"><?= icon('refresh') ?> Judul lain</button><span class="sp"></span>
-      <button class="btn primary" id="to3" type="button">Lanjut <?= icon('arrow-right') ?></button></div>
-  </section>
 
-  <!-- 3. Pengaturan -->
-  <section class="card panel" data-step="3" hidden>
-    <div class="ph"><h2>Pengaturan</h2></div>
-    <div class="setgrid">
-      <div>
+    <!-- 3. Pengaturan: terkunci sampai hook dipilih -->
+    <aside class="ws-side">
+      <section class="card blk set locked" id="blk-set">
+        <header class="bh"><span class="bn">3</span><div><h2>Pengaturan</h2><p id="set-sub">Terbuka setelah hook dipilih.</p></div></header>
+        <div class="set-lock" id="set-lock"><?= icon('lock') ?><div><b>Pilih hook dulu</b><small>Format, suara, dan gaya video bisa diatur setelah kamu memilih salah satu hook.</small></div></div>
+        <div class="set-body" id="set-body">
         <?php if ($anim): ?>
         <div class="grp"><h3><?= icon('sparkles') ?> Tampilan animasi</h3>
           <div class="astyles astyle-pick" id="o-astyle" role="group" aria-label="Gaya animasi"><?php foreach (NAR_ANIM_STYLES as $k => [$n]): ?>
@@ -632,15 +806,15 @@ ensure_dirs();
         <div class="grp"><h3><?= icon('pencil') ?> Arahan untuk AI <span style="font-weight:500;color:var(--muted)">(opsional)</span></h3>
           <input class="input" id="o-note" maxlength="300" style="width:100%;height:38px;font-size:13px" placeholder="Mis. fokus ke dampak ekonominya">
         </div>
-      </div>
-      <aside class="sum" id="sum"></aside>
-    </div>
-    <div class="pf"><button class="btn ghost" type="button" data-go="2"><?= icon('arrow-left') ?> Kembali</button><span class="sp"></span>
-      <button class="btn primary" id="build-go" type="button"><?= icon('sparkles') ?> Buat video</button></div>
-  </section>
+        </div>
+        <footer class="set-foot"><div class="sum" id="sum"></div>
+          <button class="btn primary" id="build-go" type="button" disabled><?= icon('sparkles') ?> Buat video</button></footer>
+      </section>
+    </aside>
+  </div>
 
   <!-- 4. Proses -->
-  <section class="card panel" data-step="4" hidden id="prog"></section>
+  <section class="card prog" id="prog" hidden></section>
 
   <section class="hist">
     <div class="hist-h"><h2>Riwayat<small id="hist-count"></small></h2><div class="hf" id="hf"></div></div>
@@ -673,36 +847,37 @@ const SELL_NAME = { soft: 'Soft selling', hard: 'Hard selling' };
 const busyBtn = (b, on, html) => { b.disabled = on; if (on) { b.dataset.html = b.innerHTML; b.innerHTML = `<span class="spin"></span> ${html}`; } else if (b.dataset.html) b.innerHTML = b.dataset.html; };
 const DUR = { 30: '30 detik', 45: '45 detik', 60: '1 menit', 90: '1,5 menit', 120: '2 menit', 150: '2,5 menit' };
 const estMin = d => ANIM ? Math.round(3 + d * 0.03) : Math.round(4 + d * 0.085);   // perkiraan lama proses (menit), dari uji coba
+const ratioName = r => r === '1:1' ? '1:1' : '9:16';
 const fmtMin = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m ? `${m} mnt ${String(s % 60).padStart(2, '0')} dtk` : `${s} dtk`; };
 
-/* ---------- Stepper & navigasi ---------- */
-const STEPS = ['Topik', 'Judul', 'Pengaturan', 'Proses'];
-function paintStepper() {
-  $('stepper').innerHTML = STEPS.map((b, i) => {
-    const n = i + 1, st = n === S.step ? 'on' : (S.step === 4 ? n < 4 : n <= S.maxStep && n < 4) ? 'done' : '';
-    return `<button type="button" class="st ${st}" data-to="${n}"><span class="no">${st === 'done' ? ic('check') : n}</span><span class="lb"><b>${b}</b></span></button>`;
-  }).join('');
-}
+/* ---------- Navigasi: ruang kerja (topik, hook, pengaturan) ↔ layar proses ---------- */
+// go(1..3) = ruang kerja (2 / 3 menggulir ke blok hook / pengaturan), go(4) = layar proses video terpilih
 function go(n) {
-  S.step = n; S.maxStep = Math.max(S.maxStep, Math.min(3, n));
-  document.querySelectorAll('[data-step]').forEach(p => { p.hidden = +p.dataset.step !== n; });
-  document.body.dataset.at = n;
+  const prog = n === 4;
+  S.step = prog ? 4 : 1;
+  $('ws').hidden = prog; $('prog').hidden = !prog;
+  document.body.dataset.at = prog ? 4 : 1;
   if (ANIM) playShow();
-  $('new-btn').hidden = n !== 4;
-  if (n === 3) paintSum();
-  if (n === 4) paintProg();
-  paintStepper();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  $('new-btn').hidden = !prog;
+  if (prog) paintProg(); else paintLock();
+  const el = n === 2 ? $('blk-hook') : n === 3 ? $('blk-set') : null;
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-$('stepper').onclick = e => {
-  const b = e.target.closest('.st.done[data-to]');
-  if (!b) return;
-  const n = +b.dataset.to;
-  if (n === 2 && !S.titles.length) return go(1);
-  go(n);
-};
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go); });
 $('new-btn').onclick = () => { S.sel = null; go(1); paintList(); $('topic').focus(); };
+const hookReady = () => !!(S.titles.length && chosenTitle());
+// Pengaturan terkunci sampai hook dipilih; nomor blok jadi centang saat selesai
+function paintLock() {
+  const on = hookReady(), researched = S.titles.length > 0;
+  $('blk-set').classList.toggle('locked', !on);
+  $('set-body').inert = !on;
+  $('set-lock').hidden = on;
+  $('build-go').disabled = !on;
+  $('set-sub').textContent = on ? 'Atur format, suara, dan gaya video.' : 'Terbuka setelah hook dipilih.';
+  const st = [['blk-topic', researched, !researched], ['blk-hook', on, researched && !on], ['blk-set', false, on]];
+  st.forEach(([id, done, cur], i) => { const x = $(id); x.classList.toggle('done', done); x.classList.toggle('cur', cur); const bn = x.querySelector('.bn'); if (bn) bn.innerHTML = done ? ic('check') : i + 1; });
+  paintSum();
+}
 
 /* ---------- Panggung gaya (Clip animasi) ---------- */
 // Contoh bergerak dari mesin animasi; hanya diputar di langkah 1, dan diam kalau perangkat meminta gerakan dikurangi
@@ -710,7 +885,7 @@ const ASSET_V = <?= json_encode($anim ? array_map(fn($k) => (int) @filemtime(__D
 function playShow() {
   const v = $('show-v'), k = S.set.anim_style;
   if (v.dataset.k !== k) { v.dataset.k = k; v.poster = `assets/anim-style/${k}.jpg`; v.src = `assets/anim-style/${k}.mp4?v=${ASSET_V[k]}`; }
-  if (S.step === 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) v.play().catch(() => {}); else v.pause();
+  if (S.step !== 4 && !matchMedia('(prefers-reduced-motion: reduce)').matches) v.play().catch(() => {}); else v.pause();
 }
 
 /* ---------- 1. Topik ---------- */
@@ -724,7 +899,7 @@ function paintMode() {
   if (ANIM) $('chips').hidden = on;
   $('hint').closest('.row').querySelector('.input').hidden = on;
   $('ideas-go').lastChild.textContent = on ? ' Cari ide konten' : ' Cari ide topik';
-  $('to2').firstChild.textContent = on ? 'Buat hook ' : 'Riset & buat judul ';
+  $('to2').firstChild.textContent = on ? 'Buat hook ' : 'Riset & buat hook ';
   $('b-sell').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.brand.sell));
   $('b-cta').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.brand.cta));
   $('b-cta-row').hidden = S.brand.cta !== 'custom';
@@ -745,7 +920,7 @@ $('b-cta').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { S.b
 $('brand-box').oninput = e => { const k = e.target.dataset.b; if (k) { S.brand[k] = e.target.value; saveBrand(); } };
 const needProduct = () => { if (brandOn() && !S.brand.product.trim()) { toast('Isi nama produk dulu.'); $('b-product').focus(); return true; } return false; };
 const syncCount = () => { $('topic-count').textContent = `${$('topic').value.length} / 1000`; };
-$('topic').oninput = syncCount;
+$('topic').oninput = () => { syncCount(); $('hk-stale').hidden = !S.titles.length || $('topic').value.trim() === (S.topicRaw || '').trim(); };
 if (ANIM) $('chips').onclick = e => { const b = e.target.closest('button'); if (b) { $('topic').value = b.textContent.trim(); syncCount(); $('topic').focus(); } };
 let ideaSeen = { hint: '', list: [] };   // ide yang sudah tampil, dikirim supaya klik berikutnya tidak mengulang
 $('ideas-go').onclick = async () => {
@@ -768,27 +943,54 @@ $('ideas').onclick = e => {
   $('topic').value = b.dataset.topic; syncCount();
   $('ideas').querySelectorAll('.idea').forEach(x => x.classList.toggle('on', x === b));
 };
+// Blok hook: kosong → memuat (riset berjalan) → daftar hook
+function hookState(st) {
+  $('hk-empty').hidden = st !== 'empty'; $('hk-load').hidden = st !== 'load'; $('hk-body').hidden = st !== 'list';
+  $('titles-more').hidden = st !== 'list';
+}
+let hkTimer = null;
+function hookLoading(on, brand, again) {
+  clearInterval(hkTimer);
+  if (!on) return hookState(S.titles.length ? 'list' : 'empty');
+  hookState('load'); $('hk-stale').hidden = true;
+  const steps = again ? ['Membaca ulang hasil riset', 'Menyusun sudut baru', 'Menulis hook']
+    : brand ? ['Membaca info produk', 'Menyusun sudut jualan', 'Menulis hook'] : ['Mencari sumber di Google', 'Memilah fakta yang kredibel', 'Menyusun hook dari fakta'];
+  const t0 = Date.now();
+  const paint = () => {
+    const sec = (Date.now() - t0) / 1000, at = sec < (again ? 6 : 15) ? 0 : sec < (again ? 18 : 45) ? 1 : 2;
+    $('hk-load').innerHTML = `<div class="hl-top"><span class="hl-orb" aria-hidden="true"></span><div><b>${steps[at]}…</b><small>Berjalan ${fmtMin(sec)} · biasanya 30 detik sampai 2 menit</small></div></div>
+      <ol class="hl-steps">${steps.map((t, i) => `<li class="${i < at ? 'past' : i === at ? 'on' : ''}">${t}</li>`).join('')}</ol>
+      <div class="hl-skel">${'<div class="skel"></div>'.repeat(4)}</div>
+      <p class="hl-note">Dengan API key gratis bisa lebih lama karena ada batas permintaan per menit.</p>`;
+  };
+  paint(); hkTimer = setInterval(paint, 1000);
+}
 async function makeTitles(btn) {
-  const topic = $('topic').value.trim(), brand = brandPayload();
+  const topic = $('topic').value.trim(), brand = brandPayload(), again = btn === $('titles-more');
   if (needProduct()) return;
   if (!brand && topic.length < 4) { toast('Tulis topiknya dulu.'); return $('topic').focus(); }
-  busyBtn(btn, true, S.step === 2 ? 'Mengolah judul…' : brand ? 'Mengumpulkan info produk…' : 'Riset fakta di Google…');
-  if (S.step === 2) $('titles').innerHTML = '<div class="skel"></div>'.repeat(5);
+  busyBtn(btn, true, again ? 'Mengolah…' : brand ? 'Mengumpulkan info produk…' : 'Riset fakta di Google…');
+  $('to2').disabled = $('titles-more').disabled = true;
+  hookLoading(true, brand, again);
   $('rs-err').innerHTML = '';
+  if (matchMedia('(max-width: 1040px)').matches || !again) $('blk-hook').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   try {
     const r = await api('narasi_titles', { topic, lang: S.set.lang, brand });
-    S.topic = r.topic || topic; S.topicRaw = topic; S.titles = r.titles; S.pick = 0; S.research = r.research; S.brandUsed = brand;
+    S.topic = r.topic || topic; S.topicRaw = topic; S.titles = r.titles; S.pick = -1; S.research = r.research; S.brandUsed = brand;
+    $('title-edit').value = '';
     paintTitles();
-    if (S.step !== 2) go(2);
   } catch (e) {
     const rs = e.data?.research;
     if (rs) {
-      if (S.step === 2) go(1);
       $('rs-err').innerHTML = `<b>Fakta tidak ditemukan, video tidak dibuat supaya tidak mengarang.</b>${esc(rs.missing || 'Sumber kredibel untuk topik ini terlalu sedikit.')}
         ${rs.suggest?.length ? `<div class="sug">${rs.suggest.map(t => `<button type="button" data-sug="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}`;
-    } else { toast(e.message); if (S.step === 2) paintTitles(); }
+      $('blk-topic').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else toast(e.message);
   }
+  hookLoading(false);
+  $('to2').disabled = $('titles-more').disabled = false;
   busyBtn(btn, false);
+  paintLock();
 }
 $('to2').onclick = () => makeTitles($('to2'));
 $('rs-err').onclick = e => { const b = e.target.closest('[data-sug]'); if (!b) return; $('topic').value = b.dataset.sug; syncCount(); $('rs-err').innerHTML = ''; $('topic').focus(); };
@@ -801,17 +1003,21 @@ const factsInner = rs => !rs?.facts?.length ? '' : `<div class="rs-h"><span clas
 const factsHtml = rs => `<div class="rs">${factsInner(rs)}</div>`;
 $('titles-more').onclick = () => makeTitles($('titles-more'));
 
-/* ---------- 2. Judul ---------- */
+/* ---------- 2. Hook ---------- */
 function paintTitles() {
-  $('topic-chip').textContent = S.topic;
-  $('facts-box').innerHTML = factsInner(S.research);
+  hookState('list');
+  $('hook-sub').textContent = `${S.titles.length} hook dari ${S.brandUsed ? 'info produk' : 'riset'} · ${S.topic}`;
+  const rs = S.research, nf = rs?.facts?.length || 0;
+  $('facts-wrap').hidden = !nf;
+  $('facts-sum').innerHTML = nf ? `<span class="ico">${ic('check')}</span>Riset fakta <small>${nf} fakta · ${rs.sources?.length || 0} sumber${rs.subject ? ' · ' + esc(rs.subject) : ''}</small>` : '';
+  $('facts-box').innerHTML = factsInner(rs);
   $('titles').innerHTML = S.titles.map((t, i) => `<label class="tt${S.pick === i ? ' on' : ''}"><input type="radio" name="tt" value="${i}" ${S.pick === i ? 'checked' : ''}>
-    <span class="n">${i + 1}</span><div><b>${esc(t.title)}</b><div class="o">${t.angle ? `<span class="tag">${esc(t.angle)}</span>` : ''}<span>${esc(t.outline)}</span></div></div></label>`).join('');
-  $('title-edit').value = S.titles[S.pick]?.title || '';
+    <span class="n">${S.pick === i ? ic('check') : i + 1}</span><div><b>${esc(t.title)}</b><div class="o">${t.angle ? `<span class="tag">${esc(t.angle)}</span>` : ''}<span>${esc(t.outline)}</span></div></div></label>`).join('');
+  paintLock();
 }
-$('titles').onchange = e => { S.pick = +e.target.value; paintTitles(); };
+$('titles').onchange = e => { S.pick = +e.target.value; $('title-edit').value = S.titles[S.pick]?.title || ''; paintTitles(); };
+$('title-edit').oninput = () => paintLock();
 const chosenTitle = () => $('title-edit').value.trim() || S.titles[S.pick]?.title || '';
-$('to3').onclick = () => { if (!chosenTitle()) return toast('Pilih atau tulis judulnya dulu.'); go(3); };
 
 /* ---------- 3. Pengaturan ---------- */
 const groups = { 'o-dur': 'dur', 'o-ratio': 'ratio', 'o-lang': 'lang', 'o-fit': 'fit', 'o-style': 'style' };
@@ -831,17 +1037,16 @@ function paintSet() {
     playShow();
   }
   if (ANIM) $('o-brand').value = S.set.anim_brand || '';
-  if (S.step === 3) paintSum();
+  paintSum();
 }
 function paintSum() {
-  const voice = S.set.voice === 'auto' ? 'Otomatis' : S.set.voice, music = S.meta?.music.find(m => m.file === S.set.music)?.name || 'Tanpa musik';
-  $('sum').innerHTML = `<h4>Ringkasan</h4><dl>
-    ${S.brandUsed ? `<dt>Mode</dt><dd><b>${SELL_NAME[S.brandUsed.sell]}</b> · ${esc(S.brandUsed.product || S.brandUsed.brand)}</dd>` : ''}
-    <dt>${S.brandUsed ? 'Sudut' : 'Topik'}</dt><dd>${esc(S.topic)}</dd><dt>Judul</dt><dd><b>${esc(chosenTitle())}</b></dd>
-    ${ANIM ? `<dt>Visual</dt><dd>${esc(ASTYLES[S.set.anim_style][0])} · 9:16</dd>` : `<dt>Style</dt><dd>${esc(STYLES[S.set.style] || '')}</dd>`}<dt>Durasi</dt><dd>${DUR[S.set.dur]}</dd>${ANIM ? '' : `<dt>Bentuk</dt><dd>${S.set.ratio === '1:1' ? '1:1 persegi' : '9:16 penuh'}</dd>`}
-    <dt>Suara</dt><dd>${esc(voice)} · ${S.set.lang === 'en' ? 'English' : 'Indonesia'}</dd><dt>Musik</dt><dd>${esc(music)}</dd>${ANIM ? '' : `<dt>Outro</dt><dd>${S.set.outro !== false ? 'Credit sumber di akhir video' : 'Tanpa outro'}</dd>`}
-    ${S.assets.length ? `<dt>Bahan</dt><dd>${S.assets.length} file sendiri</dd>` : ''}</dl>
-    <div class="est">Perkiraan <b>± ${estMin(S.set.dur)} menit</b>${S.set.review && !ANIM ? ' + cek footage' : ANIM && S.set.review ? ' + cek storyboard' : ''}. Halaman boleh ditutup.</div>`;
+  if (!hookReady()) { $('sum').innerHTML = `<div class="sm-off">${S.titles.length ? 'Pilih salah satu hook, atau tulis judulmu sendiri, untuk membuka pengaturan.' : 'Mulai dari topik: riset, pilih hook, lalu atur videonya di sini.'}</div>`; return; }
+  const voice = S.set.voice === 'auto' ? 'Suara otomatis' : S.set.voice, music = S.meta?.music.find(m => m.file === S.set.music)?.name;
+  const tags = [S.brandUsed ? SELL_NAME[S.brandUsed.sell] : '', ANIM ? ASTYLES[S.set.anim_style][0] : STYLES[S.set.style] || '', DUR[S.set.dur], ANIM ? '9:16' : ratioName(S.set.ratio),
+    voice, S.set.lang === 'en' ? 'English' : 'Indonesia', music ? 'Musik: ' + music : 'Tanpa musik', S.assets.length ? S.assets.length + ' bahan sendiri' : ''].filter(Boolean);
+  $('sum').innerHTML = `<div class="sm-h">Hook</div><div class="sm-t" title="${esc(chosenTitle())}">${esc(chosenTitle())}</div>
+    <div class="sm-m">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
+    <div class="sm-e">Perkiraan <b>± ${estMin(S.set.dur)} menit</b>${S.set.review ? (ANIM ? ' + cek storyboard' : ' + cek footage') : ''} · halaman boleh ditutup</div>`;
 }
 for (const [id, k] of Object.entries(groups)) $(id).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.set[k] = k === 'dur' ? +b.dataset.v : b.dataset.v; saveSet(); paintSet(); };
 $('o-voice').onchange = e => { S.set.voice = e.target.value; saveSet(); paintSet(); };
@@ -877,7 +1082,7 @@ function renderUa() {
         <textarea class="input" data-note maxlength="500" placeholder="Keterangan untuk narasi, mis. poster acara Festival X, 12 Januari 2027 di Jakarta">${esc(a.note || '')}</textarea></div>
       <button type="button" class="btn sm ghost danger x" data-ua-del title="Hapus" aria-label="Hapus ${esc(a.name)}">${ic('x')}</button></div>`).join('')
     + S.up.map(u => `<div class="ua up"><div class="th"></div><div>${esc(u.name)} · mengunggah ${Math.round(u.pct)}%</div></div>`).join('');
-  if (S.step === 3) paintSum();
+  paintSum();
 }
 $('ua-file').onchange = e => { uaUpload('d' + S.draft, e.target.files, list => { if (list) S.assets = list; renderUa(); }); e.target.value = ''; };
 $('ua-drop').addEventListener('dragover', e => { e.preventDefault(); $('ua-drop').classList.add('over'); });
@@ -895,7 +1100,7 @@ $('ua-list').addEventListener('click', async e => {
 });
 $('build-go').onclick = async () => {
   const title = chosenTitle();
-  if (!S.topic || !title) return toast('Lengkapi topik & judul dulu.');
+  if (!S.topic || !title) return toast('Pilih hook dulu.');
   if (S.up.length) return toast('Tunggu bahan selesai diunggah dulu.');
   const b = $('build-go');
   busyBtn(b, true, 'Memulai…');
@@ -921,10 +1126,13 @@ $('build-go').onclick = async () => {
 const PHASES = ANIM ? [[0, 10, 'Naskah'], [10, 20, 'Voice over'], [20, 25, 'Storyboard'], [25, 94, 'Render animasi'], [94, 101, 'Gabung suara']]
   : [[0, 10, 'Naskah'], [10, 20, 'Voice over'], [20, 26, 'Cari footage'], [26, 60, 'Analisis footage'], [60, 90, 'Unduh & cek'], [90, 101, 'Render']];
 const RUN = ['queued', 'converting', 'downloading', 'analyzing'];
-const ratioName = r => r === '1:1' ? '1:1' : '9:16';
+// Rel tahap: selesai (centang) · sedang berjalan · gagal (silang) · belum
+const rail = (at, st, cls = '') => `<ol class="rail ${cls}" aria-label="Tahap pembuatan">${PHASES.map(([, , t], i) => {
+  const c = st === 'done' || i < at ? 'ok' : i === at ? (st === 'err' ? 'bad' : st === 'queued' ? '' : 'on') : '';
+  return `<li class="${c}"${c === 'on' ? ' aria-current="step"' : ''}><span class="dot">${c === 'ok' ? ic('check') : c === 'bad' ? ic('x') : i + 1}</span><span class="tx">${t}</span></li>`; }).join('')}</ol>`;
 const progTop = (c, b) => `<div class="prog-top">
       <div class="prog-th${c.settings.ratio !== '1:1' ? ' v916' : ''}" style="${b.thumb ? `background-image:url('${esc(b.thumb)}')` : ''}">${b.thumb ? '' : ic('film')}</div>
-      <div class="prog-h"><b>${esc(b.title || c.title)}</b>
+      <div class="prog-h"><span class="eyebrow">${ANIM ? 'Clip animasi' : 'Clip narasi'}${c.brand ? ' · ' + (SELL_NAME[c.brand.sell] || '') : ''}</span><b>${esc(b.title || c.title)}</b>
         <div class="prog-meta"><span>${ANIM ? 'Animasi' : esc(STYLES[c.settings.style] || 'Berita')}</span><span>${DUR[c.settings.dur] || c.settings.dur + ' dtk'}</span><span>${ratioName(c.settings.ratio)}</span>
           ${c.builds.length > 1 ? `<span>Versi ${c.builds.length}</span>` : ''}<span>${fmtDate(b.started)}</span></div></div>
       <div class="prog-acts">${RUN.includes(b.status) ? '' : `<button class="btn ghost icon-btn rm" type="button" data-del="${c.id}" title="Hapus video narasi" aria-label="Hapus video narasi">${ic('trash')}</button>`}</div></div>`;
@@ -979,8 +1187,9 @@ function reuseInput(c) {
   Object.assign(S.set, rest); saveSet(); paintSet();
   $('o-note').value = c.settings.note || '';
   $('ideas').innerHTML = ''; $('rs-err').innerHTML = '';
+  S.titles = []; S.pick = -1; S.research = null; $('title-edit').value = ''; $('hk-stale').hidden = true; hookState('empty');
   S.sel = null; paintMode(); go(1); paintList();
-  toast('Input dimuat. Cek lalu klik ' + (brandOn() ? 'Buat hook' : 'Riset & buat judul'));
+  toast('Input dimuat. Cek lalu klik ' + (brandOn() ? 'Buat hook' : 'Riset & buat hook'));
 }
 
 /* ---------- Cek footage sebelum dirender ---------- */
@@ -1227,15 +1436,17 @@ function paintProg() {
   if (err) {
     $('prog').innerHTML = progTop(c, b) + `<div class="done-bar err"><span class="st-ico">${ic('x')}</span>
         <div class="tx"><b>${b.status === 'cancelled' ? 'Dibatalkan' : 'Gagal'} di tahap ${PHASES[at]?.[2] || ''}</b><small>${esc(b.error || '')}</small></div>
-        <button class="btn primary" type="button" data-re="${c.id}">${ic('refresh')} Coba lagi</button></div>` + inpHtml(c, b);
+        <button class="btn primary" type="button" data-re="${c.id}">${ic('refresh')} Coba lagi</button></div>` + rail(at, 'err', 'mini') + inpHtml(c, b);
     return;
   }
   const queued = b.status === 'queued';
   $('prog').innerHTML = progTop(c, b) + `<div class="pg">
-      <div class="pg-row"><div class="pg-now"><b>${queued ? 'Menunggu giliran' : PHASES[at][2]}</b><small>${queued ? '' : esc(b.stage || '')}</small></div><span class="pg-pct">${pct}%</span></div>
-      <div class="track" title="${PHASES.map(([, , t], i) => `${i + 1}. ${t}`).join(' · ')}"><i style="width:${pct}%"></i>${PHASES.slice(1).map(([a]) => `<span class="tk" style="left:${a}%"></span>`).join('')}</div>
-      <div class="pg-tm"><span>${queued ? '' : `<span class="stg">Tahap ${at + 1} dari ${PHASES.length}</span> · `}${fmtMin(el)}</span><span>sisa ± ${Math.ceil(rem / 60)} menit</span></div></div>
-    <div class="pg-foot">Berjalan di latar belakang, halaman boleh ditutup.</div>` + inpHtml(c, b);
+      <div class="ring${queued ? ' q' : ''}" style="--p:${pct}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">${queued ? '<span class="spin"></span>' : `<b>${pct}%</b>`}</div>
+      <div class="pg-now"><small class="lv">${queued ? 'Dalam antrean' : `Tahap ${at + 1} dari ${PHASES.length}`}</small><b>${queued ? 'Menunggu giliran' : PHASES[at][2]}</b>
+        <span class="sg">${queued ? 'Video lain sedang diproses, yang ini menyusul otomatis.' : esc(b.stage || '')}</span>
+        <div class="pg-tm"><span>Berjalan <b>${fmtMin(el)}</b></span><span>Sisa ± <b>${Math.ceil(rem / 60)} menit</b></span></div></div>
+      ${rail(at, queued ? 'queued' : 'run')}</div>
+    <div class="pg-foot">${ic('check')} Berjalan di latar belakang. Halaman boleh ditutup, videonya tetap ada di Riwayat.</div>` + inpHtml(c, b);
 }
 $('prog').onclick = async e => {
   const tb = e.target.closest('[data-tab]');
