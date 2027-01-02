@@ -1617,7 +1617,12 @@ function sanitize_edit(array $in, array $current): array
         'bg' => $hex($hk['bg'] ?? '', '#FFFFFF'),
         'bg_opacity' => (int) $num($hk['bg_opacity'] ?? 100, 0, 100),
         'anim' => anim_sanitize($hk['anim'] ?? null, HOOK_ANIM),
+        'rot' => round($num($hk['rot'] ?? 0, -180, 180), 1),
     ];
+    // Rotasi: titik tengah kotak teks relatif ke titik jangkar (diukur di preview), untuk titik putar render
+    $rc = fn(array $x) => abs((float) ($x['rot'] ?? 0)) >= 0.05 && is_array($x['rc'] ?? null)
+        ? ['rc' => [(int) $num($x['rc'][0] ?? 0, -2000, 2000), (int) $num($x['rc'][1] ?? 0, -2000, 2000)]] : [];
+    $edit['hook'] += $rc($edit['hook'] + ['rc' => $hk['rc'] ?? null]);
     // Posisi hook hasil geser di preview (null = posisi bawaan sesuai layout)
     if (isset($hk['x']) && is_numeric($hk['x'])) {
         $edit['hook']['x'] = round($num($hk['x'], 0.03, 0.97), 4);
@@ -1713,7 +1718,8 @@ function sanitize_edit(array $in, array $current): array
             'bg' => $hex($tx['bg'] ?? '', '#000000'),
             'bg_opacity' => (int) $num($tx['bg_opacity'] ?? 0, 0, 100),
             'anim' => anim_sanitize($tx['anim'] ?? null),
-        ];
+            'rot' => round($num($tx['rot'] ?? 0, -180, 180), 1),
+        ] + $rc(['rot' => $tx['rot'] ?? 0, 'rc' => $tx['rc'] ?? null]);
     }
     // Efek transisi overlay: jenis preset, waktu absolut, intensitas (persen)
     $edit['effects'] = [];

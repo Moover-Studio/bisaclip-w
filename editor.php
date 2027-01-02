@@ -1077,8 +1077,21 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   .selbox > i:nth-child(3) { left: -5px; bottom: -5px; }
   .selbox > i:nth-child(4) { right: -5px; bottom: -5px; }
   .selbox.editing { border-style: dashed; }
+  /* Putar teks & hook: tarik tombol bulat di bawah kotak seleksi (di atas kalau kotak dekat tepi bawah); Shift = per 15° */
+  .selbox > b[data-rot] { position: absolute; left: 50%; top: calc(100% + 14px); width: 26px; height: 26px; margin-left: -13px; display: grid; place-items: center; pointer-events: auto; cursor: grab; }
+  .selbox > b[data-rot]::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 1.5px; height: 10px; margin-left: -.75px; background: var(--accent); }
+  .selbox > b[data-rot] .i { width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: #fff; color: var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; transition: transform .12s; }
+  .selbox > b[data-rot]:hover .i { transform: scale(1.15); }
+  .selbox.knob-top > b[data-rot] { top: auto; bottom: calc(100% + 14px); }
+  .selbox.knob-top > b[data-rot]::before { bottom: auto; top: 100%; }
+  .selbox.knob-top:not(.below) .seltool { bottom: calc(100% + 50px); }
+  .selbox:not(.can-rot) > b[data-rot], .selbox.editing > b[data-rot] { display: none; }
+  .selbox .rot-deg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(calc(-1 * var(--rot, 0deg))); padding: 3px 8px; border-radius: 6px; background: rgba(10, 17, 32, .9); color: #fff; font: 600 12px Inter, system-ui, sans-serif; pointer-events: none; display: none; }
+  .selbox.rotating .rot-deg { display: block; }
+  .selbox.rotating .seltool { display: none; }
+  body.rotating, body.rotating * { cursor: grabbing !important; }
   .selbox.editing > i, .selbox.editing .seltool { display: none; }
-  .seltool { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); display: flex; gap: 2px; padding: 3px;
+  .seltool { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%) rotate(calc(-1 * var(--rot, 0deg))); display: flex; gap: 2px; padding: 3px;
     pointer-events: auto; background: rgba(10, 17, 32, .92); border: 1px solid rgba(148, 172, 214, .2); border-radius: 10px;
     box-shadow: none; backdrop-filter: blur(6px); font-family: Inter, system-ui, sans-serif; white-space: nowrap; }
   .selbox.below .seltool { bottom: auto; top: calc(100% + 10px); }
@@ -2001,6 +2014,10 @@ function textPanel(tg, cfg) {
         ${tg === 'hook' ? numField('hook.duration', c.duration, 0.5, 10, 0.1, 'dtk', 'play', 'Durasi tampil hook') : ''}
         <button type="button" class="ts-f" data-p="center-text" data-v="${tg}" title="Kembalikan teks ke tengah layar">${ic('align-center')} Ke tengah</button>
       </div>
+      ${isSub || tg === 'preview' ? '' : `<div class="ts-row">
+        ${numField(tg + '.rot', c.rot || 0, -180, 180, 1, '°', 'refresh', 'Rotasi (bisa juga diputar dari luar sudut kotak seleksi di preview)')}
+        <button type="button" class="ts-f" data-p="rot0" data-v="${tg}" title="Kembalikan ke tegak" ${c.rot ? '' : 'disabled'}>${ic('reset')} Tanpa rotasi</button>
+      </div>`}
       <div class="ts-tools">
         ${['left', 'center', 'right'].map(a => tb(`data-align="${tg}" data-v="${a}"`, (c.align || 'center') === a, 'align-' + a, { left: 'Rata kiri', center: 'Rata tengah', right: 'Rata kanan' }[a])).join('')}
         <span class="sep"></span>
@@ -2737,6 +2754,20 @@ function animAt(a, s, e, time) {
 }
 // Transform CSS animasi (jarak dalam px layar 1080)
 const animCss = A => `translate(calc(${A.dx}px * var(--k)), calc(${A.dy}px * var(--k))) scale(${A.s})`;
+// Rotasi teks & hook: diputar di titik tengah kotak teks, disisipkan antara geser & skala animasi (sama dengan \\org + \\frz di ASS).
+// rc = jarak titik jangkar (perataan, tepi atas) ke titik tengah kotak, px video, dipakai render untuk titik putar yang sama.
+const HGI = 'assets/hgi.svg?v=<?= filemtime(__DIR__ . '/assets/hgi.svg') ?>';
+const hgi = n => `<svg class="i" aria-hidden="true"><use href="${HGI}#h-${n}"/></svg>`;
+function rotPart(c, el) {
+  const r = +c.rot || 0;
+  if (!r) { delete c.rc; return ''; }
+  const w = el.offsetWidth, h = el.offsetHeight, k = $('phone').clientWidth / 1080;
+  const dx = c.align === 'left' ? w / 2 : c.align === 'right' ? -w / 2 : 0, dy = h / 2;
+  c.rc = [Math.round(dx / k), Math.round(dy / k)];
+  return ` translate(${dx}px, ${dy}px) rotate(${r}deg) translate(${-dx}px, ${-dy}px)`;
+}
+const animCssR = (A, rp) => `translate(calc(${A.dx}px * var(--k)), calc(${A.dy}px * var(--k)))${rp} scale(${A.s})`;
+const rotTarget = () => !E ? null : sel.type === 'text' && E.texts[sel.i] && !isLocked('text') ? E.texts[sel.i] : sel.type === 'hook' ? E.hook : null;
 
 let E = null;            // resep edit
 let midPrevT = -1;      // posisi clip frame sebelumnya (deteksi melewati titik footage sisipan)
@@ -2972,7 +3003,7 @@ function buildUI() {
           <div class="ovl" id="ovl"><div class="mlayer" id="mlayer"></div><div class="tlayer" id="tlayer"></div><div class="hookbox" id="hook"></div><div class="sub" id="sub"></div><canvas class="kcv" id="kcv"></canvas><div class="kbox" id="kbox" hidden></div>
             <div class="guides" id="guides"><div class="safe"></div><i class="gl v l"></i><i class="gl v r"></i><i class="gl v cx"></i><i class="gl h t"></i><i class="gl h b"></i><i class="gl h cy"></i></div>
             <div class="mixbox" id="mixbox" hidden><i data-mc="tl"></i><i data-mc="tr"></i><i data-mc="bl"></i><i data-mc="br"></i></div>
-            <div class="selbox" id="selbox" hidden><i></i><i></i><i></i><i></i>
+            <div class="selbox" id="selbox" hidden><i></i><i></i><i></i><i></i><b data-rot title="Tarik untuk memutar (tahan Shift: per 15°)">${hgi('rotate')}</b><span class="rot-deg" id="rot-deg"></span>
               <div class="seltool"><button data-st="edit" title="Edit teks langsung di preview (klik dua kali)">${ic('pencil')} Edit</button><span class="sep"></span><button class="del" data-st="del" title="Hapus (Delete)">${ic('trash')} Hapus</button></div></div></div>
           <!-- Efek overlay cahaya & transisi: di atas semua lapisan, di luar .ovl (transform .ovl saat opening membuat blend terisolasi) -->
           <canvas class="fxtop" id="fxtop"></canvas><div class="fxdip" id="fxdip"></div>
@@ -3047,6 +3078,45 @@ function buildUI() {
   bindTextLayer();
   // Tarik titik sudut kotak seleksi untuk mengubah ukuran (media & grafik: lebar; teks, hook, subtitle: ukuran huruf)
   $('selbox').addEventListener('pointerdown', e => {
+    const rz = e.target.closest('#selbox > b[data-rot]');
+    if (rz) {
+      const c = rotTarget();
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pause();
+      const r = $('selbox').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const a0 = Math.atan2(e.clientY - cy, e.clientX - cx), r0 = +c.rot || 0;
+      rz.setPointerCapture(e.pointerId);
+      rz.classList.add('on');
+      $('selbox').classList.add('rotating');
+      document.body.classList.add('rotating');
+      $('rot-deg').textContent = Math.round(r0) + '°';
+      const move = ev => {
+        let d = r0 + (Math.atan2(ev.clientY - cy, ev.clientX - cx) - a0) * 180 / Math.PI;
+        d = ((d % 360) + 540) % 360 - 180;
+        if (ev.shiftKey) d = Math.round(d / 15) * 15;
+        else for (const s of [-180, -90, 0, 90, 180]) if (Math.abs(d - s) < 4) d = s;
+        if (d <= -180) d = 180;
+        c.rot = Math.round(d * 10) / 10;
+        $('rot-deg').textContent = Math.round(c.rot) + '°';
+        changed();
+        draw();
+      };
+      const up = () => {
+        rz.removeEventListener('pointermove', move);
+        rz.removeEventListener('pointerup', up);
+        rz.removeEventListener('pointercancel', up);
+        rz.classList.remove('on');
+        $('selbox').classList.remove('rotating');
+        document.body.classList.remove('rotating');
+        renderProps();
+      };
+      rz.addEventListener('pointermove', move);
+      rz.addEventListener('pointerup', up);
+      rz.addEventListener('pointercancel', up);
+      return;
+    }
     const h = e.target.closest('#selbox > i');
     if (!h) return;
     e.preventDefault();
@@ -3958,6 +4028,8 @@ function drawOverlay() {
     hk.style.transform = `translateX(calc(${anchorShift(H)}px * var(--k))) ${animCss(A)}`;
     hk.style.transformOrigin = `${{ left: 'left', right: 'right' }[H.align] || 'center'} top`;
     hk.style.opacity = A.a;
+    const rp = rotPart(H, hk);
+    if (rp) hk.style.transform = `translateX(calc(${anchorShift(H)}px * var(--k))) ${animCssR(A, rp)}`;
   }
   placeSelbox(i, showHook);
 }
@@ -5038,6 +5110,8 @@ function drawTexts(inClip) {
     sp.style.background = boxed ? rgba(c.bg, c.bg_opacity) : 'none';
     sp.style.padding = boxed ? `calc(${c.size * 0.147}px * var(--k)) calc(${c.size * 0.382}px * var(--k))` : '0';
     sp.style.webkitTextStroke = !boxed && c.stroke_w > 0 ? `calc(${c.stroke_w * 2}px * var(--k)) ${c.stroke}` : '0';
+    const rp = rotPart(c, el);
+    if (rp) el.style.transform = `translateX(calc(${anchorShift(c)}px * var(--k))) ${animCssR(A, rp)}`;
   });
   L.querySelectorAll('.tbox').forEach(el => { if (!keep.has(el.dataset.tid)) el.remove(); });
 }
@@ -5224,6 +5298,16 @@ function placeSelbox(activeIdx, hookShown) {
     const k = $('phone').clientWidth / 1080, P = $('phone').getBoundingClientRect(), v = medVidRect(E.media[sel.i]).v;
     r = { left: P.left + v[0] * k, top: P.top + v[1] * k, width: Math.max(8, (v[2] - v[0]) * k), height: Math.max(8, (v[3] - v[1]) * k) };
   }
+  // Teks / hook yang diputar: kotak seleksi seukuran kotak teks aslinya, ikut diputar di titik tengahnya
+  const rt = ['text', 'hook'].includes(sel.type) ? rotTarget() : null, rot = +rt?.rot || 0;
+  if (rot) {
+    const host = el.closest('.tbox, .hookbox') || el, c = el.getBoundingClientRect(), k = $('phone').clientWidth / 1080;
+    const w = host.offsetWidth, h = host.offsetHeight, cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+    r = { left: cx - w / 2, top: cy - h / 2, width: w, height: h };
+  }
+  box.style.transform = rot ? `rotate(${rot}deg)` : '';
+  box.style.setProperty('--rot', rot + 'deg');
+  box.classList.toggle('can-rot', !!rotTarget() && ['text', 'hook'].includes(sel.type));
   const pad = 6;
   box.hidden = false;
   box.style.left = (r.left - o.left - pad) + 'px';
@@ -5231,6 +5315,7 @@ function placeSelbox(activeIdx, hookShown) {
   box.style.width = (r.width + pad * 2) + 'px';
   box.style.height = (r.height + pad * 2) + 'px';
   box.classList.toggle('below', r.top - o.top < 54);
+  box.classList.toggle('knob-top', r.top + r.height - o.top > o.height - 52);
   box.classList.toggle('editing', !!inlineEd);
 }
 
@@ -8146,7 +8231,7 @@ function bindProps() {
     if (e.target.dataset.mixFile !== undefined && e.target.files.length) return uploadMix(e.target.files[0], +e.target.dataset.mixFile);
     if (e.target.dataset.ts && e.target.type === 'number') {
       const v = e.target.dataset.ts.split('.').reduce((o, k) => o[k], E);
-      e.target.value = v;
+      e.target.value = v ?? 0;
       return;
     }
     if (e.target.dataset.hex) {
@@ -8391,6 +8476,11 @@ function bindProps() {
     if (b.dataset.p === 'media-center') {
       Object.assign(E.media[sel.i], { x: 0.5, y: 0.5 });
       changed(); draw();
+      return;
+    }
+    if (b.dataset.p === 'rot0') {
+      cfgOf(b.dataset.v).rot = 0;
+      changed(); draw(); renderProps();
       return;
     }
     if (b.dataset.p === 'center-text') {

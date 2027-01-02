@@ -647,12 +647,12 @@ function anim_phase(string $kind, string $phase, float $p): array
  * Event ASS untuk satu teks beranimasi di titik jangkar (x, y). Bagian masuk & keluar dipecah jadi beberapa potongan pendek
  * (\move + \t skala + \fade) supaya kurva easing-nya sama dengan preview; bagian tengah diam di posisinya.
  */
-function ass_anim_events(int $layer, string $style, float $s, float $e, int $x, int $y, int $an, string|callable $body, ?array $anim): string
+function ass_anim_events(int $layer, string $style, float $s, float $e, int $x, int $y, int $an, string|callable $body, ?array $anim, string $extra = ''): string
 {
     [$din, $dout] = anim_durations($anim, $e - $s);
     // $body boleh fungsi (detik mulai event) => isi, untuk efek teks yang waktunya relatif ke awal tiap event
     $B = is_callable($body) ? $body : fn() => $body;
-    $ev = fn($a, $b, $tags) => "Dialogue: $layer," . ass_time($a) . ',' . ass_time($b) . ",$style,,0,0,0,,{\\an$an$tags}" . $B($a) . "\n";
+    $ev = fn($a, $b, $tags) => "Dialogue: $layer," . ass_time($a) . ',' . ass_time($b) . ",$style,,0,0,0,,{\\an$an$tags$extra}" . $B($a) . "\n";
     $out = '';
     $part = function (string $phase, float $t0, float $d) use ($anim, $x, $y, $ev): string {
         $kind = $anim[$phase] ?? 'none';
@@ -688,6 +688,20 @@ function ass_anim_events(int $layer, string $style, float $s, float $e, int $x, 
         $out .= $part('out', $m1, $e - $m1);
     }
     return $out;
+}
+
+/**
+ * Rotasi teks / hook (derajat searah jarum jam seperti di editor): diputar di titik tengah kotak teks.
+ * rc = [dx, dy] jarak titik jangkar ke titik tengah kotak (px, lebar 1080), diukur di preview editor. ASS \\frz berlawanan jarum jam.
+ */
+function ass_rot_tags(array $c, int $x, int $y, float $scale = 1): string
+{
+    $r = (float) ($c['rot'] ?? 0);
+    if (abs($r) < 0.05) {
+        return '';
+    }
+    [$dx, $dy] = array_map('floatval', (array) ($c['rc'] ?? [0, 0])) + [0, 0];
+    return sprintf('\\org(%d,%d)\\frz%.1f', round($x + $dx * $scale), round($y + $dy * $scale), -$r);
 }
 
 /** Animasi masuk per kata subtitle (saat kata mulai diucapkan) & blur masuk. Sama dengan SUB_WANIMS / SUB_BLUR di editor. */
@@ -830,7 +844,8 @@ function build_ass_lines(array $lines, array $style, string $layout, array $hook
         $fa = substr($fill, 2, 2);
         $oa = $boxed ? substr($edge, 2, 2) : '00';
         $textEvents .= ass_anim_events(2, "T$i", (float) $tx['s'], (float) $tx['e'], text_anchor_x($tx, $w), (int) round($h * $tx['y']), $an,
-            fn($a) => text_fx_body($tx, (float) $a, $fa, $oa, $boxed), $tx['anim'] ?? null);
+            fn($a) => text_fx_body($tx, (float) $a, $fa, $oa, $boxed), $tx['anim'] ?? null,
+            ass_rot_tags($tx, text_anchor_x($tx, $w), (int) round($h * $tx['y']), $scale));
     }
     $color = ass_color($style['color']);
     $highlight = ass_color($style['highlight']);
@@ -849,7 +864,8 @@ function build_ass_lines(array $lines, array $style, string $layout, array $hook
     if (!empty($hook['enabled']) && $hookText !== '') {
         $end = min((float) ($hook['duration'] ?? 3.5), max(0.5, $duration - 0.1));
         $hy = (int) round(isset($hook['y']) ? $h * $hook['y'] : $hookMargin);
-        $ass .= ass_anim_events(1, 'Hook', 0, $end, text_anchor_x($hook, $w), $hy, $hookAn, ass_escape($hookText), $hook['anim'] ?? HOOK_ANIM);
+        $ass .= ass_anim_events(1, 'Hook', 0, $end, text_anchor_x($hook, $w), $hy, $hookAn, ass_escape($hookText), $hook['anim'] ?? HOOK_ANIM,
+            ass_rot_tags($hook, text_anchor_x($hook, $w), $hy, $vertical ? 1 : $hookSize / max(1, (int) ($hook['size'] ?? 68))));
     }
     $ass .= $textEvents;
 
