@@ -69,7 +69,7 @@ foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
   .ib.sm { width: 28px; height: 28px; border-radius: 8px; } .ib.sm .i { width: 15px; height: 15px; }
   .ib.on { background: var(--accent-soft); color: #8fb8ff; border-color: rgba(47, 123, 240, .35); }
   .ib.danger:hover:not(:disabled) { background: rgba(217, 58, 63, .15); color: #ff8a80; }
-  .ed { flex: 1; min-height: 0; display: grid; grid-template-columns: 58px 268px minmax(0, 1fr) 276px; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+  .ed { flex: 1; min-height: 0; display: grid; grid-template-columns: 58px var(--pane-l, 268px) minmax(0, 1fr) var(--pane-r, 276px);   /* ukuran panel bisa digeser (assets/panes.js) */ grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
   .pane { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .pane-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 10px 6px 14px; font-size: 13px; font-weight: 700; flex: none; }
   .pane-h .t { display: flex; align-items: center; gap: 8px; min-width: 0; } .pane-h .t .i { width: 16px; height: 16px; color: var(--muted); }
@@ -346,7 +346,7 @@ foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
   .tl-bar { display: flex; align-items: center; gap: 4px; padding: 5px 10px; border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
   .tl-bar .sp { flex: 1; } .tl-bar .sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
   .tl-bar input[type=range] { width: 110px; }
-  .tl-scroll { overflow-x: auto; overflow-y: auto; max-height: 36vh; padding: 0 12px 8px 0; scrollbar-width: thin; }
+  .tl-scroll { overflow-x: auto; overflow-y: auto; max-height: var(--pane-t, 36vh); padding: 0 12px 8px 0; scrollbar-width: thin; }
   .tl-row { display: flex; width: max-content; min-width: 100%; }
   /* Kepala track (ikon, mata, kunci, audio) tetap terlihat saat timeline digeser ke samping */
   .tl-heads { position: sticky; left: 0; z-index: 8; flex: none; width: 104px; background: var(--surface); border-right: 1px solid var(--border); }
@@ -471,6 +471,7 @@ foreach (SUB_FONT_LIST as $k => [$label, $cat]) {
 </div>
 
 <script src="assets/common.js?v=<?= filemtime(__DIR__ . '/assets/common.js') ?>"></script>
+<script src="assets/panes.js?v=<?= filemtime(__DIR__ . '/assets/panes.js') ?>"></script>
 <?= brandkit_script() ?>
 <script src="assets/gfx.js?v=<?= filemtime(__DIR__ . '/assets/gfx.js') ?>"></script>
 <script>
@@ -729,6 +730,16 @@ function build() {
     </div>`;
   sizeScreen();
   new ResizeObserver(() => { sizeScreen(); renderTimeline(); }).observe($('screen-wrap'));
+  // Ukuran panel bisa digeser (panel menu kiri, properti kanan, tinggi timeline); preview menyesuaikan sisa ruang
+  {
+    const ed = document.querySelector('.ed'), w = sel => ed.querySelector(sel)?.getBoundingClientRect().width || 0;
+    bcPanes({ root: ed, key: 'project', minWidth: 1181, panes: [
+      { v: 'l', host: '.lp', edge: 'right', min: 200, max: () => Math.min(520, ed.clientWidth - 58 - w('.props') - 340 - 30) },
+      { v: 'r', host: '.props', edge: 'left', min: 240, max: () => Math.min(600, ed.clientWidth - 58 - w('.lp') - 340 - 30) },
+      { v: 't', host: '.tl-pane', edge: 'top', min: 80, size: () => $('tl-scroll').clientHeight,
+        max: () => Math.min($('tl-scroll').scrollHeight + 4, innerHeight - 380) },
+    ] });
+  }
   bindEditor();
   try { const k = localStorage.getItem('mp-lp'); if (MENUS.some(m => m[0] === k)) lp = k; } catch {}
   showLp(lp);

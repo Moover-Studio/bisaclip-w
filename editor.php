@@ -1540,7 +1540,8 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
 
   /* ---------- Tata letak seperti editor manual: rail menu di kiri · panel menu (Galeri clip / Media / …) · preview · properti · timeline ----------
      Aside menu & .ed memakai display: contents supaya rail, isi menu, preview, dan properti langsung jadi item grid #app. */
-  #app { grid-template-columns: 56px 268px minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Lebar panel kiri / kanan & tinggi timeline bisa digeser user (assets/panes.js → --pane-l / --pane-r / --pane-t) */
+  #app { grid-template-columns: 56px var(--pane-l, 268px) minmax(0, 1fr) var(--pane-r, 380px); grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "nav gal pend pend" "nav gal stage side" "tl tl tl tl"; }
   #app > .clips, #main > .ed { display: contents; }
   /* Rail ikon + label (sama dengan .rail editor manual) */
@@ -1626,7 +1627,7 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
      (bindTimelineDrop) & track kosong (--top) di JS. */
   .sc-inner { height: 296px; }
   /* align-items: flex-start: area track setinggi isinya (tidak dipotong setinggi kotak scroll) supaya semua track ikut ter-scroll */
-  .scrub { max-height: 226px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; align-items: flex-start; }
+  .scrub { max-height: var(--pane-t, 226px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; align-items: flex-start; }
   .tl-gut .t-media { top: 22px; height: 26px; } .tl-gut .t-video { top: 52px; height: 40px; } .tl-gut .t-split { top: 96px; height: 16px; }
   .tl-gut .t-sub { top: 116px; height: 26px; }
   .tl-gut .t-gfx { top: 146px; height: 26px; } .tl-gut .t-music { top: 176px; height: 26px; } .tl-gut .t-text { top: 206px; height: 26px; }
@@ -1890,6 +1891,7 @@ if (!valid_job_id($pid) || !preg_match('/^[a-f0-9]{8}$/', $iid)) {
   <div class="lk-f"><button type="button" class="btn sm ghost" data-lk-clear>Lepas semua</button><button type="button" class="btn sm primary" data-lk-save>Simpan</button></div>
 </div>
 <script src="assets/common.js?v=<?= filemtime(__DIR__ . '/assets/common.js') ?>"></script>
+<script src="assets/panes.js?v=<?= filemtime(__DIR__ . '/assets/panes.js') ?>"></script>
 <?= brandkit_script() ?>
 <script src="assets/gfx.js?v=<?= filemtime(__DIR__ . '/assets/gfx.js') ?>"></script>
 <script>
@@ -9649,6 +9651,17 @@ document.addEventListener('keydown', e => {
 watchFrames(vid);
 load();
 loadProject();
+/* Ukuran panel bisa digeser (panel kiri, properti kanan, tinggi timeline); preview menyesuaikan sisa ruang */
+{
+  const app = $('app'), w = sel => app.querySelector(sel)?.getBoundingClientRect().width || 0;
+  bcPanes({ root: app, key: 'clip', minWidth: 1000, panes: [
+    { v: 'l', host: '.reels, .lp-body', edge: 'right', min: 200, max: () => Math.min(560, app.clientWidth - 56 - w('.ed > .props') - 360 - 30) },
+    { v: 'r', host: '.ed > .props', edge: 'left', min: 300, max: () => Math.min(680, app.clientWidth - 56 - (w('.reels') || w('.lp-body')) - 360 - 30) },
+    // Timeline: maks. setinggi semua track (lebih dari itu hanya ruang kosong); preview tetap minimal ± 280 px
+    { v: 't', host: '.tlbar', edge: 'top', min: 90, size: () => $('tl-scroll')?.clientHeight || 226,
+      max: () => Math.min(($('tl-scroll')?.scrollHeight || 300) + 4, innerHeight - 420) },
+  ] });
+}
 </script>
 </body>
 </html>

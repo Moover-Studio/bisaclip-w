@@ -250,3 +250,19 @@ body { background: radial-gradient(900px 460px at 18% -14%, rgba(0, 88, 211, .2)
 .has-del:hover .card-del, .card-del:focus-visible { opacity: 1; transform: none; }
 .card-del:hover { background: var(--err); border-color: transparent; color: #fff; }
 @media (hover: none) { .card-del { opacity: 1; transform: none; } }
+
+/* Garis pegangan ubah ukuran panel editor (assets/panes.js): di celah antarpanel, garis biru muncul saat diarahkan / digeser */
+.pane-rs { position: absolute; z-index: 40; touch-action: none; }
+.pane-rs[hidden] { display: none; }
+.pane-rs.rs-col { cursor: col-resize; }
+.pane-rs.rs-row { cursor: row-resize; }
+.pane-rs::after { content: ""; position: absolute; border-radius: 2px; background: var(--accent, #2f7bf0); opacity: 0; transition: opacity .15s; }
+.pane-rs.rs-col::after { top: 8px; bottom: 8px; left: 4px; width: 2px; }
+.pane-rs.rs-row::after { left: 8px; right: 8px; top: 4px; height: 2px; }
+.pane-rs:hover::after, .pane-rs.on::after { opacity: 1; transition-delay: .08s; }
+.pane-rs.on::after { transition-delay: 0s; }
+/* Selama digeser: kursor tetap, teks tidak ikut terseleksi, video / iframe tidak menangkap pointer */
+body.pane-drag { user-select: none; -webkit-user-select: none; }
+body.pane-drag-col, body.pane-drag-col * { cursor: col-resize !important; }
+body.pane-drag-row, body.pane-drag-row * { cursor: row-resize !important; }
+body.pane-drag iframe, body.pane-drag video { pointer-events: none; }
